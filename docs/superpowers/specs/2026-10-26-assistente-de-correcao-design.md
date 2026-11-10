@@ -187,16 +187,18 @@ item de autoteste; README com o que a etapa faz e o limite.
 - **Comparativo original × final depende do item 1.** Sem as versões do arquivo,
   a geração não fica pronta.
 
-## Decisões marcadas como do autor (a conferir)
+## Decisões confirmadas pela pessoa (10/11/2026)
 
-1. **Persistência entre reinícios.** pedido diz "por sessão"; interpretei como
-   chave empresa + período guardada em disco, válida ao reabrir o programa.
+1. **Persistência entre reinícios:** chave empresa + período guardada em
+   disco, válida ao reabrir o programa.
 2. **"Não" nos XMLs = passo pulado**, não "não feito".
 3. **"Manter o arquivo como está" = passo pulado** com motivo.
 4. **Regime "ambos" = alíquotas puladas**, com motivo.
 5. **Validação por hash**; o resultado do PVA é anexado à mão.
-6. **Cores.** A imagem de referência mostra o passo concluído em roxo; este
-   desenho segue o texto (verde = concluído, roxo = pulado). Confirmar.
+6. **Cores:** verde = concluído, laranja = parcial, cinza = não feito,
+   roxo = pulado.
+7. **Ordem:** as versões do arquivo (item 1 da fila) vêm antes; o assistente
+   nasce com o comparativo original × final no passo 5.
 
 ## Em aberto
 
