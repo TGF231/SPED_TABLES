@@ -227,9 +227,33 @@ def _conferir(app, rel, arquivo, dados, falhas):
         return ok, "ícone da janela %s" % ("ok" if ok else "vazio")
     rel.conferir("janela principal", janela)
 
+    rel.conferir("versões do arquivo", lambda: _versoes(dados))
+
     if arquivo:
         rel.conferir("abrir, salvar e reabrir",
                      lambda: _ida_e_volta(arquivo, dados))
+
+
+def _versoes(dados):
+    """Duas versões de um arquivo mínimo, na pasta de dados isolada: a
+    guarda, o hash e o cálculo das alterações rodam dentro do executável."""
+    from sped_tables.infra import versoes
+
+    pasta = os.path.join(dados.pasta_dados(), "autoteste")
+    os.makedirs(pasta, exist_ok=True)
+    arq = os.path.join(pasta, "versao.txt")
+    chave = ("00000000000000", "ICMS", "202601")
+    for n, valor in enumerate(("10,00", "12,00")):
+        with open(arq, "wb") as fh:
+            fh.write(("|0000|020|0|01012026|31012026|AUTOTESTE|\r\n"
+                      "|C170|1|P1||1|UN|%s|0|\r\n" % valor).encode("latin-1"))
+        versoes.registrar(arq, *chave, "importacao" if n == 0
+                          else "salvamento", base=None if n == 0 else 1)
+    lista = versoes.listar(*chave)
+    mud = versoes.alteracoes(*chave, 2)
+    ok = (len(lista) == 2 and len(mud) == 1
+          and mud[0].get("campo") == "VL_ITEM")
+    return ok, "%d versões, %d alteração(ões)" % (len(lista), len(mud))
 
 
 def _ida_e_volta(arquivo, dados):

@@ -1179,14 +1179,37 @@ arquivo no histórico.
 cópia do arquivo em
 
 ```
-arquivos/<CNPJ>/<LEIAUTE>_<AAAAMM>.txt
+arquivos/<CNPJ>/<LEIAUTE>_<AAAAMM>/v0001.txt, v0002.txt…
 ```
 
 É a mesma ideia do banco interno do PVA, adaptada a um editor que trabalha o
-texto direto: **uma cópia por empresa, leiaute e período**, sempre substituída
-pela mais recente. O painel *Histórico de arquivos* lista os períodos daquela
-empresa — duplo clique **abre a cópia interna**, não o arquivo de origem, que
-pode ter sido movido ou apagado.
+texto direto: **todas as versões de cada empresa, leiaute e período** — cada
+importação (como uma nova exportação do ERP) e cada salvamento feito aqui.
+Conteúdo igual não vira versão nova. O painel *Histórico de arquivos* lista os
+períodos daquela empresa — duplo clique **abre a versão mais recente**, não o
+arquivo de origem, que pode ter sido movido ou apagado.
+
+#### Versões do arquivo
+
+Toda correção apaga o erro original; se ela causar outro erro, as versões
+dizem o que havia antes e permitem voltar. *Ferramentas → Versões do arquivo…*
+mostra as versões do período aberto, e com ela dá para:
+
+- **ver as alterações** de um salvamento: o que mudou desde a versão de que
+  ele partiu, agrupado por registro e campo, com a linha e os valores de
+  antes e de depois;
+- **comparar** duas versões quaisquer (selecione as duas);
+- **restaurar** uma versão: ela volta ao editor como alteração pendente, e
+  salvar grava no arquivo de sempre — a versão que estava antes continua
+  guardada;
+- **marcar a versão validada no PVA** (por enquanto, à mão).
+
+**Limpeza.** Arquivo grande com muitos salvamentos pesa com o tempo, como o
+banco do PVA. *Configurações → Limpar versões antigas…* apaga, só nos
+períodos com versão validada, o arquivo dos salvamentos intermediários; as
+alterações deles ficam no histórico. A primeira importação, as exportações do
+ERP, as versões validadas e a mais recente nunca saem. Antes de apagar, a
+tela diz quantos arquivos e quantos MB serão liberados.
 
 > **Fluxo com o PVA:** ao salvar, o aviso lembra de validar o arquivo no PVA e
 > **reabrir aqui a versão validada**. Se o PVA regravar alguma coisa, a cópia
@@ -1374,7 +1397,7 @@ e gravar ao lado do programa perderia tudo a cada fechamento.
 | `correlacoes_cfop.json` | Correlações de CFOP saída → entrada. |
 | `configuracao.json` | A pasta dos PVAs escolhida (para o *Abrir no PVA*) e as preferências. |
 | `base_referencia.db` | A base de referência importada, quando houver (vale se for mais nova que a do executável). |
-| `arquivos\` | O acervo: uma cópia de cada SPED por empresa e período. |
+| `arquivos\` | O acervo: as versões de cada SPED por empresa e período. |
 | `logs\` | Registro de erros (`sped_tables.log`) e de quedas nativas. |
 | `recuperacao\` | Cópias de emergência gravadas quando um erro acontece. |
 

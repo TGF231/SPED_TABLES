@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.1.0-dev.21] — 2026-11-10
+
+### Adicionado
+- **Versões do arquivo.** Toda versão de um arquivo que passou pelo
+  programa fica guardada: cada importação (como uma nova exportação do ERP
+  para o mesmo período) e cada salvamento. Conteúdo igual não vira versão
+  (a igualdade é pelo SHA-256). Cada salvamento registra o que mudou desde a
+  versão de que partiu — registro, linha, campo, valor de antes e de depois
+  — e, quando se sabe, as ações que o alteraram. *Ferramentas → Versões do
+  arquivo…* lista as versões do período aberto, mostra as alterações,
+  compara duas versões quaisquer, restaura uma versão (ela volta ao editor
+  como alteração pendente; salvar grava no arquivo de sempre e cria uma
+  versão de restauração) e marca a versão validada no PVA.
+- **Limpar versões antigas** (*Configurações*). Nos períodos com versão
+  validada, apaga o arquivo dos salvamentos intermediários e mantém as
+  alterações deles. A primeira importação, as exportações do ERP, as
+  versões validadas e a mais recente nunca saem. Mostra antes quantos
+  arquivos e MB serão liberados.
+- Item *versões do arquivo* no `--autoteste`.
+
+### Alterado
+- **O acervo guarda todas as versões, não uma cópia por período.** O
+  histórico continua com um item por período, que abre a versão mais
+  recente. O acervo antigo (`arquivos/<CNPJ>/<LEIAUTE>_<AAAAMM>.txt`) migra
+  sozinho para a versão 1 do período, com a observação "anterior às
+  versões".
+
 ## [1.1.0-dev.20] — 2026-11-10
 
 ### Adicionado
