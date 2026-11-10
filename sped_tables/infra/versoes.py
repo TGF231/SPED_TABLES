@@ -189,3 +189,86 @@ def migrar(cnpj, layout, periodo, arquivo_antigo, registros=0,
     _gravar(cnpj, layout, periodo, [v])
     os.remove(arquivo_antigo)
     return dict(v)
+
+
+# ------------------------------------------------------- validada e limpeza
+def marcar_validada(cnpj, layout, periodo, numero, validada=True):
+    """Grava (ou zera) a data em que a versão foi validada no PVA."""
+    lista = _ler(cnpj, layout, periodo)
+    for v in lista:
+        if v["numero"] == numero:
+            v["validada_em"] = _agora() if validada else None
+            _gravar(cnpj, layout, periodo, lista)
+            return dict(v)
+    raise KeyError("versão %d não existe no período" % numero)
+
+
+class Limpeza:
+    """O que a limpeza vai apagar: `arquivos` são (cnpj, layout, periodo,
+    numero); `periodos` e `bytes` são para a pessoa decidir."""
+
+    def __init__(self, arquivos, periodos, tamanho):
+        self.arquivos = arquivos
+        self.periodos = periodos
+        self.bytes = tamanho
+
+
+def _apagaveis(lista):
+    """Salvamentos intermediários de um período com versão validada.
+
+    Ficam sempre a primeira importação, toda importação (exportação do
+    ERP), toda validada e a mais recente: são as pontas da comparação.
+    """
+    if not any(v.get("validada_em") for v in lista):
+        return []
+    ultima = max(v["numero"] for v in lista)
+    return [v for v in lista
+            if v["origem"] != "importacao" and not v.get("validada_em")
+            and v["numero"] != ultima and not v.get("arquivo_removido")]
+
+
+def previa_limpeza():
+    """Percorre todas as empresas e períodos guardados."""
+    alvo, periodos, tamanho = [], 0, 0
+    if not os.path.isdir(raiz()):
+        return Limpeza([], 0, 0)
+    for cnpj in sorted(os.listdir(raiz())):
+        pasta_cnpj = os.path.join(raiz(), cnpj)
+        if not os.path.isdir(pasta_cnpj):
+            continue
+        for nome in sorted(os.listdir(pasta_cnpj)):
+            if "_" not in nome or not os.path.isfile(
+                    os.path.join(pasta_cnpj, nome, LISTA)):
+                continue
+            layout, periodo = nome.split("_", 1)
+            daqui = [v for v in _apagaveis(_ler(cnpj, layout, periodo))
+                     if os.path.isfile(caminho(cnpj, layout, periodo,
+                                               v["numero"]))]
+            if daqui:
+                periodos += 1
+            for v in daqui:
+                alvo.append((cnpj, layout, periodo, v["numero"]))
+                tamanho += os.path.getsize(
+                    caminho(cnpj, layout, periodo, v["numero"]))
+    return Limpeza(alvo, periodos, tamanho)
+
+
+def limpar(previa):
+    """Apaga o arquivo das versões da prévia; as alterações ficam. Devolve
+    quantos arquivos apagou."""
+    por_periodo = {}
+    for cnpj, layout, periodo, numero in previa.arquivos:
+        por_periodo.setdefault((cnpj, layout, periodo), set()).add(numero)
+    apagados = 0
+    for chave, numeros in por_periodo.items():
+        lista = _ler(*chave)
+        for v in lista:
+            if v["numero"] in numeros:
+                try:
+                    os.remove(caminho(*chave, v["numero"]))
+                except FileNotFoundError:
+                    pass
+                v["arquivo_removido"] = True
+                apagados += 1
+        _gravar(*chave, lista)
+    return apagados

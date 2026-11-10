@@ -205,3 +205,51 @@ class TestSessao(BaseVersoes):
         s = self.abrir()
         s.fechar()
         self.assertIsNone(s.versao)
+
+
+class TestLimpeza(BaseVersoes):
+
+    def montar(self, validar=3):
+        """importação + 4 salvamentos (v1..v5), com a v`validar` validada."""
+        self.arquivar(self.gravar())
+        for n, valor in enumerate(("11,00", "12,00", "13,00", "14,00"), 2):
+            self.arquivar(self.gravar(valor), motivo="salvamento", base=n - 1)
+        if validar:
+            versoes.marcar_validada(*CHAVE, validar)
+
+    def test_limpeza_so_em_periodo_validado(self):
+        self.montar(validar=None)
+        self.assertEqual(versoes.previa_limpeza().arquivos, [])
+
+    def test_limpeza_preserva_pontas(self):
+        self.montar()
+        previa = versoes.previa_limpeza()
+        self.assertEqual([a[3] for a in previa.arquivos], [2, 4])
+        self.assertEqual(previa.periodos, 1)
+        self.assertEqual(versoes.limpar(previa), 2)
+        existe = {v["numero"]: v["existe"] for v in versoes.listar(*CHAVE)}
+        self.assertEqual(existe, {1: True, 2: False, 3: True, 4: False,
+                                  5: True})
+        self.assertEqual(versoes.previa_limpeza().arquivos, [])
+
+    def test_limpeza_mantem_alteracoes(self):
+        self.montar()
+        antes = versoes.alteracoes(*CHAVE, 2)
+        versoes.limpar(versoes.previa_limpeza())
+        self.assertTrue(antes)
+        self.assertEqual(versoes.alteracoes(*CHAVE, 2), antes)
+        v2 = versoes.listar(*CHAVE)[1]
+        self.assertTrue(v2["arquivo_removido"])
+
+    def test_previa_conta_bytes(self):
+        self.montar()
+        previa = versoes.previa_limpeza()
+        esperado = sum(os.path.getsize(versoes.caminho(*CHAVE, n))
+                       for n in (2, 4))
+        self.assertEqual(previa.bytes, esperado)
+
+    def test_desmarcar_validada(self):
+        self.montar()
+        versoes.marcar_validada(*CHAVE, 3, validada=False)
+        self.assertIsNone(versoes.listar(*CHAVE)[2]["validada_em"])
+        self.assertEqual(versoes.previa_limpeza().arquivos, [])
