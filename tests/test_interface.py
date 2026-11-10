@@ -17,7 +17,7 @@ import textwrap
 import unittest
 from unittest import mock
 
-from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico
+from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico, ler
 
 try:
     from PyQt6.QtWidgets import (QApplication, QDialog, QFileDialog,
@@ -173,6 +173,56 @@ class TestJanela(unittest.TestCase):
             self.assertEqual(j.doc.layout, "CONTRIB")
             _esperar()
             j.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_versoes_pela_acao(self):
+        """Salvar cria a v2; a janela lista, compara, restaura e marca
+        validada; a limpeza pergunta antes de apagar."""
+        from sped_tables.infra import versoes
+        with PastaTemporaria() as p:
+            j = self.ed.JanelaPrincipal()
+            caminho = icms_basico().gravar(p)
+            self.assertTrue(j.abrir_caminho(caminho))
+            original = ler(caminho)
+            # a pasta de dados é a da suíte: outros testes podem ter
+            # guardado versões do mesmo período antes
+            aberta = j.sessao.versao
+            antes = len(j.sessao.versoes())
+            i = j.doc._ix("C170", "VL_ITEM")
+            next(r for r in j.doc.registros if r.reg == "C170").set_valor(
+                i, "12,00")
+            j._acao_em_curso = "Editar na grade"
+            j._marcar_alterado()
+            j._acao_em_curso = ""
+            j.salvar()
+            j.act_versoes.trigger()
+            dlg = j._janelas["DialogoVersoes"]
+            self.assertEqual(dlg.tabela.rowCount(), antes + 1)
+            self.assertEqual(dlg.lista[-1]["acoes"], ["Editar na grade"])
+            dlg.tabela.clearSelection()
+            for n in (aberta, dlg.lista[-1]["numero"]):
+                dlg.tabela.selectionModel().select(
+                    dlg.tabela.model().index(n - 1, 0),
+                    dlg.tabela.selectionModel().SelectionFlag.Select
+                    | dlg.tabela.selectionModel().SelectionFlag.Rows)
+            comparacao = dlg.comparar()
+            self.assertGreater(comparacao.resumo.rowCount(), 0)
+            dlg.tabela.clearSelection()
+            dlg.tabela.selectRow(aberta - 1)
+            validada = versoes.listar(*j.sessao.chave())[aberta - 1]
+            dlg.alternar_validada()
+            self.assertNotEqual(
+                versoes.listar(*j.sessao.chave())[aberta - 1]["validada_em"],
+                validada["validada_em"])
+            dlg.restaurar.emit(aberta)
+            self.assertTrue(j.alterado)
+            j.salvar()
+            self.assertEqual(ler(caminho), original)
+            with mock.patch.object(type(j), "_confirmar_limpeza",
+                                   lambda *a: False):
+                self.assertEqual(j.limpar_versoes(), 0)
+            _esperar()
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 

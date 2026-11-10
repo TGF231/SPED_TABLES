@@ -370,6 +370,82 @@ class ControladorArquivo:
             return False
         return cx.clickedButton() is b_ass
 
+    # ------------------------------------------------------------ versões
+    def versoes_do_arquivo(self):
+        """As versões do período aberto (importações e salvamentos)."""
+        from sped_tables.interface.comum import abrir_janela
+        from sped_tables.interface.dialogos.versoes import DialogoVersoes
+        chave = self.sessao.chave()
+        if chave is None:
+            informar(self, "Versões do arquivo",
+                     "Arquivo sem CNPJ no 0000: não há versões guardadas.")
+            return None
+        dlg = DialogoVersoes(chave, pai=self)
+        dlg.restaurar.connect(lambda n: self._restaurar_versao(n, dlg))
+        return abrir_janela(self, dlg)
+
+    def _restaurar_versao(self, numero, dlg=None):
+        if not self._resolver_alteracoes(
+                "Restaurar versão",
+                "As alterações do arquivo aberto ainda não foram salvas."
+                "<br><br>Deseja salvar antes de restaurar a v%d?" % numero):
+            return False
+        try:
+            self.sessao.restaurar(numero)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Restaurar versão", str(e))
+            return False
+        self._montar_abas()
+        self.mostrar_editor()
+        self._habilitar_acoes()
+        self.sincronizar_barra()
+        informar(self, "Restaurar versão",
+                 "A v%d está no editor. Salve para gravá-la no arquivo; a "
+                 "versão de agora continua guardada." % numero)
+        if dlg is not None:
+            dlg.recarregar()
+        return True
+
+    def limpar_versoes(self):
+        """Apaga o arquivo dos salvamentos intermediários de períodos já
+        validados; as alterações deles ficam."""
+        from sped_tables.infra import versoes
+        previa = versoes.previa_limpeza()
+        if not previa.arquivos:
+            informar(self, "Limpar versões antigas",
+                     "Nada a limpar: só entram períodos com uma versão "
+                     "validada no PVA, e neles os salvamentos "
+                     "intermediários.")
+            return 0
+        if not self._confirmar_limpeza(previa):
+            return 0
+        n = versoes.limpar(previa)
+        informar(self, "Limpar versões antigas",
+                 "%d arquivo(s) apagado(s). As alterações continuam no "
+                 "histórico de versões." % n)
+        return n
+
+    def _confirmar_limpeza(self, previa):
+        """Pergunta modal, com rótulos escritos à mão e sem botão padrão:
+        apagar não pode sair num Enter distraído."""
+        caixa = QMessageBox(self)
+        caixa.setWindowTitle("Limpar versões antigas")
+        caixa.setIcon(QMessageBox.Icon.Question)
+        caixa.setText(
+            "Apagar %d arquivo(s) de %d período(s) (%.1f MB)?\n\n"
+            "São salvamentos intermediários de períodos validados. A "
+            "primeira importação, as exportações do ERP, as versões "
+            "validadas e a mais recente ficam; as alterações de todas "
+            "continuam no histórico."
+            % (len(previa.arquivos), previa.periodos,
+               previa.bytes / 1048576))
+        b_apagar = caixa.addButton("Apagar",
+                                   QMessageBox.ButtonRole.DestructiveRole)
+        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        caixa.setDefaultButton(None)
+        caixa.exec()
+        return caixa.clickedButton() is b_apagar
+
     def copia_de_emergencia(self):
         """Chamada pelo fallback de exceções (`infra.falhas`)."""
         return self.sessao.copia_de_emergencia()

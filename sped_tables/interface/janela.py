@@ -194,9 +194,12 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
                 acao.toggled.connect(metodo)
             elif a.argumento is not None:
                 acao.triggered.connect(
-                    lambda _marcado=False, m=metodo, arg=a.argumento: m(arg))
+                    lambda _marcado=False, m=metodo, arg=a.argumento,
+                    r=a.rotulo: self._acionar(r, m, arg))
             else:
-                acao.triggered.connect(lambda _marcado=False, m=metodo: m())
+                acao.triggered.connect(
+                    lambda _marcado=False, m=metodo, r=a.rotulo:
+                    self._acionar(r, m))
             setattr(self, a.atributo, acao)
         self._sincronizar_rotulo_tema()
 
@@ -475,8 +478,19 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             w.construir()
 
     # ------------------------------------------------------------ salvar
+    def _acionar(self, rotulo, metodo, *args):
+        """Roda a ação lembrando o rótulo: o que ela alterar entra na próxima
+        versão do arquivo com o nome de quem alterou. Janela solta que grava
+        depois (no `ao_aceitar`) fica sem rótulo — as alterações valem
+        sozinhas."""
+        self._acao_em_curso = rotulo.rstrip("…").strip()
+        try:
+            return metodo(*args)
+        finally:
+            self._acao_em_curso = ""
+
     def _marcar_alterado(self):
-        self.sessao.marcar_alterado()
+        self.sessao.marcar_alterado(getattr(self, "_acao_em_curso", ""))
         self.sincronizar_barra()
         t = self.windowTitle()
         if not t.endswith(" *"):

@@ -75,6 +75,8 @@ ACOES = (
     # ---- Ferramentas: os XMLs do período valem para todas as funções
     Acao("act_xmls", "XMLs do período (escolher ou reler)…",
          "escolher_xmls", ARQUIVO, MENU_RAIZ),
+    Acao("act_versoes", "Versões do arquivo…", "versoes_do_arquivo",
+         ARQUIVO, MENU_RAIZ),
 
     # ---- Conferir
     Acao("act_conferir_itens", "Itens com XMLs…", "conferir_itens_xml",
@@ -163,6 +165,8 @@ ACOES = (
          "mostrar_base_referencia", SEMPRE, MENU_CONFIG),
     Acao("act_pasta_pva", "Pasta dos PVAs (para o Abrir no PVA)…",
          "escolher_pasta_pva", SEMPRE, MENU_CONFIG),
+    Acao("act_limpar_versoes", "Limpar versões antigas…", "limpar_versoes",
+         SEMPRE, MENU_CONFIG),
 
     # ---- barra, depois de Ferramentas: o fim do caminho
     Acao("act_abrir_pva", "Abrir no PVA", "abrir_no_pva", COM_PVA, BARRA),
