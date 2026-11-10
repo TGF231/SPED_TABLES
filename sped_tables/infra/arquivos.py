@@ -7,14 +7,17 @@ trabalha o arquivo texto o tempo todo:
 
     arquivos/
       11222333000181/
-        CONTRIB_202608.txt
-        ICMS_202608.txt
+        CONTRIB_202608/      versões do período (ver `versoes`)
+        ICMS_202608/
       indice.json
 
-**Uma cópia por empresa + leiaute + período**, sempre substituída pela mais
-recente. O histórico da interface lista um item por período e aponta para essa
-cópia — abrir do histórico é abrir a cópia, não o arquivo de origem, que pode
-ter sido movido ou apagado.
+**Uma pasta por empresa + leiaute + período**, com todas as versões que
+passaram pelo programa (`infra/versoes.py`). O índice tem uma entrada por
+período e aponta a versão mais recente: o histórico da interface lista um
+item por período, e abrir do histórico é abrir essa cópia, não o arquivo de
+origem, que pode ter sido movido ou apagado. Até a 1.1.0-dev.20 havia uma
+cópia só por período, trocada a cada abertura; `carregar_indice` migra esse
+acervo para a versão 1.
 
 A cópia é feita a partir do **arquivo em disco**, nunca de um texto gerado na
 memória: assim ela é byte a byte o que o usuário tem, incluindo o encoding
@@ -28,9 +31,10 @@ import shutil
 
 from sped_tables.dominio.sped_model import so_digitos
 from sped_tables.infra import dados
+from sped_tables.infra import versoes
 from datetime import datetime
 
-PASTA = "arquivos"
+PASTA = versoes.PASTA
 INDICE = "indice.json"
 
 MOTIVOS = {
@@ -74,18 +78,56 @@ def identificar(doc):
 
 
 def nome_copia(layout, periodo):
+    """Nome da cópia única do acervo antigo (só a migração o usa)."""
     return "%s_%s.txt" % (layout or "SPED", periodo or "sem_periodo")
 
 
 def caminho_copia(cnpj, layout, periodo):
-    return os.path.join(_base(), cnpj, nome_copia(layout, periodo))
+    """A cópia da versão mais recente do período."""
+    lista = versoes.listar(cnpj, layout, periodo)
+    numero = lista[-1]["numero"] if lista else 1
+    return versoes.caminho(cnpj, layout, periodo, numero)
 
 
 # ----------------------------------------------------------------- índice
 def carregar_indice():
     # ilegível, é guardado à parte e avisado: o próximo arquivamento
     # gravaria um índice novo por cima do antigo
-    return dados.ler_json_do_usuario(_caminho_indice(), list) or []
+    entradas = dados.ler_json_do_usuario(_caminho_indice(), list) or []
+    if any(_do_acervo_antigo(e) for e in entradas):
+        entradas = _migrar(entradas)
+    return entradas
+
+
+def _do_acervo_antigo(e):
+    """Entrada que aponta a cópia única antiga (`<CNPJ>/<L>_<P>.txt`)."""
+    partes = (e.get("arquivo") or "").split("/")
+    return len(partes) == 2 and partes[1].endswith(".txt")
+
+
+def _migrar(entradas):
+    """Cada cópia antiga vira a versão 1 do período. O índice só é regravado
+    no fim: falhou no meio, o antigo continua valendo e a migração repete."""
+    for e in entradas:
+        if not _do_acervo_antigo(e):
+            continue
+        antigo = os.path.join(_base(), e["arquivo"])
+        cnpj, layout, periodo = _chave(e)
+        if not os.path.isfile(antigo):
+            continue
+        v = versoes.migrar(cnpj, layout, periodo, antigo,
+                           registros=e.get("registros", 0),
+                           caminho_origem=e.get("origem", ""))
+        e["arquivo"] = _relativo(versoes.caminho(cnpj, layout, periodo,
+                                                 v["numero"]))
+        e["ultima"] = v["numero"]
+        e["versoes"] = 1
+    _salvar_indice(entradas)
+    return entradas
+
+
+def _relativo(caminho):
+    return os.path.relpath(caminho, _base()).replace("\\", "/")
 
 
 def _salvar_indice(entradas):
@@ -99,10 +141,16 @@ def _chave(e):
 
 
 # -------------------------------------------------------------- operações
-def arquivar(doc, caminho_origem=None, motivo="abertura"):
-    """Copia o arquivo para a pasta interna e atualiza o índice.
+def arquivar(doc, caminho_origem=None, motivo="abertura", base=None,
+             restaurada=None, acoes=()):
+    """Guarda o arquivo como versão do período e atualiza o índice.
 
-    Devolve a entrada do índice, ou None quando não há como identificar a
+    `motivo` "abertura" é importação; "salvamento", salvamento — ou
+    restauração, com `restaurada`. `base` é a versão de que a sessão
+    partiu (as alterações são calculadas contra ela).
+
+    Devolve a entrada do índice com `versao` (a versão deste conteúdo) e
+    `nova` (se nasceu agora), ou None quando não há como identificar a
     empresa (sem CNPJ no 0000) ou o arquivo de origem não existe.
     """
     origem = caminho_origem or getattr(doc, "caminho", "")
@@ -112,12 +160,17 @@ def arquivar(doc, caminho_origem=None, motivo="abertura"):
     if not cnpj:
         return None
 
-    destino = caminho_copia(cnpj, layout, periodo)
-    os.makedirs(os.path.dirname(destino), exist_ok=True)
-    # se a origem já é a própria cópia (arquivo aberto do histórico), não há
-    # o que copiar — copyfile com origem == destino truncaria o arquivo
-    if os.path.abspath(origem) != os.path.abspath(destino):
-        shutil.copyfile(origem, destino)
+    carregar_indice()                       # migra o acervo antigo antes
+    if motivo == "abertura":
+        tipo = "importacao"
+    else:
+        tipo = "salvamento" if restaurada is None else "restauracao"
+    versao, nova = versoes.registrar(
+        origem, cnpj, layout, periodo, tipo,
+        registros=len(getattr(doc, "registros", []) or []),
+        base=base, restaurada=restaurada, acoes=acoes)
+    lista = versoes.listar(cnpj, layout, periodo)
+    destino = lista[-1]["caminho"]
 
     entradas = [e for e in carregar_indice()
                 if _chave(e) != (cnpj, layout, periodo)]
@@ -126,16 +179,18 @@ def arquivar(doc, caminho_origem=None, motivo="abertura"):
         "nome": nome,
         "layout": layout,
         "periodo": periodo,
-        "arquivo": os.path.relpath(destino, _base()).replace("\\", "/"),
+        "arquivo": _relativo(destino),
         "origem": os.path.abspath(origem),
         "atualizado_em": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "motivo": motivo,
         "tamanho": os.path.getsize(destino),
         "registros": len(getattr(doc, "registros", []) or []),
+        "ultima": lista[-1]["numero"],
+        "versoes": len(lista),
     }
     entradas.append(entrada)
     _salvar_indice(entradas)
-    return entrada
+    return dict(entrada, versao=versao["numero"], nova=nova)
 
 
 def historico(cnpj=None):
@@ -174,8 +229,9 @@ def remover(cnpj, layout, periodo, apagar_arquivo=True):
         for e in removidas:
             cam = os.path.join(_base(), e.get("arquivo", ""))
             try:
-                if os.path.isfile(cam):
+                if _do_acervo_antigo(e) and os.path.isfile(cam):
                     os.remove(cam)
+                shutil.rmtree(versoes.pasta(*_chave(e)), ignore_errors=True)
             except OSError:
                 pass
     _salvar_indice(restantes)
