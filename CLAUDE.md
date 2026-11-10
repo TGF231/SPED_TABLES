@@ -35,7 +35,7 @@ interface ──► aplicacao ──► dominio ◄── infra
 
 | Camada | Pode importar | Módulos |
 |---|---|---|
-| `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), **`referencias` (a porta)** |
+| `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), **`referencias` (a porta)** |
 | `sped_tables/infra/` | domínio | `config` (**ponto único de configuração**), `dados` (pasta de dados, gravação atômica, recursos), `base_referencia` (compilar, ler, escolher e importar a base), `referencias_base` (**o adaptador**), `tabelas_oficiais` (as tabelas oficiais, lidas de texto), `tabelas_ncm` (NCM → `ClassificadorNCM`), `cadastro` (empresas e correlações em JSON), `arquivos` (acervo: fachada das versões), `versoes` (versões do arquivo por período), `exportacao` (CSV), `pva` (automação Win32), `falhas` (registro e ganchos), `memoria` (memória de cada empresa em JSON), `paralelo` (trabalho repartido entre processos), `bancos` (adaptadores dos bancos de ERP), `dbf`, `segredos` (DPAPI), `sistemas_erp` |
 | `sped_tables/aplicacao/` | domínio, infra | `sessao` (arquivo aberto: abrir/salvar/fechar + acervo), `envio_pva` (pré-checagem, envio, desfecho), `geracao_xml` (gerar pelos XMLs: aprender, gerar, decidir, salvar), `leitura_xml` (toda leitura de pasta de XMLs, em paralelo), `erp` (casos de uso do banco do ERP), `montagem` (**raiz de composição**) |
 | `sped_tables/interface/` | todos | `app` (`main`), `janela`, **`acoes` (tabela única de ações)**, `controladores/` (mixins da janela por área do menu), `grade`, `telas/`, `dialogos/`, `formulario_empresa`, `comum`, `tema`, `icones`, `barra_titulo`, `janela_custom`, `autoteste` (`--autoteste`: o roteiro 2.2 de dentro do executável) |
@@ -365,6 +365,21 @@ o botão de corrigir — e *Revisar erros* ao lado do *Diagnóstico*, que já
 cobria todas as verificações dela. Hoje a revisão abre de dentro do
 Diagnóstico (*Revisar ocorrências…*) e a conferência pega o tributo do
 leiaute.
+
+### O assistente de correção
+
+`dominio/assistente.py` monta as seis etapas (`montar`) a partir dos achados
+do diagnóstico e do estado da sessão; `interface/dialogos/assistente.py` só
+apresenta; `ControladorGerais.assistente` diagnostica e liga cada tarefa ao
+método da janela (`_metodos_do_assistente`). **O assistente não tem cálculo
+nem correção próprios:** a tarefa de correção é o módulo de
+`diagnostico.MODULOS`, e o botão é a ação que já existe
+(`_acoes_dos_modulos`). Verificação nova com módulo e ação aparece nele
+sozinha; módulo sem ação vira tarefa manual (*Ver ocorrências…*, com o
+"onde" do módulo no texto). Os módulos de recálculo (`RECALCULOS`) ficam na
+etapa de recálculo, não na de correção. O estado sai do arquivo — nada é
+guardado em disco ainda —, e a janela se atualiza pelo `_marcar_alterado`
+(`_assistente_alterou`), com espera de 300 ms.
 
 ### Janelas soltas, XMLs uma vez só
 

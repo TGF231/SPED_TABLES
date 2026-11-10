@@ -126,6 +126,39 @@ banco). O Modo Tabela funciona assim:
   registros de totalização: **X990** (total por bloco), **9900** (um por tipo
   de registro), **9990** e **9999**.
 
+### Assistente de correção
+
+Ao abrir um arquivo, o **Assistente** aparece com as seis etapas do trabalho,
+na ordem em que devem ser feitas:
+
+| Etapa | O que mostra |
+|---|---|
+| 1. Configuração | se a empresa do arquivo está no cadastro (regime e rotinas) |
+| 2. Conferência | quantos problemas o arquivo tem; os XMLs do período (opcionais) |
+| 3. Correção | uma tarefa por tipo de problema, na ordem certa de corrigir |
+| 4. Recálculo | C190 e E110 (ICMS/IPI) ou bloco M (Contribuições) |
+| 5. Geração | salvar o arquivo corrigido; ver o que mudou |
+| 6. Validação | abrir no PVA e marcar a versão como validada |
+
+Cada tarefa pendente tem **o botão que a resolve** — não é preciso procurar a
+opção no menu. *Corrigir…* abre a correção com a prévia do que muda. Quando
+não existe correção automática (campo obrigatório em branco, cadastro errado
+no ERP), a tarefa diz onde se resolve e *Ver ocorrências…* lista os registros.
+
+O sinal de cada etapa diz o estado: ✔ concluída, ◐ parcial, ○ não feita. O
+estado sai do próprio arquivo: a tarefa some quando o problema deixa de
+existir e fica marcada como corrigida; corrigir documentos volta a pedir o
+recálculo; alteração não salva prende a geração. A linha do rodapé diz o que
+falta, e só fala em conferência concluída com a versão marcada como validada
+no PVA. *Verificar novamente* refaz a conferência.
+
+O assistente também está na barra (*Assistente*), e o *Diagnóstico* continua
+lá para quem quer a visão por verificação.
+
+**Limites desta versão:** ainda não pergunta o regime nem as alíquotas, não
+há passo "pulado com motivo", e nada é lembrado entre uma abertura e outra
+além do que o arquivo e as versões guardam.
+
 ### Pesquisa e filtro por modelo (aba C100)
 
 Nas grades de documento (que têm `NUM_DOC`/`COD_MOD`, como **C100**):

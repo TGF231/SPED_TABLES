@@ -142,10 +142,11 @@ class ControladorArquivo:
             resultado.aviso or "%s carregado: %d registros, layout %s."
             % (nome, len(doc.registros), tipo), 8000 if resultado.aviso else 0)
         self.sincronizar_barra()
-        # diagnóstico automático: saber o que falta antes de começar a
-        # trabalhar vale mais do que descobrir depois de transmitir. Roda
-        # depois da janela assentar, para o arquivo aparecer primeiro.
-        QTimer.singleShot(150, lambda: self.diagnosticar(automatico=True))
+        # o assistente abre sozinho: saber o que falta — e ter à mão o
+        # botão que resolve — antes de começar a trabalhar vale mais do
+        # que descobrir depois de transmitir. Roda depois da janela
+        # assentar, para o arquivo aparecer primeiro.
+        QTimer.singleShot(150, lambda: self.assistente(automatico=True))
 
     # ------------------------------------------------------------ salvar
     def salvar(self):

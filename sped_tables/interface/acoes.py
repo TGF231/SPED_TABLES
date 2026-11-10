@@ -69,7 +69,9 @@ ACOES = (
     # sentido às rotinas e funciona sem nenhum arquivo aberto
     Acao("act_empresas", "Empresas", "mostrar_empresas", SEMPRE, BARRA,
          alternavel=True, separador=True),
-    # o diagnóstico é o painel de onde se chega a cada correção
+    # o assistente conduz as etapas; o diagnóstico é a visão por
+    # verificação, para quem quer o detalhe
+    Acao("act_assistente", "Assistente", "assistente", ARQUIVO, BARRA),
     Acao("act_diagnostico", "Diagnóstico", "diagnosticar", ARQUIVO, BARRA),
 
     # ---- Ferramentas: os XMLs do período valem para todas as funções

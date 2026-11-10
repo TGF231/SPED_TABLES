@@ -176,6 +176,49 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_assistente_pela_acao(self):
+        """O assistente abre pela ação com as seis etapas; toda tarefa com
+        botão aponta para um método da janela; alterar prende a geração e o
+        botão Salvar da etapa a conclui."""
+        from sped_tables.dominio import assistente as ass
+        with PastaTemporaria() as p:
+            j = self.ed.JanelaPrincipal()
+            self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
+            j.act_assistente.trigger()
+            dlg = j._janelas["DialogoAssistente"]
+            self.assertEqual([e.id for e in dlg.etapas],
+                             [i for i, _n in ass.ETAPAS])
+            metodos = j._metodos_do_assistente()
+            for e in dlg.etapas:
+                for t in e.tarefas:
+                    if t.acao:
+                        self.assertIn(t.acao, metodos, t.titulo)
+            self.assertEqual(dlg.etapas[4].estado, ass.CONCLUIDO)
+            i = j.doc._ix("C170", "VL_ITEM")
+            next(r for r in j.doc.registros if r.reg == "C170").set_valor(
+                i, "13,57")
+            j._marcar_alterado()
+            dlg.atualizar(rediagnosticar=True)
+            self.assertEqual(dlg.etapas[4].estado, ass.NAO_FEITO)
+            # mexeu nos documentos: o recálculo volta a ser pedido
+            self.assertTrue(dlg.etapas[3].pendentes)
+            dlg.ir(4)
+            dlg.botoes[ass.SALVAR].click()
+            dlg.atualizar()
+            self.assertEqual(dlg.etapas[4].estado, ass.CONCLUIDO)
+            self.assertFalse(j.alterado)
+            # a validação é a única etapa que o programa não conclui sozinho
+            dlg.ir(5)
+            dlg.botoes[ass.VALIDADA].click()
+            dlg.atualizar()
+            self.assertEqual(dlg.etapas[5].estado, ass.CONCLUIDO)
+            # a pasta de dados é a da suíte: a marca não fica para os outros
+            from sped_tables.infra import versoes
+            versoes.marcar_validada(*j.sessao.chave(), j.sessao.versao,
+                                    validada=False)
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_versoes_pela_acao(self):
         """Salvar cria a v2; a janela lista, compara, restaura e marca
         validada; a limpeza pergunta antes de apagar."""

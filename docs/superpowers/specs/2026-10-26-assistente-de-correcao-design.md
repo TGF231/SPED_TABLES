@@ -200,9 +200,38 @@ item de autoteste; README com o que a etapa faz e o limite.
 7. **Ordem:** as versões do arquivo (item 1 da fila) vêm antes; o assistente
    nasce com o comparativo original × final no passo 5.
 
-## Em aberto
+## Direção da pessoa (10/11/2026) e decisões do construtor
 
-- A verificação do desenho por um leitor independente (o `builder-check` da
-  skill de brainstorming) não foi feita. Pode ser feita antes da aprovação.
-- Este texto precisa de aprovação antes de qualquer código (o gate de
-  brainstorming).
+A pessoa mandou implementar e deu a direção: **uma tela parecida com a do
+Diagnóstico não serve; cada passo tem de resolver os erros principais ou
+mostrar o caminho, sem procurar opção em menu.** As dez perguntas do leitor
+independente foram decididas assim (decisões minhas, a rever na leitura):
+
+1. A chave inclui o leiaute (como nas versões do arquivo). Regime e
+   alíquotas só existem no EFD Contribuições.
+2. Arquivo novo da mesma chave **não herda** passo concluído: o estado sai
+   do conteúdo do arquivo, conferido a cada abertura. Só respostas e
+   motivos de pulo serão guardados.
+3. Passo parcial **não trava** o avanço: todas as etapas abrem, e o rodapé
+   diz o que falta. Achado sem correção automática vira tarefa manual, com
+   o caminho no texto e o botão *Ver ocorrências…*.
+4. O passo 3 é uma lista de **tarefas por módulo de correção** (o
+   agrupamento do diagnóstico), na ordem em que devem rodar; o botão abre a
+   tela de correção que já existe, com a prévia dela.
+5. Regime: vem do cadastro da empresa; sem cadastro, a etapa 1 pede.
+   Pergunta sem padrão só quando o 0110 e o cadastro divergirem (parte 2).
+6. Divergência de alíquotas: saídas e crédito, pela prévia das rotinas que
+   já existem (parte 2).
+7. Passo 2, parte 1: diagnóstico feito + XMLs carregados (opcionais). As
+   conferências por XML entram como tarefas na parte 2.
+8. Validada é marca manual na versão salva, mesmo sem PVA na máquina; o
+   anexo do resultado fica para o item 3 da fila.
+9. Abre sozinho ao abrir o arquivo; os menus não mudam nesta parte.
+10. O passo 5 é o Salvar de sempre (grava por cima; a versão anterior fica
+    guardada). O registro do aplicado são as alterações das versões.
+
+**Parte 1 (1.1.0-dev.22):** as seis etapas com tarefas e botões, estado
+derivado do arquivo, sem persistência. **Parte 2:** perguntas (regime,
+alíquotas, XMLs sim/não), passo pulado com motivo (roxo),
+`assistente/<chave>.json`, tarefas de conferência por XML, comparativo
+original × final direto na etapa 5.

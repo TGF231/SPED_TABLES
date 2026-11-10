@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.1.0-dev.22] — 2026-11-10
+
+### Adicionado
+- **Assistente de correção** (primeira parte). Ao abrir um arquivo, uma
+  janela conduz as seis etapas do trabalho — configuração, conferência,
+  correção, recálculo, geração e validação — e mostra, em cada uma, as
+  tarefas pendentes **com o botão que resolve**: a correção automática abre
+  com a prévia; o que não tem correção automática diz onde se resolve (na
+  grade ou no ERP) e abre as ocorrências. Ninguém precisa procurar a opção
+  no menu. O estado sai do próprio arquivo: a tarefa some quando o
+  diagnóstico deixa de acusar o problema e fica marcada como corrigida;
+  corrigir documentos volta a pedir o recálculo (C190 e E110, ou o bloco M);
+  a geração fica pendente enquanto houver alteração não salva; a conclusão
+  só existe com a versão marcada como validada no PVA. *Verificar
+  novamente* refaz a conferência. Também na barra: *Assistente*.
+- Ainda não faz (próximas partes): perguntas de regime e de alíquotas,
+  passo pulado com motivo, e a lembrança das respostas por empresa e
+  período.
+
+### Alterado
+- Ao abrir o arquivo abre o Assistente, não mais o Diagnóstico — que
+  continua na barra, para quem quer a visão por verificação.
+
 ## [1.1.0-dev.21] — 2026-11-10
 
 ### Adicionado

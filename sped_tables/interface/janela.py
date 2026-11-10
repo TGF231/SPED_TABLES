@@ -491,6 +491,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
 
     def _marcar_alterado(self):
         self.sessao.marcar_alterado(getattr(self, "_acao_em_curso", ""))
+        self._assistente_alterou()
         self.sincronizar_barra()
         t = self.windowTitle()
         if not t.endswith(" *"):

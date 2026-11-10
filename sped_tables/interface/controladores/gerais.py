@@ -7,6 +7,7 @@ from collections import Counter
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
+from sped_tables.dominio import assistente as ass
 from sped_tables.dominio import conferencia as cf
 from sped_tables.dominio import diagnostico
 from sped_tables.dominio import referencias
@@ -17,13 +18,14 @@ from sped_tables.dominio import validacao
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.aplicacao import montagem
 from sped_tables.dominio.empresas import dados_do_arquivo
-from sped_tables.infra import cadastro, config
+from sped_tables.infra import cadastro, config, versoes
 from sped_tables.infra import memoria as memoria_infra
 from sped_tables.interface.comum import (abrir_janela, calcular,
                                          em_segundo_plano, informar,
                                          ler_nfes_da_pasta,
                                          lista_de_mudancas,
                                          ler_pasta_xml)
+from sped_tables.interface.dialogos.assistente import DialogoAssistente
 from sped_tables.interface.dialogos.base_referencia import (
     DialogoBaseReferencia)
 from sped_tables.interface.dialogos.cadastro import (
@@ -439,26 +441,8 @@ class ControladorGerais:
             return
         total = sum(a.quantidade for a in achados)
         if automatico and not total:
-            # sem a base (ou com a versão do arquivo fora dela) só as regras
-            # embutidas rodaram: dizer "nenhum problema nas verificações
-            # automáticas" seria aprovar o que não foi conferido
-            if info.get("fora_da_base") and info.get("mais_nova_que_a_base"):
-                texto = ("nenhum problema nas regras embutidas; a versão %s "
-                         "do leiaute é mais nova que a base de referência%s "
-                         "— importe uma base mais nova em Configurações → "
-                         "Base de referência…."
-                         % (info["fora_da_base"],
-                            " %s" % info["base"] if info.get("base") else ""))
-            elif info.get("fora_da_base"):
-                texto = ("nenhum problema nas regras embutidas; a versão %s "
-                         "do leiaute não está na base de referência."
-                         % info["fora_da_base"])
-            elif info.get("sem_base"):
-                texto = ("nenhum problema nas regras embutidas; base de "
-                         "referência indisponível.")
-            else:
-                texto = "nenhum problema nas verificações automáticas."
-            self.statusBar().showMessage("Diagnóstico: " + texto, 8000)
+            self.statusBar().showMessage(
+                "Diagnóstico: " + self._texto_sem_achados(info), 8000)
             return
         self._dlg_diag = abrir_janela(self, DialogoDiagnostico(
             achados, info, self._acoes_dos_modulos(), self.ir_para_registro,
@@ -466,6 +450,145 @@ class ControladorGerais:
         self.statusBar().showMessage(
             "Diagnóstico: %d problema(s) em %d verificação(ões)."
             % (total, len(achados)), 10000)
+
+    # ------------------------------------------------------- assistente
+    def assistente(self, automatico=False):
+        """As seis etapas do trabalho com o arquivo, cada tarefa com o botão
+        que a resolve — ou o caminho, quando não há correção automática.
+        Abre sozinho ao abrir o arquivo: é por ele que se chega a cada
+        correção, sem procurar a opção num menu."""
+        if not self.doc:
+            return
+        try:
+            self._etapas_do_assistente(rediagnosticar=True)
+        except Exception as exc:                            # noqa: BLE001
+            if not automatico:
+                QMessageBox.critical(self, "Assistente de correção",
+                                     "Falha ao diagnosticar:\n%s" % exc)
+            return
+        abrir_janela(self, DialogoAssistente(
+            self._etapas_do_assistente, self._acionar_do_assistente, self))
+        if automatico:
+            est = self._estado_do_assistente()
+            total = sum(a.quantidade for a in est["achados"])
+            self.statusBar().showMessage(
+                "Diagnóstico: %d problema(s) em %d verificação(ões)."
+                % (total, len(est["achados"])) if total else
+                "Diagnóstico: " + self._texto_sem_achados(est["info"]),
+                10000 if total else 8000)
+
+    def _estado_do_assistente(self):
+        """O que o assistente lembra do arquivo aberto (só na sessão): o
+        último diagnóstico, os módulos já acusados e se houve correção
+        depois do último recálculo. Outro arquivo começa do zero."""
+        est = getattr(self, "_assist", None)
+        if est is None or est["doc"] is not self.doc:
+            est = self._assist = {
+                "doc": self.doc, "achados": None, "info": {}, "vistos": [],
+                "corrigido": False, "recalculados": set(), "ultima": None}
+        return est
+
+    def _etapas_do_assistente(self, rediagnosticar=False):
+        if not self.doc:
+            return None
+        est = self._estado_do_assistente()
+        if rediagnosticar or est["achados"] is None:
+            est["achados"], est["info"] = diagnostico.verificar(self.doc)
+            for mod in ass.modulos_de_correcao(est["achados"]):
+                if mod not in est["vistos"]:
+                    est["vistos"].append(mod)
+        lote = self.sessao.xmls
+        validada = (not self.alterado) and any(
+            v["numero"] == self.sessao.versao and v.get("validada_em")
+            for v in self.sessao.versoes())
+        ctx = {
+            "empresa": dados_do_arquivo(self.doc)[0]
+            in cadastro.carregar_empresas(),
+            "xmls": None if lote is None else len(getattr(lote, "nfes", ())),
+            "origem_xmls": self.sessao.origem_xmls,
+            "alterado": self.alterado,
+            "corrigido": est["corrigido"],
+            "recalculados": est["recalculados"],
+            "validada": validada,
+            "vistos": est["vistos"],
+            "com_acao": set(self._acoes_dos_modulos()),
+        }
+        return ass.montar(self.doc.layout, est["achados"], est["info"], ctx)
+
+    def _metodos_do_assistente(self):
+        """Ação da tarefa → método da janela: os módulos de correção do
+        diagnóstico mais o que é só do assistente."""
+        metodos = dict(self._acoes_dos_modulos())
+        metodos.update({
+            ass.EMPRESA: self.configurar_empresa,
+            ass.XMLS: self.escolher_xmls,
+            ass.REVISAR: self.revisar_erros,
+            ass.SALVAR: self.salvar,
+            ass.VERSOES: self.versoes_do_arquivo,
+            ass.PVA: self.abrir_no_pva,
+            ass.VALIDADA: self._validada_pelo_assistente,
+        })
+        return metodos
+
+    def _acionar_do_assistente(self, acao):
+        if not self.doc:
+            return
+        est = self._estado_do_assistente()
+        est["ultima"] = acao
+        if acao in ass.TODOS_RECALCULOS:
+            est["recalculados"].add(acao)
+        metodo = self._metodos_do_assistente().get(acao)
+        if metodo is None:
+            return
+        if acao.startswith("assistente:"):
+            metodo()
+        else:
+            # o rótulo do módulo entra no registro da próxima versão
+            self._acionar(acao, metodo)
+
+    def _validada_pelo_assistente(self):
+        chave = self.sessao.chave()
+        if self.alterado or not chave or not self.sessao.versao:
+            informar(self, "Assistente de correção",
+                     "Salve o arquivo antes: a marca de validada vale para "
+                     "a versão salva.")
+            return
+        versoes.marcar_validada(*chave, self.sessao.versao, validada=True)
+
+    def _assistente_alterou(self):
+        """O arquivo mudou: correção pede recálculo, e o assistente aberto
+        confere de novo."""
+        est = getattr(self, "_assist", None)
+        if est is None or est["doc"] is not self.doc:
+            return
+        if est["ultima"] not in ass.TODOS_RECALCULOS:
+            est["corrigido"] = True
+            est["recalculados"].clear()
+        dlg = getattr(self, "_janelas", {}).get("DialogoAssistente")
+        if dlg is not None:
+            dlg.agendar(rediagnosticar=True)
+
+    @staticmethod
+    def _texto_sem_achados(info):
+        """O que dizer quando nada foi acusado. Sem a base (ou com a versão
+        do arquivo fora dela) só as regras embutidas rodaram: "nenhum
+        problema nas verificações automáticas" aprovaria o que não foi
+        conferido."""
+        if info.get("fora_da_base") and info.get("mais_nova_que_a_base"):
+            return ("nenhum problema nas regras embutidas; a versão %s "
+                    "do leiaute é mais nova que a base de referência%s "
+                    "— importe uma base mais nova em Configurações → "
+                    "Base de referência…."
+                    % (info["fora_da_base"],
+                       " %s" % info["base"] if info.get("base") else ""))
+        if info.get("fora_da_base"):
+            return ("nenhum problema nas regras embutidas; a versão %s "
+                    "do leiaute não está na base de referência."
+                    % info["fora_da_base"])
+        if info.get("sem_base"):
+            return ("nenhum problema nas regras embutidas; base de "
+                    "referência indisponível.")
+        return "nenhum problema nas verificações automáticas."
 
     def validar_campos(self):
         """Confere todo o arquivo contra o domínio de cada campo do leiaute.
