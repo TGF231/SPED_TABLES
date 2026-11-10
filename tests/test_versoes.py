@@ -112,3 +112,96 @@ class TestGuarda(BaseVersoes):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSessao(BaseVersoes):
+
+    def abrir(self):
+        from sped_tables.aplicacao.sessao import Sessao
+        s = Sessao()
+        self.origem = self.gravar()
+        s.abrir(self.origem)
+        return s
+
+    def mudar_item(self, s, valor):
+        doc = s.doc
+        i = doc._ix("C170", "VL_ITEM")
+        for r in doc.registros:
+            if r.reg == "C170":
+                r.set_valor(i, valor)
+        s.marcar_alterado("Editar na grade")
+
+    def test_abrir_guarda_versao(self):
+        self.assertEqual(self.abrir().versao, 1)
+
+    def test_salvar_cria_versao_com_base(self):
+        s = self.abrir()
+        self.mudar_item(s, "12,00")
+        s.salvar()
+        v = versoes.listar(*CHAVE)[-1]
+        self.assertEqual((s.versao, v["base"], v["acoes"]),
+                         (2, 1, ["Editar na grade"]))
+        self.assertGreater(v["n_alteracoes"], 0)
+        self.assertEqual(s.acoes, [])
+
+    def test_salvar_sem_mudanca_nao_cria_versao(self):
+        s = self.abrir()
+        s.salvar()
+        self.assertEqual(len(versoes.listar(*CHAVE)), 1)
+        self.assertEqual(s.versao, 1)
+
+    def test_restaurar_e_salvar_grava_no_caminho_aberto(self):
+        s = self.abrir()
+        v1 = ler(versoes.caminho(*CHAVE, 1))
+        self.mudar_item(s, "12,00")
+        s.salvar()
+        s.restaurar(1)
+        self.assertTrue(s.alterado)
+        s.salvar()
+        self.assertEqual(ler(self.origem), v1)
+        self.assertEqual(ler(versoes.caminho(*CHAVE, 1)), v1)
+        # conteúdo igual ao da v1: não nasce versão, a sessão volta à v1
+        self.assertEqual(s.versao, 1)
+        self.assertEqual(len(versoes.listar(*CHAVE)), 2)
+
+    def test_restaurar_e_editar_vira_restauracao(self):
+        s = self.abrir()
+        self.mudar_item(s, "12,00")
+        s.salvar()
+        s.restaurar(1)
+        self.mudar_item(s, "13,00")
+        s.salvar()
+        v = versoes.listar(*CHAVE)[-1]
+        self.assertEqual((v["origem"], v["restaurada"], v["base"]),
+                         ("restauracao", 1, 2))
+        self.assertEqual(os.path.abspath(s.caminho),
+                         os.path.abspath(self.origem))
+
+    def test_base_limpa_nao_impede_salvar(self):
+        s = self.abrir()
+        os.remove(versoes.caminho(*CHAVE, 1))
+        self.mudar_item(s, "12,00")
+        r = s.salvar()
+        self.assertEqual(r.aviso, "")
+        v = versoes.listar(*CHAVE)[-1]
+        self.assertEqual((v["numero"], v["observacao"], v["n_alteracoes"]),
+                         (2, versoes.SEM_BASE, 0))
+
+    def test_restaurar_versao_limpa_avisa(self):
+        s = self.abrir()
+        os.remove(versoes.caminho(*CHAVE, 1))
+        with self.assertRaises(FileNotFoundError):
+            s.restaurar(1)
+
+    def test_comparar_versoes(self):
+        from sped_tables.aplicacao.sessao import comparar_versoes
+        s = self.abrir()
+        self.mudar_item(s, "12,00")
+        s.salvar()
+        mud = comparar_versoes(*CHAVE, 1, 2)
+        self.assertEqual(mud, versoes.alteracoes(*CHAVE, 2))
+
+    def test_fechar_esquece_versao(self):
+        s = self.abrir()
+        s.fechar()
+        self.assertIsNone(s.versao)

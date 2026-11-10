@@ -10,6 +10,9 @@ A regra que atravessa as três fica aqui, testável sem tela:
 * **salvar só limpa o "alterado" se gravou.** Falha na gravação propaga
   (a mensagem do `salvar` diz a linha e o caractere) e o estado não muda;
 * **fechar esquece tudo** — documento, caminho, alteração e os XMLs;
+* **a sessão sabe de qual versão partiu** (`versao`): é contra ela que o
+  salvamento calcula as alterações, e restaurar uma versão antiga mantém a
+  base, para que o registro diga o que a restauração mudou;
 * **os XMLs do período são lidos uma vez por arquivo.** Toda conferência e
   correção pelos XMLs usa o mesmo lote (`xmls`, de `origem_xmls`); pedir a
   pasta de novo a cada função era a maior fonte de ida e volta da tela.
@@ -17,9 +20,11 @@ A regra que atravessa as três fica aqui, testável sem tela:
 
 import os
 
+from sped_tables.dominio import alteracoes as alt
 from sped_tables.dominio.sped_model import SpedDocument
 from sped_tables.infra import arquivos
 from sped_tables.infra import falhas
+from sped_tables.infra import versoes
 
 
 class Resultado:
@@ -42,7 +47,13 @@ class Sessao:
         self.doc = None
         self.caminho = ""
         self.alterado = False
+        self._esquecer_versao()
         self.esquecer_xmls()
+
+    def _esquecer_versao(self):
+        self.versao = None            # número da versão de que a sessão partiu
+        self.restaurada = None        # versão trazida de volta por restaurar
+        self.acoes = []               # rótulos das ações desde o salvamento
 
     def esquecer_xmls(self):
         self.xmls = None              # xml_fiscal.Lote do período
@@ -61,8 +72,10 @@ class Sessao:
         (o arquivo não abriu); erro do acervo vira aviso."""
         doc = SpedDocument.carregar(caminho)
         self.doc, self.caminho, self.alterado = doc, caminho, False
+        self._esquecer_versao()
         self.esquecer_xmls()
         entrada, aviso = self._arquivar("abertura", caminho)
+        self.versao = (entrada or {}).get("versao")
         if entrada is None and not aviso:
             aviso = "Arquivo sem CNPJ no 0000: não foi arquivado no histórico."
         return Resultado(caminho, entrada, aviso)
@@ -87,17 +100,55 @@ class Sessao:
             self.doc.linhas_invalidas = []
         self.caminho = destino
         self.alterado = False
-        entrada, aviso = self._arquivar("salvamento", destino)
+        entrada, aviso = self._arquivar(
+            "salvamento", destino, base=self.versao,
+            restaurada=self.restaurada, acoes=self.acoes)
+        if entrada is not None:
+            self.versao = entrada.get("versao")
+            self.restaurada, self.acoes = None, []
         return Resultado(destino, entrada, aviso)
 
     def fechar(self):
         self.doc = None
         self.caminho = ""
         self.alterado = False
+        self._esquecer_versao()
         self.esquecer_xmls()
 
-    def marcar_alterado(self):
+    def marcar_alterado(self, acao=""):
+        """Marca alteração pendente; `acao` é o rótulo de quem alterou, que
+        vai para o registro da próxima versão."""
         self.alterado = True
+        if acao and acao not in self.acoes:
+            self.acoes.append(acao)
+
+    # ------------------------------------------------------------ versões
+    def chave(self):
+        """`(cnpj, layout, periodo)` do arquivo aberto, ou None."""
+        if self.doc is None:
+            return None
+        cnpj, _nome, layout, periodo = arquivos.identificar(self.doc)
+        return (cnpj, layout, periodo) if cnpj else None
+
+    def versoes(self):
+        chave = self.chave()
+        return versoes.listar(*chave) if chave else []
+
+    def restaurar(self, numero):
+        """Traz a versão `numero` para o editor, como alteração pendente do
+        arquivo aberto. Salvar grava no caminho de sempre e cria uma versão
+        de restauração; a base continua a versão que estava aberta."""
+        chave = self.chave()
+        if chave is None:
+            raise ValueError("Nenhum arquivo aberto com CNPJ no 0000.")
+        copia = versoes.caminho(*chave, numero)
+        if not os.path.isfile(copia):
+            raise FileNotFoundError(
+                "A versão %d não tem mais o arquivo: a limpeza o apagou. "
+                "As alterações dela continuam no histórico." % numero)
+        doc = SpedDocument.carregar(copia)
+        doc.caminho = self.caminho
+        self.doc, self.alterado, self.restaurada = doc, True, numero
 
     # ----------------------------------------------------------- consultas
     def identificacao(self):
@@ -125,10 +176,25 @@ class Sessao:
         return falhas.gravar_emergencia(self.doc, self.caminho)
 
     # --------------------------------------------------------------- acervo
-    def _arquivar(self, motivo, caminho):
+    def _arquivar(self, motivo, caminho, **versao):
         """`(entrada, aviso)` — arquivar é conveniência e nunca levanta."""
         try:
-            return arquivos.arquivar(self.doc, caminho, motivo=motivo), ""
+            return arquivos.arquivar(self.doc, caminho, motivo=motivo,
+                                     **versao), ""
         except Exception as exc:                            # noqa: BLE001
             falhas.log.warning("acervo: %s", exc)
             return None, "Não foi possível arquivar a cópia interna: %s" % exc
+
+
+def comparar_versoes(cnpj, layout, periodo, a, b):
+    """O que mudou da versão `a` para a `b` do período."""
+    caminhos = []
+    for n in (a, b):
+        c = versoes.caminho(cnpj, layout, periodo, n)
+        if not os.path.isfile(c):
+            raise FileNotFoundError(
+                "A versão %d não tem mais o arquivo: a limpeza o apagou. "
+                "Dá para ver as alterações dela, mas não comparar." % n)
+        caminhos.append(c)
+    return alt.comparar(alt.linhas_de(caminhos[0]),
+                        alt.linhas_de(caminhos[1]), layout)
