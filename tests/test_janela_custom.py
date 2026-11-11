@@ -46,6 +46,92 @@ class TestMenuDeSistema(unittest.TestCase):
         self.assertEqual(len(abertos), 1)
         self.assertEqual(abertos[0][1:], (100, 200))
 
+    @unittest.skipUnless(sys.platform == "win32", "Win32")
+    def test_janela_de_tamanho_fixo_nao_tem_borda_de_redimensionar(self):
+        """No canto da janela, a redimensionável devolve o canto; a de
+        tamanho fixo (caixa de mensagem), a faixa de arrasto."""
+        msg = jc.MSG()
+        msg.message = jc.WM_NCHITTEST
+        msg.lParam = 0                      # ponto (0, 0); janela nula em 0,0
+        ptr = ctypes.addressof(msg)
+        janela = _Janela()
+        self.assertEqual(jc.tratar(janela, ptr, 30), (True, jc.HTTOPLEFT))
+        self.assertEqual(jc.tratar(janela, ptr, 30, redimensionavel=False),
+                         (True, jc.HTCAPTION))
+
+    @unittest.skipUnless(sys.platform == "win32", "Win32")
+    def test_tamanho_minimo_do_leiaute_continua_valendo(self):
+        """Responder ao WM_GETMINMAXINFO tira do Qt a vez de informar o
+        mínimo: sem repô-lo a janela encolhia até cortar o conteúdo."""
+        info = jc.MINMAXINFO()
+        msg = jc.MSG()
+        msg.message = jc.WM_GETMINMAXINFO
+        msg.lParam = ctypes.addressof(info)
+        self.assertEqual(
+            jc.tratar(_Janela(), ctypes.addressof(msg), 30), (True, 0))
+        self.assertEqual((info.ptMinTrackSize.x, info.ptMinTrackSize.y),
+                         (800, 400))
+
+
+class _Janela:
+    """O que `tratar` pergunta à janela: a escala e o tamanho mínimo."""
+
+    def devicePixelRatioF(self):
+        return 2.0
+
+    def minimumSize(self):
+        from PyQt6.QtCore import QSize
+        return QSize(400, 200)
+
+
+class TestBarraDasSubjanelas(unittest.TestCase):
+
+    def setUp(self):
+        from tests.test_interface import _app
+        self.app = _app()
+
+    def _dialogo(self, marcas=None):
+        from PyQt6.QtWidgets import QDialog, QLabel, QVBoxLayout
+        dlg = QDialog()
+        if marcas is not None:
+            dlg.setWindowFlags(marcas)
+        dlg.setWindowTitle("Conferir C190")
+        QVBoxLayout(dlg).addWidget(QLabel("conteúdo"))
+        self.addCleanup(dlg.deleteLater)
+        return dlg
+
+    def test_titulo_e_botoes_seguem_a_janela(self):
+        from PyQt6.QtCore import Qt
+        from sped_tables.interface.barra_titulo import BarraDialogo
+        T = Qt.WindowType
+        dlg = self._dialogo(T.Window | T.WindowMinMaxButtonsHint
+                            | T.WindowCloseButtonHint)
+        barra = BarraDialogo(dlg)
+        dlg.layout().setMenuBar(barra)
+        ocultos = [b.objectName() for b in barra.botoes if b.isHidden()]
+        self.assertEqual(ocultos, [])
+        self.assertEqual(barra.lbl_app.text(), "Conferir C190")
+        dlg.setWindowTitle("Outro")
+        self.assertEqual(barra.lbl_app.text(), "Outro")
+        # tamanho fixo: não maximiza nem tem borda de redimensionar
+        dlg.setFixedSize(300, 200)
+        barra.sincronizar()
+        self.assertFalse(barra.redimensionavel())
+        self.assertTrue(barra.btn_max.isHidden())
+
+    def test_caixa_de_mensagem_so_fecha(self):
+        from sped_tables.interface.barra_titulo import BarraDialogo
+        barra = BarraDialogo(self._dialogo())
+        visiveis = [b.objectName() for b in barra.botoes if not b.isHidden()]
+        self.assertEqual(visiveis, ["btn_fechar"])
+
+    def test_fora_da_plataforma_do_windows_nao_ha_filtro(self):
+        """A suíte roda em `offscreen`: ali não há mensagem nativa, e a
+        barra nos diálogos ficaria sem os ganchos que a sustentam."""
+        from sped_tables.interface import barra_titulo
+        self.assertIsNone(barra_titulo.instalar(self.app))
+        self.assertFalse(hasattr(self.app, "_moldura"))
+
 
 if __name__ == "__main__":
     unittest.main()

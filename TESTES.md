@@ -282,6 +282,9 @@ de quem usa o programa. Cobre:
 - registro de falhas: um erro provocado vai para `logs\sped_tables.log`
   e chega ao aviso;
 - janela principal criada com ícone;
+- barra própria nas subjanelas: um diálogo aparece com a barra do
+  programa e sem a moldura do Windows (o filtro nativo e o `ctypes`
+  dele só se provam no executável);
 - com um arquivo: abrir, salvar e reabrir, com a cópia no acervo.
 
 **Atualizar não apaga cadastro nem acervo:** rode o `--autoteste`, sem
@@ -304,6 +307,9 @@ Na tela, que o autoteste não vê:
 
 - [ ] Barra de título própria: arrastar, Aero Snap, redimensionar pelas
       oito bordas, duplo clique maximiza, menu de sistema
+- [ ] Subjanelas com a mesma barra: uma ferramenta (arrastar, Snap,
+      maximizar, redimensionar), um aviso de resultado e uma pergunta
+      modal (só o X; sem bordas de redimensionar)
 - [ ] Monitor com escala acima de 100%
 - [ ] Arrastar uma aba leva o conteúdo junto; fixar/fechar/resetar sub-aba
 - [ ] Tema escuro: grade, diálogos e células coloridas legíveis

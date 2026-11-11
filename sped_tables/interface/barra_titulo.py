@@ -3,10 +3,13 @@
 
 import os
 
+from PyQt6.QtCore import QAbstractNativeEventFilter, Qt
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
+from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QToolButton,
+                             QWidget)
 
 from sped_tables.infra import dados
+from sped_tables.interface import janela_custom
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.version import APP_NAME
 
@@ -121,6 +124,122 @@ class BarraTitulo(QWidget):
         """
         for b in self.botoes:
             g = b.geometry()
-            if g.left() <= x <= g.right() and g.top() <= y <= g.bottom():
+            if (b.isVisible() and g.left() <= x <= g.right()
+                    and g.top() <= y <= g.bottom()):
                 return False
         return True
+
+
+class BarraDialogo(BarraTitulo):
+    """A mesma faixa nas subjanelas: ferramentas e caixas de mensagem.
+
+    O título é o da própria janela, e os botões seguem o que ela tem: caixa
+    de mensagem não minimiza nem maximiza, e a pergunta sem "cancelar" não
+    fecha pelo X (o Qt desabilita o *Fechar* do menu de sistema; aqui o
+    botão fica desabilitado junto).
+    """
+
+    def __init__(self, dlg):
+        super().__init__(dlg)
+        self.lbl_ctx.hide()
+        self.lbl_alterado.hide()
+        dlg.windowTitleChanged.connect(self.lbl_app.setText)
+        self.sincronizar()
+
+    def redimensionavel(self):
+        return self.janela.minimumSize() != self.janela.maximumSize()
+
+    def sincronizar(self, contexto=None, alterado=None):
+        self.lbl_app.setText(self.janela.windowTitle())
+        marcas = self.janela.windowFlags()
+        self.botoes[0].setVisible(
+            bool(marcas & Qt.WindowType.WindowMinimizeButtonHint))
+        self.btn_max.setVisible(
+            self.redimensionavel()
+            and bool(marcas & Qt.WindowType.WindowMaximizeButtonHint))
+        super().sincronizar()
+
+
+class MolduraDasSubjanelas(QAbstractNativeEventFilter):
+    """Dá a barra própria a todo diálogo do programa, sem que cada um peça.
+
+    A janela principal trata as mensagens de moldura no `nativeEvent` dela.
+    Nas subjanelas isso não serve: a caixa de `QMessageBox.question` nasce no
+    C++ e não tem método Python para sobrescrever. Um filtro nativo da
+    aplicação vê as mensagens de **todas** as janelas, e por isso é um só
+    para as ferramentas (`comum.abrir_janela`), os avisos (`comum.informar`)
+    e as perguntas modais.
+
+    O diálogo é reconhecido quando o Windows avisa que ele vai aparecer —
+    ainda invisível, o mesmo momento em que a janela principal aplica os
+    ganchos (`showEvent`). A barra entra como barra de menu do leiaute
+    (`QLayout.setMenuBar`), acima do conteúdo e fora das margens. Diálogo sem
+    leiaute (o `QProgressDialog`, que se arruma à mão) fica com a moldura do
+    Windows: não há onde pôr a barra.
+
+    Todo o corpo é defensivo, como o de `janela_custom.tratar`: exceção aqui
+    acontece dentro do despacho de mensagens, e "não tratei" é sempre seguro.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.barras = {}            # hwnd -> BarraDialogo
+
+    def nativeEventFilter(self, _tipo, mensagem):
+        try:
+            hwnd, codigo = janela_custom.cabecalho(mensagem)
+            barra = self.barras.get(hwnd)
+            if barra is None:
+                if (codigo in (janela_custom.WM_SHOWWINDOW,
+                               janela_custom.WM_WINDOWPOSCHANGING)
+                        and janela_custom.vai_aparecer(mensagem)):
+                    self._emoldurar(hwnd)
+                return False, 0
+            if codigo == janela_custom.WM_NCDESTROY:
+                del self.barras[hwnd]
+                return False, 0
+            if codigo == janela_custom.WM_SIZE:
+                barra.sincronizar()          # maximizar troca o glifo
+                return False, 0
+            tratado, resultado = janela_custom.tratar(
+                barra.janela, int(mensagem), barra.ALTURA,
+                barra.area_arrastavel, barra.redimensionavel())
+            if tratado:
+                return True, resultado
+        except Exception:  # noqa: BLE001
+            pass
+        return False, 0
+
+    def _emoldurar(self, hwnd):
+        dlg = QWidget.find(hwnd)
+        if (not isinstance(dlg, QDialog) or not dlg.isWindow()
+                or dlg.layout() is None
+                or dlg.windowFlags() & Qt.WindowType.FramelessWindowHint):
+            return
+        barra = dlg.layout().menuBar()
+        if not isinstance(barra, BarraDialogo):
+            if barra is not None:
+                return               # o diálogo já tem barra de menu própria
+            barra = BarraDialogo(dlg)
+            dlg.layout().setMenuBar(barra)
+        # o registro vem antes de `aplicar`: o SetWindowPos dele manda o
+        # WM_NCCALCSIZE na hora, e é este filtro que responde
+        self.barras[hwnd] = barra
+        if janela_custom.aplicar(dlg):
+            barra.botoes[-1].setEnabled(janela_custom.fechar_habilitado(hwnd))
+            barra.sincronizar()
+        else:
+            del self.barras[hwnd]
+            dlg.layout().setMenuBar(None)
+            barra.deleteLater()
+
+
+def instalar(app):
+    """Liga a barra própria das subjanelas. Devolve o filtro (ou None, onde
+    a barra própria não vale). A referência fica em `app._moldura` — filtro
+    coletado é filtro desligado, como os tradutores."""
+    if not janela_custom.disponivel() or app.platformName() != "windows":
+        return None
+    app._moldura = MolduraDasSubjanelas()
+    app.installNativeEventFilter(app._moldura)
+    return app._moldura

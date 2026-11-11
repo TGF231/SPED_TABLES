@@ -59,6 +59,12 @@ WM_NCHITTEST = 0x0084
 WM_GETMINMAXINFO = 0x0024
 WM_NCRBUTTONUP = 0x00A5
 WM_SYSCOMMAND = 0x0112
+# só para as subjanelas (ver `barra_titulo.MolduraDasSubjanelas`)
+WM_SIZE = 0x0005
+WM_SHOWWINDOW = 0x0018
+WM_WINDOWPOSCHANGING = 0x0046
+WM_NCDESTROY = 0x0082
+SWP_SHOWWINDOW = 0x0040
 
 # menu de sistema
 TPM_RIGHTBUTTON = 0x0002
@@ -141,11 +147,24 @@ if _WIN:
                         ("lParam", ctypes.c_void_p),
                         ("time", wintypes.DWORD), ("pt", POINT)]
 
+        class WINDOWPOS(ctypes.Structure):
+            _fields_ = [("hwnd", wintypes.HWND),
+                        ("hwndInsertAfter", wintypes.HWND),
+                        ("x", ctypes.c_int), ("y", ctypes.c_int),
+                        ("cx", ctypes.c_int), ("cy", ctypes.c_int),
+                        ("flags", ctypes.c_uint)]
+
         _user32 = ctypes.windll.user32
         _dwmapi = ctypes.windll.dwmapi
 
+        _user32.GetMenuState.argtypes = [wintypes.HMENU, wintypes.UINT,
+                                         wintypes.UINT]
+        _user32.GetMenuState.restype = wintypes.UINT
+
         _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
         _user32.GetWindowRect.restype = wintypes.BOOL
+        _user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
+        _user32.GetClientRect.restype = wintypes.BOOL
         _user32.IsZoomed.argtypes = [wintypes.HWND]
         _user32.IsZoomed.restype = wintypes.BOOL
         _user32.SetWindowPos.argtypes = [
@@ -278,12 +297,66 @@ def _menu_de_sistema(hwnd, x, y):
         _user32.PostMessageW(hwnd, WM_SYSCOMMAND, escolhido, 0)
 
 
-def tratar(janela, mensagem_ptr, altura_barra, ponto_arrastavel=None):
+def cabecalho(mensagem_ptr):
+    """`(hwnd, código)` da mensagem nativa, sem tratar nada — é o que o
+    filtro das subjanelas olha para decidir se a mensagem é dele."""
+    msg = MSG.from_address(int(mensagem_ptr))
+    return msg.hWnd, msg.message
+
+
+def vai_aparecer(mensagem_ptr):
+    """A mensagem avisa que a janela vai ser mostrada? O `WM_SHOWWINDOW` não
+    é garantido em todo `ShowWindow`; o `WM_WINDOWPOSCHANGING` com
+    `SWP_SHOWWINDOW` é o que nunca falta."""
+    msg = MSG.from_address(int(mensagem_ptr))
+    if msg.message == WM_SHOWWINDOW:
+        return bool(msg.wParam)
+    if msg.message == WM_WINDOWPOSCHANGING and msg.lParam:
+        pos = ctypes.cast(msg.lParam, ctypes.POINTER(WINDOWPOS)).contents
+        return bool(pos.flags & SWP_SHOWWINDOW)
+    return False
+
+
+def fechar_habilitado(hwnd):
+    """O *Fechar* do menu de sistema está habilitado? A caixa de pergunta
+    sem botão de cancelar o desabilita (o X nativo fica cinza), e a barra
+    própria tem de dizer o mesmo."""
+    try:
+        menu = _user32.GetSystemMenu(wintypes.HWND(int(hwnd)), False)
+        if not menu:
+            return True
+        estado = _user32.GetMenuState(menu, SC_CLOSE, MF_BYCOMMAND)
+        return estado == 0xFFFFFFFF or not estado & MF_GRAYED
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def sem_moldura(hwnd):
+    """A área de cliente cobre a janela inteira? É a prova de que o
+    `WM_NCCALCSIZE` foi respondido — com a moldura do Windows, a área de
+    cliente é menor que a janela."""
+    try:
+        janela, cliente = RECT(), RECT()
+        hwnd = wintypes.HWND(int(hwnd))
+        if not (_user32.GetWindowRect(hwnd, ctypes.byref(janela))
+                and _user32.GetClientRect(hwnd, ctypes.byref(cliente))):
+            return False
+        return (cliente.right, cliente.bottom) == (
+            janela.right - janela.left, janela.bottom - janela.top)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def tratar(janela, mensagem_ptr, altura_barra, ponto_arrastavel=None,
+           redimensionavel=True):
     """Trata as mensagens nativas. Devolve (tratado, resultado).
 
     `ponto_arrastavel(x, y)` recebe coordenadas **locais** da janela e informa
     se ali a barra pode ser arrastada — falso sobre os botões, senão ninguém
     conseguiria clicar em fechar.
+
+    `redimensionavel=False` tira as bordas de redimensionar: é a janela de
+    tamanho fixo (as caixas de mensagem), que o Windows também não estica.
 
     O corpo inteiro é defensivo: uma exceção aqui acontece dentro do despacho
     de mensagens do Windows, onde não há quem a mostre — e devolver "não
@@ -336,7 +409,7 @@ def tratar(janela, mensagem_ptr, altura_barra, ponto_arrastavel=None):
             escala = janela.devicePixelRatioF() or 1.0
             borda = max(1, int(BORDA * escala))
 
-            if not _user32.IsZoomed(hwnd):
+            if redimensionavel and not _user32.IsZoomed(hwnd):
                 esq = x < r.left + borda
                 dir_ = x >= r.right - borda
                 topo = y < r.top + borda
@@ -383,6 +456,14 @@ def tratar(janela, mensagem_ptr, altura_barra, ponto_arrastavel=None):
         mmi.ptMaxPosition.y = trabalho.top - tela.top
         mmi.ptMaxTrackSize.x = mmi.ptMaxSize.x
         mmi.ptMaxTrackSize.y = mmi.ptMaxSize.y
+        # tratar esta mensagem tira do Qt a vez de informar o tamanho mínimo
+        # do leiaute: sem repô-lo, a janela encolhia até cortar o conteúdo
+        minimo = janela.minimumSize()
+        escala = janela.devicePixelRatioF() or 1.0
+        mmi.ptMinTrackSize.x = max(mmi.ptMinTrackSize.x,
+                                   int(minimo.width() * escala))
+        mmi.ptMinTrackSize.y = max(mmi.ptMinTrackSize.y,
+                                   int(minimo.height() * escala))
         return True, 0
     except Exception:  # noqa: BLE001
         return False, 0

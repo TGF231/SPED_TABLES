@@ -227,6 +227,32 @@ def _conferir(app, rel, arquivo, dados, falhas):
         return ok, "ícone da janela %s" % ("ok" if ok else "vazio")
     rel.conferir("janela principal", janela)
 
+    def subjanelas():
+        # o filtro nativo e o ctypes dele só se provam no executável: o
+        # diálogo tem de aparecer sem a moldura do Windows e com a barra
+        from PyQt6.QtWidgets import QDialog, QLabel, QVBoxLayout
+
+        from sped_tables.interface import barra_titulo, janela_custom
+        moldura = barra_titulo.instalar(app)
+        if moldura is None:
+            return True, "barra própria desligada nesta máquina"
+        dlg = QDialog()
+        dlg.setWindowTitle("autoteste")
+        QVBoxLayout(dlg).addWidget(QLabel("subjanela"))
+        dlg.move(-30000, -30000)          # fora da tela: o autoteste não pisca
+        dlg.show()
+        app.processEvents()
+        hwnd = int(dlg.winId())
+        barra = moldura.barras.get(hwnd)
+        ok = (barra is not None and barra.isVisible()
+              and janela_custom.sem_moldura(hwnd))
+        dlg.close()
+        dlg.deleteLater()
+        return ok, "barra %s, moldura do Windows %s" % (
+            "posta" if barra is not None else "ausente",
+            "retirada" if janela_custom.sem_moldura(hwnd) else "presente")
+    rel.conferir("barra própria nas subjanelas", subjanelas)
+
     rel.conferir("versões do arquivo", lambda: _versoes(dados))
 
     if arquivo:

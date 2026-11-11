@@ -1131,6 +1131,25 @@ padrão.
 
 ## Ao mexer na barra de título
 
+**As subjanelas ganham a barra por um filtro nativo da aplicação**
+(`barra_titulo.MolduraDasSubjanelas`, ligado no `main()` por
+`barra_titulo.instalar(app)`), não por diálogo: a caixa de
+`QMessageBox.question` nasce no C++ e não tem `nativeEvent` para
+sobrescrever. O filtro reconhece o `QDialog` quando o Windows avisa que ele
+vai aparecer (`WM_SHOWWINDOW` / `WM_WINDOWPOSCHANGING` com
+`SWP_SHOWWINDOW`), põe a `BarraDialogo` como barra de menu do leiaute
+(`QLayout.setMenuBar`) e responde às mensagens de moldura com o mesmo
+`janela_custom.tratar`. Diálogo novo não precisa fazer nada. Ficam com a
+moldura do Windows: diálogo sem leiaute (`QProgressDialog`), diálogo que já
+tem barra de menu e janela sem moldura. Janela de tamanho fixo (caixa de
+mensagem) não tem bordas de redimensionar (`redimensionavel=False`). A
+suíte roda em `offscreen`, onde o filtro não é instalado: quem prova é o
+item *barra própria nas subjanelas* do autoteste, no executável.
+
+**Responder ao `WM_GETMINMAXINFO` tira do Qt a vez de informar o tamanho
+mínimo.** `tratar` o repõe a partir do `minimumSize()` da janela; sem isso
+ela encolhia até cortar o conteúdo.
+
 **O menu de sistema não sai de graça do `HTCAPTION`.** O Windows o abre ao
 tratar o `WM_CONTEXTMENU`, e o Qt intercepta essa mensagem. Por isso
 `janela_custom.tratar` responde ao `WM_NCRBUTTONUP` na faixa da barra e

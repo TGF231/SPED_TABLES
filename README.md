@@ -1336,9 +1336,12 @@ sombra continuam funcionando, o que importa num editor quase sempre aberto ao
 lado do PVA. A margem usada ao maximizar acompanha o **DPI do monitor**, para
 o conteúdo não transbordar em telas com escala acima de 100%.
 
-Os **diálogos mantêm a barra do Windows** — a substituição vale só para a
-janela principal. Fora do Windows, ou se a preparação falhar, a barra nativa é
-usada e o programa avisa na barra de status. Para forçá-la:
+As **subjanelas têm a mesma barra** — ferramentas, avisos de resultado e
+caixas de pergunta —, com o título da janela e os botões que ela tem (caixa
+de mensagem só fecha). Ficam com a barra do Windows as esperas com
+*Cancelar* e os seletores de arquivo. Fora do Windows, ou se a preparação
+falhar, a barra nativa é usada e o programa avisa na barra de status. Para
+forçá-la:
 
 ```bash
 set SPED_TABLES_BARRA_NATIVA=1

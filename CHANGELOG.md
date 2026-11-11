@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.1.0-dev.24] — 2026-11-10
+
+### Alterado
+- **As subjanelas têm a mesma barra de título da janela principal.**
+  Ferramentas, avisos de resultado e caixas de pergunta abriam com a
+  moldura do Windows — branca no tema escuro, ao lado da barra própria da
+  janela principal. Agora todo diálogo com leiaute recebe a barra do
+  programa (ícone, título e os botões que a janela tem: caixa de mensagem
+  só fecha; ferramenta minimiza e maximiza), continuando janela nativa:
+  arrastar, Aero Snap e redimensionar pelas bordas seguem valendo. As
+  barras de espera com *Cancelar* (`QProgressDialog`) e os seletores de
+  arquivo do Windows ficam como eram.
+
+### Corrigido
+- Com a barra própria, a janela podia ser encolhida além do tamanho mínimo
+  do conteúdo, que ficava cortado: o tamanho mínimo do leiaute voltou a
+  valer (janela principal e subjanelas).
+
 ## [1.1.0-dev.23] — 2026-11-10
 
 ### Alterado

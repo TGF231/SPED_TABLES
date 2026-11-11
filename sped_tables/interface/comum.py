@@ -270,6 +270,9 @@ def informar(pai, titulo, texto, proximos=()):
     caixa = QMessageBox(QMessageBox.Icon.Information, titulo, texto,
                         QMessageBox.StandardButton.Ok, pai)
     caixa.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    # com os botões da etapa seguinte o Qt não acha sozinho o botão de
+    # "sair", e o X e o Esc deixavam de fechar o aviso
+    caixa.setEscapeButton(QMessageBox.StandardButton.Ok)
     for rotulo, funcao in proximos:
         b = caixa.addButton(rotulo, QMessageBox.ButtonRole.ActionRole)
         b.clicked.connect(lambda _=False, f=funcao: f())
