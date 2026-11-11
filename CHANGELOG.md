@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0-dev.23] — 2026-11-10
+
+### Alterado
+- **O assistente virou o painel do arquivo**, a primeira aba (*Assistente*),
+  no lugar da janela solta: a linha de passos no topo — um círculo por etapa,
+  ligados por um trilho (verde concluída, laranja parcial, roxo pulada, vazio
+  não feita) —, os números do arquivo em cartões (problemas, tarefas
+  pendentes, etapas resolvidas, versão) e as tarefas da etapa, cada uma com
+  o botão que a resolve.
+- **Etapa adiante fica bloqueada** até a anterior estar concluída ou
+  **pulada com motivo**. *Pular etapa…* pede o motivo (sem botão padrão:
+  Enter não pula nada) e pode ser desfeito; a validação não se pula.
+- **Linha de contexto sempre à vista**, no rodapé do painel: as etapas
+  puladas, com o motivo, e o que falta. Na geração e na validação o pulo
+  aparece escrito antes dos botões — o arquivo sai sem o que as etapas
+  puladas fariam.
+
+### Adicionado
+- O pulo de etapa fica guardado por empresa, leiaute e período
+  (`assistente/<CNPJ>_<LEIAUTE>_<AAAAMM>.json`, na pasta de dados): reabrir
+  o programa, ou outro arquivo do mesmo período, não esquece.
+
 ## [1.1.0-dev.22] — 2026-11-10
 
 ### Adicionado

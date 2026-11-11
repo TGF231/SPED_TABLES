@@ -2,6 +2,7 @@
 """Assistente de correção: as etapas e as tarefas saem do diagnóstico e do
 estado da sessão, sem Qt e sem arquivo."""
 
+import os
 import unittest
 
 from sped_tables.dominio import assistente as ass
@@ -117,6 +118,60 @@ class TestAssistente(unittest.TestCase):
         _por_id, etapas = _etapas(validada=True)
         self.assertEqual(ass.faltam(etapas), [])
         self.assertTrue(all(e.estado == ass.CONCLUIDO for e in etapas))
+
+    def test_etapa_adiante_so_abre_com_a_anterior_resolvida(self):
+        _por_id, etapas = _etapas(empresa=False, alterado=True)
+        self.assertEqual(ass.limite(etapas), 0)
+        self.assertTrue(ass.pode_pular(etapas, 0))
+        _por_id, etapas = _etapas(empresa=False, alterado=True,
+                                  pulados={"configuracao": "sem cadastro"})
+        self.assertEqual(etapas[0].estado, ass.PULADO)
+        self.assertEqual(ass.limite(etapas), 4)
+        # a validação não se pula: a conclusão só existe com ela
+        self.assertFalse(ass.pode_pular(etapas, 5))
+
+    def test_pulo_fica_escrito_na_linha_de_contexto_e_na_geracao(self):
+        por_id, etapas = _etapas(corrigido=True, alterado=True,
+                                 pulados={"recalculo": "cliente pediu"})
+        self.assertEqual(ass.puladas(etapas), [("Recálculo", "cliente pediu")])
+        linha = ass.linha_de_contexto(etapas)
+        self.assertIn("Etapas puladas: Recálculo — cliente pediu", linha)
+        self.assertIn("Falta: Geração (1); Validação (2)", linha)
+        aviso = por_id["geracao"].tarefas[0]
+        self.assertEqual(aviso.estado, ass.AVISO)
+        self.assertIn("Recálculo — cliente pediu", aviso.detalhe)
+        self.assertEqual(por_id["validacao"].tarefas[0].estado, ass.AVISO)
+        # o aviso não conta como tarefa: salvar ainda é o que falta
+        self.assertEqual(por_id["geracao"].estado, ass.NAO_FEITO)
+
+    def test_etapa_pulada_e_depois_feita_esta_concluida(self):
+        por_id, etapas = _etapas(pulados={"recalculo": "cliente pediu"})
+        self.assertEqual(por_id["recalculo"].estado, ass.CONCLUIDO)
+        self.assertEqual(ass.puladas(etapas), [])
+        self.assertIn("Falta: Validação (2)", ass.linha_de_contexto(etapas))
+
+    def test_conclusao_na_linha_de_contexto(self):
+        _por_id, etapas = _etapas(validada=True)
+        self.assertIn("Todas as etapas concluídas",
+                      ass.linha_de_contexto(etapas))
+
+
+class TestEstadoDoAssistente(unittest.TestCase):
+    CHAVE = ("99999999000199", "ICMS", "209901")
+
+    def test_pulo_vai_e_volta_do_disco(self):
+        from sped_tables.infra import assistente_estado as estado
+        self.addCleanup(lambda: os.path.exists(estado.caminho(*self.CHAVE))
+                        and os.remove(estado.caminho(*self.CHAVE)))
+        self.assertEqual(estado.pulados(*self.CHAVE), {})
+        estado.pular(*self.CHAVE, "correcao", "  sem os XMLs  ")
+        estado.pular(*self.CHAVE, "recalculo", "cliente pediu")
+        self.assertEqual(estado.pulados(*self.CHAVE),
+                         {"correcao": "sem os XMLs",
+                          "recalculo": "cliente pediu"})
+        estado.pular(*self.CHAVE, "correcao", "")
+        self.assertEqual(estado.pulados(*self.CHAVE),
+                         {"recalculo": "cliente pediu"})
 
 
 if __name__ == "__main__":

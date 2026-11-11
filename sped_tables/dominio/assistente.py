@@ -16,8 +16,11 @@ from sped_tables.dominio import diagnostico, regras_guia
 
 # estado da etapa
 CONCLUIDO, PARCIAL, NAO_FEITO = "concluido", "parcial", "nao_feito"
-# estado da tarefa
-FEITA, PENDENTE, OPCIONAL = "feita", "pendente", "opcional"
+PULADO = "pulado"
+# etapa que não segura as seguintes: feita, ou pulada com motivo
+RESOLVIDAS = (CONCLUIDO, PULADO)
+# estado da tarefa (o aviso só informa: não é cobrado nem prende a etapa)
+FEITA, PENDENTE, OPCIONAL, AVISO = "feita", "pendente", "opcional", "aviso"
 
 ETAPAS = (
     ("configuracao", "Configuração"),
@@ -76,12 +79,13 @@ class Tarefa:
 
 
 class Etapa:
-    __slots__ = ("id", "nome", "tarefas")
+    __slots__ = ("id", "nome", "tarefas", "motivo")
 
-    def __init__(self, id, nome, tarefas):
+    def __init__(self, id, nome, tarefas, motivo=""):
         self.id = id
         self.nome = nome
         self.tarefas = tarefas
+        self.motivo = motivo          # por que a pessoa pulou a etapa
 
     @property
     def pendentes(self):
@@ -89,11 +93,16 @@ class Etapa:
 
     @property
     def estado(self):
-        """Tarefa opcional não prende a etapa."""
-        cobradas = [t for t in self.tarefas if t.estado != OPCIONAL]
+        """Tarefa opcional e aviso não prendem a etapa. A etapa pulada
+        continua pulada enquanto tiver tarefa pendente: feitas as tarefas,
+        está concluída e o pulo perde o sentido."""
+        cobradas = [t for t in self.tarefas
+                    if t.estado not in (OPCIONAL, AVISO)]
         pendentes = len(self.pendentes)
         if not pendentes:
             return CONCLUIDO
+        if self.motivo:
+            return PULADO
         return NAO_FEITO if pendentes == len(cobradas) else PARCIAL
 
 
@@ -254,8 +263,8 @@ def montar(layout, achados, info, ctx):
     """As seis etapas, na ordem. `ctx`: `empresa` (cadastrada?), `xmls`
     (quantidade, ou None), `origem_xmls`, `alterado`, `corrigido` (houve
     correção desde o último recálculo), `recalculados`, `validada`,
-    `vistos` (módulos já acusados nesta sessão) e `com_acao` (módulos que
-    têm correção automática)."""
+    `vistos` (módulos já acusados nesta sessão), `com_acao` (módulos que
+    têm correção automática) e `pulados` (`{etapa: motivo}`)."""
     tarefas = {
         "configuracao": _configuracao(ctx),
         "conferencia": _conferencia(achados, info, ctx),
@@ -264,7 +273,19 @@ def montar(layout, achados, info, ctx):
         "geracao": _geracao(ctx),
         "validacao": _validacao(ctx),
     }
-    return [Etapa(i, nome, tarefas[i]) for i, nome in ETAPAS]
+    pulados = ctx.get("pulados") or {}
+    etapas = [Etapa(i, nome, tarefas[i], pulados.get(i, ""))
+              for i, nome in ETAPAS]
+    # quem gera ou valida depois de pular etapa vê isso escrito na própria
+    # etapa: o arquivo sai sem o que as etapas puladas fariam
+    for i in (4, 5):
+        antes = puladas(etapas[:i])
+        if antes:
+            etapas[i].tarefas.insert(0, Tarefa(
+                "puladas", "Etapas puladas antes desta",
+                "%s. O arquivo sai sem o que essas etapas fariam."
+                % "; ".join("%s — %s" % par for par in antes), AVISO))
+    return etapas
 
 
 def modulos_de_correcao(achados):
@@ -273,15 +294,52 @@ def modulos_de_correcao(achados):
     return [g[0] for g in diagnostico.resumo_por_modulo(achados)]
 
 
-def proxima(etapas):
-    """Índice da primeira etapa que não está concluída (a última, se todas
-    estão)."""
+def limite(etapas):
+    """Índice da etapa mais adiante que a pessoa pode abrir: a primeira que
+    não está concluída nem pulada (a última, se todas estão). As seguintes
+    ficam bloqueadas — para passar por cima de uma etapa é preciso pulá-la,
+    dizendo o motivo."""
     for i, e in enumerate(etapas):
-        if e.estado != CONCLUIDO:
+        if e.estado not in RESOLVIDAS:
             return i
     return len(etapas) - 1
 
 
+def proxima(etapas):
+    """A etapa em que o trabalho está: a primeira por resolver."""
+    return limite(etapas)
+
+
+def pode_pular(etapas, i):
+    """A última etapa (validação) não se pula: não há o que liberar depois
+    dela, e a conclusão só existe com a validação."""
+    return i < len(etapas) - 1 and etapas[i].estado in (PARCIAL, NAO_FEITO)
+
+
+def puladas(etapas):
+    """`[(nome da etapa, motivo)]` das etapas puladas."""
+    return [(e.nome, e.motivo) for e in etapas if e.estado == PULADO]
+
+
 def faltam(etapas):
-    """`[(nome da etapa, tarefas pendentes)]` do que ainda não foi feito."""
-    return [(e.nome, len(e.pendentes)) for e in etapas if e.pendentes]
+    """`[(nome da etapa, tarefas pendentes)]` do que ainda não foi feito
+    (as puladas ficam de fora: aparecem com o motivo)."""
+    return [(e.nome, len(e.pendentes)) for e in etapas
+            if e.estado in (PARCIAL, NAO_FEITO)]
+
+
+def linha_de_contexto(etapas):
+    """O estado do trabalho numa linha, sempre à vista: o que foi pulado
+    (com o motivo) e o que falta. Só fala em conclusão com tudo feito."""
+    partes = []
+    pul = puladas(etapas)
+    if pul:
+        partes.append("Etapas puladas: " + "; ".join(
+            "%s — %s" % par for par in pul))
+    falta = faltam(etapas)
+    if falta:
+        partes.append("Falta: " + "; ".join("%s (%d)" % par for par in falta))
+    if not partes:
+        return ("Todas as etapas concluídas: arquivo corrigido, salvo e "
+                "validado no PVA.")
+    return ". ".join(partes) + "."

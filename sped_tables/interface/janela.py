@@ -344,6 +344,9 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
 
     def sincronizar_barra(self):
         """Empresa, período, leiaute e indicador de alterações."""
+        painel = self._painel_assistente()
+        if painel is not None:
+            painel.agendar()          # salvar muda o que o assistente mostra
         if not getattr(self, "barra_titulo", None):
             return
         ident = self.sessao.identificacao()
@@ -453,11 +456,14 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             "9": "9 · Controle/Totais",
         }
         self._blocos = []
-        # aba inicial de resumo (cabeçalho + contagem)
+        # a primeira aba é o painel do assistente — as etapas do trabalho e
+        # o botão de cada tarefa; depois o resumo (cabeçalho + contagem)
+        self.tabs_bloco.addTab(self._novo_painel_assistente(),
+                               "🧭 Assistente")
         self.tabs_bloco.addTab(
             ResumoWidget(self.doc, self.caminho), "📋 Resumo")
-        self._offset_blocos = 1
-        ids = ["resumo"]
+        self._offset_blocos = 2
+        ids = ["assistente", "resumo"]
         for b in self.doc.blocos():
             w = BlocoWidget(self.doc, b, on_change=self._marcar_alterado,
                             gerenciador=self._ger_abas)

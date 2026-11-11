@@ -18,14 +18,14 @@ from sped_tables.dominio import validacao
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.aplicacao import montagem
 from sped_tables.dominio.empresas import dados_do_arquivo
-from sped_tables.infra import cadastro, config, versoes
+from sped_tables.infra import assistente_estado, cadastro, config
+from sped_tables.infra import versoes
 from sped_tables.infra import memoria as memoria_infra
 from sped_tables.interface.comum import (abrir_janela, calcular,
                                          em_segundo_plano, informar,
                                          ler_nfes_da_pasta,
                                          lista_de_mudancas,
                                          ler_pasta_xml)
-from sped_tables.interface.dialogos.assistente import DialogoAssistente
 from sped_tables.interface.dialogos.base_referencia import (
     DialogoBaseReferencia)
 from sped_tables.interface.dialogos.cadastro import (
@@ -39,6 +39,7 @@ from sped_tables.interface.dialogos.correcao import (
 from sped_tables.interface.dialogos.regeneracao import (
     DialogoRegenerarEntradas)
 from sped_tables.interface.dialogos.geracao import DialogoGerarDeXml
+from sped_tables.interface.telas.assistente import PainelAssistente
 from sped_tables.interface.dialogos.verificacao import (
     DialogoDiagnostico, DialogoRevisao, DialogoValidacao,
 )
@@ -453,23 +454,20 @@ class ControladorGerais:
 
     # ------------------------------------------------------- assistente
     def assistente(self, automatico=False):
-        """As seis etapas do trabalho com o arquivo, cada tarefa com o botão
-        que a resolve — ou o caminho, quando não há correção automática.
-        Abre sozinho ao abrir o arquivo: é por ele que se chega a cada
-        correção, sem procurar a opção num menu."""
+        """Confere o arquivo e mostra o painel do assistente — a primeira
+        aba do arquivo: as seis etapas do trabalho, cada tarefa com o botão
+        que a resolve, ou o caminho quando não há correção automática. Roda
+        sozinho ao abrir o arquivo; pela ação, traz a aba para a frente."""
         if not self.doc:
             return
-        try:
-            self._etapas_do_assistente(rediagnosticar=True)
-        except Exception as exc:                            # noqa: BLE001
-            if not automatico:
-                QMessageBox.critical(self, "Assistente de correção",
-                                     "Falha ao diagnosticar:\n%s" % exc)
+        painel = self._painel_assistente()
+        if painel is None:
             return
-        abrir_janela(self, DialogoAssistente(
-            self._etapas_do_assistente, self._acionar_do_assistente, self))
-        if automatico:
-            est = self._estado_do_assistente()
+        if not automatico:
+            self.tabs_bloco.setCurrentWidget(painel)
+        painel.atualizar(rediagnosticar=True)
+        est = self._estado_do_assistente()
+        if automatico and est["achados"] is not None:
             total = sum(a.quantidade for a in est["achados"])
             self.statusBar().showMessage(
                 "Diagnóstico: %d problema(s) em %d verificação(ões)."
@@ -477,30 +475,58 @@ class ControladorGerais:
                 "Diagnóstico: " + self._texto_sem_achados(est["info"]),
                 10000 if total else 8000)
 
+    def _novo_painel_assistente(self):
+        """O painel da primeira aba; a janela o cria ao montar as abas."""
+        painel = PainelAssistente(self._etapas_do_assistente,
+                                  self._acionar_do_assistente,
+                                  self._pular_no_assistente)
+        est = getattr(self, "_assist", None)
+        if est is not None and est["doc"] is self.doc \
+                and est["achados"] is not None:
+            painel.atualizar()        # abas remontadas (troca de tema)
+        return painel
+
+    def _painel_assistente(self):
+        abas = getattr(self, "tabs_bloco", None)
+        if abas is None:
+            return None
+        for i in range(abas.count()):
+            if isinstance(abas.widget(i), PainelAssistente):
+                return abas.widget(i)
+        return None
+
     def _estado_do_assistente(self):
         """O que o assistente lembra do arquivo aberto (só na sessão): o
         último diagnóstico, os módulos já acusados e se houve correção
-        depois do último recálculo. Outro arquivo começa do zero."""
+        depois do último recálculo. Outro arquivo começa do zero. As etapas
+        puladas ficam em disco, por empresa, leiaute e período."""
         est = getattr(self, "_assist", None)
         if est is None or est["doc"] is not self.doc:
             est = self._assist = {
                 "doc": self.doc, "achados": None, "info": {}, "vistos": [],
-                "corrigido": False, "recalculados": set(), "ultima": None}
+                "corrigido": False, "recalculados": set(), "ultima": None,
+                "pulados": {}}
         return est
 
     def _etapas_do_assistente(self, rediagnosticar=False):
+        """`(etapas, resumo)` para o painel; None enquanto o arquivo não foi
+        conferido (ou não há arquivo)."""
         if not self.doc:
             return None
         est = self._estado_do_assistente()
-        if rediagnosticar or est["achados"] is None:
+        if rediagnosticar:
             est["achados"], est["info"] = diagnostico.verificar(self.doc)
             for mod in ass.modulos_de_correcao(est["achados"]):
                 if mod not in est["vistos"]:
                     est["vistos"].append(mod)
+        if est["achados"] is None:
+            return None
         lote = self.sessao.xmls
+        chave = self.sessao.chave()
+        lista = self.sessao.versoes()
         validada = (not self.alterado) and any(
             v["numero"] == self.sessao.versao and v.get("validada_em")
-            for v in self.sessao.versoes())
+            for v in lista)
         ctx = {
             "empresa": dados_do_arquivo(self.doc)[0]
             in cadastro.carregar_empresas(),
@@ -512,8 +538,32 @@ class ControladorGerais:
             "validada": validada,
             "vistos": est["vistos"],
             "com_acao": set(self._acoes_dos_modulos()),
+            # sem CNPJ no arquivo não há chave: o pulo vale só na sessão
+            "pulados": assistente_estado.pulados(*chave) if chave
+            else est["pulados"],
         }
-        return ass.montar(self.doc.layout, est["achados"], est["info"], ctx)
+        etapas = ass.montar(self.doc.layout, est["achados"], est["info"], ctx)
+        ident = self.sessao.identificacao()
+        resumo = {
+            "nome": ident.get("nome", ""), "periodo": ident.get("periodo", ""),
+            "leiaute": ident.get("leiaute", ""),
+            "problemas": sum(a.quantidade for a in est["achados"]),
+            "versao": self.sessao.versao, "validada": validada,
+            "alterado": self.alterado,
+        }
+        return etapas, resumo
+
+    def _pular_no_assistente(self, etapa, motivo):
+        """Guarda o pulo da etapa com o motivo (vazio desfaz)."""
+        if not self.doc:
+            return
+        chave = self.sessao.chave()
+        if chave:
+            assistente_estado.pular(*chave, etapa, motivo)
+        elif motivo:
+            self._estado_do_assistente()["pulados"][etapa] = motivo
+        else:
+            self._estado_do_assistente()["pulados"].pop(etapa, None)
 
     def _metodos_do_assistente(self):
         """Ação da tarefa → método da janela: os módulos de correção do
@@ -556,17 +606,17 @@ class ControladorGerais:
         versoes.marcar_validada(*chave, self.sessao.versao, validada=True)
 
     def _assistente_alterou(self):
-        """O arquivo mudou: correção pede recálculo, e o assistente aberto
-        confere de novo."""
+        """O arquivo mudou: correção pede recálculo, e o painel confere de
+        novo."""
         est = getattr(self, "_assist", None)
         if est is None or est["doc"] is not self.doc:
             return
         if est["ultima"] not in ass.TODOS_RECALCULOS:
             est["corrigido"] = True
             est["recalculados"].clear()
-        dlg = getattr(self, "_janelas", {}).get("DialogoAssistente")
-        if dlg is not None:
-            dlg.agendar(rediagnosticar=True)
+        painel = self._painel_assistente()
+        if painel is not None:
+            painel.agendar(rediagnosticar=True)
 
     @staticmethod
     def _texto_sem_achados(info):

@@ -177,45 +177,68 @@ class TestJanela(unittest.TestCase):
         self.assertEqual(self.erros, [], self._falhas())
 
     def test_assistente_pela_acao(self):
-        """O assistente abre pela ação com as seis etapas; toda tarefa com
-        botão aponta para um método da janela; alterar prende a geração e o
-        botão Salvar da etapa a conclui."""
+        """O painel do assistente é a primeira aba; toda tarefa com botão
+        aponta para um método da janela; etapa adiante fica bloqueada até a
+        anterior ser concluída ou pulada com motivo, e o pulo aparece na
+        linha de contexto e na geração; desfazer o pulo bloqueia de novo."""
         from sped_tables.dominio import assistente as ass
+        from sped_tables.infra import assistente_estado, versoes
         with PastaTemporaria() as p:
             j = self.ed.JanelaPrincipal()
             self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
             j.act_assistente.trigger()
-            dlg = j._janelas["DialogoAssistente"]
-            self.assertEqual([e.id for e in dlg.etapas],
+            painel = j._painel_assistente()
+            self.assertIs(j.tabs_bloco.currentWidget(), painel)
+            self.assertEqual([e.id for e in painel.etapas],
                              [i for i, _n in ass.ETAPAS])
             metodos = j._metodos_do_assistente()
-            for e in dlg.etapas:
+            for e in painel.etapas:
                 for t in e.tarefas:
                     if t.acao:
                         self.assertIn(t.acao, metodos, t.titulo)
-            self.assertEqual(dlg.etapas[4].estado, ass.CONCLUIDO)
+            # mexeu nos documentos: recálculo e geração ficam por fazer
             i = j.doc._ix("C170", "VL_ITEM")
             next(r for r in j.doc.registros if r.reg == "C170").set_valor(
                 i, "13,57")
             j._marcar_alterado()
-            dlg.atualizar(rediagnosticar=True)
-            self.assertEqual(dlg.etapas[4].estado, ass.NAO_FEITO)
-            # mexeu nos documentos: o recálculo volta a ser pedido
-            self.assertTrue(dlg.etapas[3].pendentes)
-            dlg.ir(4)
-            dlg.botoes[ass.SALVAR].click()
-            dlg.atualizar()
-            self.assertEqual(dlg.etapas[4].estado, ass.CONCLUIDO)
+            painel.atualizar(rediagnosticar=True)
+            limite = ass.limite(painel.etapas)
+            self.assertLess(limite, 4)
+            # etapa adiante: bloqueada, e o painel diz por quê
+            self.assertFalse(painel.ir(limite + 1))
+            self.assertEqual(painel.atual, limite)
+            self.assertFalse(painel.aviso.isHidden())
+            for _ in range(4):
+                if ass.limite(painel.etapas) >= 4:
+                    break
+                painel.ir(ass.limite(painel.etapas))
+                painel.pular("motivo de teste")
+            self.assertEqual(ass.limite(painel.etapas), 4)
+            self.assertEqual(painel.etapas[3].estado, ass.PULADO)
+            self.assertIn("motivo de teste", painel.contexto.text())
+            # na geração, o pulo está escrito antes do botão de salvar
+            self.assertTrue(painel.ir(4))
+            self.assertEqual(painel.etapas[4].tarefas[0].estado, ass.AVISO)
+            painel.botoes[ass.SALVAR].click()
+            painel.atualizar()
+            self.assertEqual(painel.etapas[4].estado, ass.CONCLUIDO)
             self.assertFalse(j.alterado)
             # a validação é a única etapa que o programa não conclui sozinho
-            dlg.ir(5)
-            dlg.botoes[ass.VALIDADA].click()
-            dlg.atualizar()
-            self.assertEqual(dlg.etapas[5].estado, ass.CONCLUIDO)
-            # a pasta de dados é a da suíte: a marca não fica para os outros
-            from sped_tables.infra import versoes
-            versoes.marcar_validada(*j.sessao.chave(), j.sessao.versao,
-                                    validada=False)
+            self.assertTrue(painel.ir(5))
+            painel.botoes[ass.VALIDADA].click()
+            painel.atualizar()
+            self.assertEqual(painel.etapas[5].estado, ass.CONCLUIDO)
+            self.assertIn("motivo de teste", painel.contexto.text())
+            # desfeito o pulo, o que vem depois volta a ficar bloqueado
+            self.assertTrue(painel.ir(3))
+            painel.pular("")
+            self.assertNotEqual(painel.etapas[3].estado, ass.PULADO)
+            self.assertFalse(painel.ir(5))
+            # a pasta de dados é a da suíte: nada fica para os outros testes
+            chave = j.sessao.chave()
+            for etapa, _nome in ass.ETAPAS:
+                assistente_estado.pular(*chave, etapa, "")
+            versoes.marcar_validada(*chave, j.sessao.versao, validada=False)
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 

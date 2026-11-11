@@ -212,9 +212,11 @@ independente foram decididas assim (decisões minhas, a rever na leitura):
 2. Arquivo novo da mesma chave **não herda** passo concluído: o estado sai
    do conteúdo do arquivo, conferido a cada abertura. Só respostas e
    motivos de pulo serão guardados.
-3. Passo parcial **não trava** o avanço: todas as etapas abrem, e o rodapé
-   diz o que falta. Achado sem correção automática vira tarefa manual, com
-   o caminho no texto e o botão *Ver ocorrências…*.
+3. ~~Passo parcial não trava o avanço.~~ **Revisto pela pessoa na
+   dev.23:** etapa adiante fica bloqueada até a anterior estar concluída ou
+   pulada com motivo, e o pulo fica à vista numa linha de contexto
+   constante e na geração. Achado sem correção automática vira tarefa
+   manual, com o caminho no texto e o botão *Ver ocorrências…*.
 4. O passo 3 é uma lista de **tarefas por módulo de correção** (o
    agrupamento do diagnóstico), na ordem em que devem rodar; o botão abre a
    tela de correção que já existe, com a prévia dela.
@@ -235,3 +237,8 @@ derivado do arquivo, sem persistência. **Parte 2:** perguntas (regime,
 alíquotas, XMLs sim/não), passo pulado com motivo (roxo),
 `assistente/<chave>.json`, tarefas de conferência por XML, comparativo
 original × final direto na etapa 5.
+
+**Parte 1b (1.1.0-dev.23), a pedido da pessoa:** o assistente é o painel da
+primeira aba (linha de passos com círculos, cartões, tarefas), não uma
+janela parecida com a do Diagnóstico; bloqueio das etapas, pulo com motivo
+guardado em `assistente/<chave>.json` e linha de contexto constante.

@@ -128,8 +128,8 @@ banco). O Modo Tabela funciona assim:
 
 ### Assistente de correção
 
-Ao abrir um arquivo, o **Assistente** aparece com as seis etapas do trabalho,
-na ordem em que devem ser feitas:
+Ao abrir um arquivo, a primeira aba é o **Assistente**: um painel com a linha
+de passos do trabalho, os números do arquivo e as tarefas da etapa da vez.
 
 | Etapa | O que mostra |
 |---|---|
@@ -145,19 +145,32 @@ opção no menu. *Corrigir…* abre a correção com a prévia do que muda. Quan
 não existe correção automática (campo obrigatório em branco, cadastro errado
 no ERP), a tarefa diz onde se resolve e *Ver ocorrências…* lista os registros.
 
-O sinal de cada etapa diz o estado: ✔ concluída, ◐ parcial, ○ não feita. O
-estado sai do próprio arquivo: a tarefa some quando o problema deixa de
-existir e fica marcada como corrigida; corrigir documentos volta a pedir o
-recálculo; alteração não salva prende a geração. A linha do rodapé diz o que
-falta, e só fala em conferência concluída com a versão marcada como validada
-no PVA. *Verificar novamente* refaz a conferência.
+**A linha de passos** mostra o estado de cada etapa pelo círculo e pelo texto
+embaixo: verde com ✓ = concluída, laranja = parcial, roxo com » = pulada,
+vazio = não feita; o passo da vez leva um anel. O estado sai do próprio
+arquivo: a tarefa some quando o problema deixa de existir e fica marcada como
+corrigida; corrigir documentos volta a pedir o recálculo; alteração não salva
+prende a geração.
 
-O assistente também está na barra (*Assistente*), e o *Diagnóstico* continua
-lá para quem quer a visão por verificação.
+**Não dá para passar por cima de uma etapa sem dizer.** A etapa seguinte fica
+bloqueada até a anterior estar concluída. Para seguir sem concluir, use
+*Pular etapa…*: o programa pede o motivo, e ele fica guardado para a empresa
+e o período. O pulo pode ser desfeito (*Desfazer o pulo*); a validação não se
+pula.
 
-**Limites desta versão:** ainda não pergunta o regime nem as alíquotas, não
-há passo "pulado com motivo", e nada é lembrado entre uma abertura e outra
-além do que o arquivo e as versões guardam.
+**A linha de contexto**, no rodapé do painel, está sempre à vista: lista as
+etapas puladas, com o motivo, e o que falta. Na geração e na validação o pulo
+aparece escrito antes dos botões. Só fala em conclusão com tudo feito e a
+versão marcada como validada no PVA.
+
+Os cartões mostram os problemas do arquivo, as tarefas pendentes, as etapas
+resolvidas e a versão (salva, validada ou com alteração pendente).
+*Verificar novamente* refaz a conferência. O *Diagnóstico* continua na barra,
+para quem quer a visão por verificação, e as grades continuam nas abas dos
+blocos.
+
+**Limites desta versão:** ainda não pergunta o regime nem as alíquotas, e as
+conferências pelos XMLs ainda não são tarefas do assistente.
 
 ### Pesquisa e filtro por modelo (aba C100)
 

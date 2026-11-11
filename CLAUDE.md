@@ -369,17 +369,33 @@ leiaute.
 ### O assistente de correção
 
 `dominio/assistente.py` monta as seis etapas (`montar`) a partir dos achados
-do diagnóstico e do estado da sessão; `interface/dialogos/assistente.py` só
-apresenta; `ControladorGerais.assistente` diagnostica e liga cada tarefa ao
-método da janela (`_metodos_do_assistente`). **O assistente não tem cálculo
-nem correção próprios:** a tarefa de correção é o módulo de
-`diagnostico.MODULOS`, e o botão é a ação que já existe
+do diagnóstico e do estado da sessão; `interface/telas/assistente.py`
+(`PainelAssistente`, a **primeira aba** do arquivo, com a `LinhaDePassos`
+pintada à mão) só apresenta; `ControladorGerais.assistente` diagnostica e
+liga cada tarefa ao método da janela (`_metodos_do_assistente`). **O
+assistente não tem cálculo nem correção próprios:** a tarefa de correção é o
+módulo de `diagnostico.MODULOS`, e o botão é a ação que já existe
 (`_acoes_dos_modulos`). Verificação nova com módulo e ação aparece nele
 sozinha; módulo sem ação vira tarefa manual (*Ver ocorrências…*, com o
 "onde" do módulo no texto). Os módulos de recálculo (`RECALCULOS`) ficam na
-etapa de recálculo, não na de correção. O estado sai do arquivo — nada é
-guardado em disco ainda —, e a janela se atualiza pelo `_marcar_alterado`
-(`_assistente_alterou`), com espera de 300 ms.
+etapa de recálculo, não na de correção.
+
+- **O estado sai do arquivo**; em disco fica só a decisão da pessoa — a
+  etapa pulada e o motivo (`infra/assistente_estado.py`, um JSON por CNPJ,
+  leiaute e período).
+- **Etapa adiante é bloqueada** (`limite`) até a anterior estar concluída
+  ou pulada com motivo; o painel volta para a etapa que segura quando o
+  arquivo muda. A validação não se pula (`pode_pular`).
+- **A linha de contexto** (`linha_de_contexto`) fica sempre à vista, e a
+  geração e a validação ganham uma tarefa de aviso (`AVISO`) com as etapas
+  puladas antes delas. Pedido da pessoa: ninguém pula etapa sem ver que
+  está pulando.
+- O painel se atualiza pelo `_marcar_alterado` (`_assistente_alterou`,
+  refaz o diagnóstico) e pelo `sincronizar_barra` (leve), com espera de
+  300 ms. Ele não chama `montar` ao nascer: quem confere é o
+  `assistente(automatico=True)` do abrir.
+- O roxo da etapa pulada é o token `pulado` (`tema._EXTENSAO`), com o papel
+  `QLabel[role="pulado"]`; o cartão é `QFrame[role="cartao"]`.
 
 ### Janelas soltas, XMLs uma vez só
 

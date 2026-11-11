@@ -80,14 +80,15 @@ class Paleta:
     inverse_surface: str  # fundo de tooltip
     on_inverse_surface: str
     produto: str          # nome do produto no topo das grades C170
+    pulado: str           # etapa pulada do assistente (roxo)
 
 
 # O que o MegUI ainda não declara (ver o topo): candidatos ao JSON.
 _EXTENSAO = {
     "claro": dict(field_border="#748AA0", accent_text="#7D0E0E",
-                  on_bad="#FFFFFF", bad_soft="#FCE8E6", produto="#2E7D32"),
+                  on_bad="#FFFFFF", bad_soft="#FCE8E6", produto="#2E7D32", pulado="#6A1B9A"),
     "escuro": dict(field_border="#5F768E", accent_text="#E0716D",
-                   on_bad="#1A0505", bad_soft="#3A1414", produto="#86EFAC"),
+                   on_bad="#1A0505", bad_soft="#3A1414", produto="#86EFAC", pulado="#CE93D8"),
 }
 
 
@@ -323,6 +324,11 @@ QLabel[role="link"] { color: $accent_text; text-decoration: underline; }
 QLabel[role="ok"] { color: $ok; font-weight: bold; }
 QLabel[role="aviso"] { color: $warn; font-weight: bold; }
 QLabel[role="erro"] { color: $bad; font-weight: bold; }
+QLabel[role="pulado"] { color: $pulado; font-weight: bold; }
+QFrame[role="cartao"] {
+    background: $surface; border: 1px solid $border;
+    border-radius: ${raio}px;
+}
 QLabel[role="tituloInicial"] { color: $ink; font-size: ${destaque}px; font-weight: 700; }
 QLabel[role="solte"] {
     color: $ink_2; border: 2px dashed $field_border; border-radius: ${raio}px; padding: ${esp_3}px;
