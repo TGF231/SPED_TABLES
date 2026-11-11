@@ -310,6 +310,10 @@ Quatro lugares faziam isso e não fazem mais:
 
 ### Ao mexer em cores ou estilo
 
+O resumo do que está aplicado — tokens, forma dos controles, estrutura da
+janela e a tela de passo a passo — está em `DIRETRIZES_INTERFACE.md`;
+mudou o tema ou o layout, atualize-o junto.
+
 Cor **nunca** entra literal na interface — nem no HTML de um `QLabel`: use
 os tokens de `tema.atual()` (`ok`, `warn`, `bad`, `info`, `produto`,
 `somente_leitura`…) ou a propriedade dinâmica `role` (`QLabel[role="ok"]`,
