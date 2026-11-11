@@ -14,8 +14,10 @@ quando `SPED_TABLES_ARQUIVOS_REAIS` aponta para uma pasta com eles — e essa
 pasta nunca entra no git.
 """
 
+import atexit
 import faulthandler
 import os
+import shutil
 import sys
 import tempfile
 
@@ -27,8 +29,25 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # cadastro de empresas e cópias de SPED que os testes gerarem vão para uma
 # pasta temporária, nunca para a pasta de dados de verdade
+# as pastas temporárias que ESTE processo criou somem quando ele termina:
+# sem isso cada rodada da suíte deixava duas em %TEMP% (eram mais de mil)
+_TEMPORARIAS = []
+
+
+def _temporaria(prefixo):
+    pasta = tempfile.mkdtemp(prefix=prefixo)
+    _TEMPORARIAS.append(pasta)
+    return pasta
+
+
+@atexit.register
+def _apagar_temporarias():
+    for pasta in _TEMPORARIAS:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
 if not os.environ.get("SPED_TABLES_DADOS"):
-    os.environ["SPED_TABLES_DADOS"] = tempfile.mkdtemp(prefix="sped_dados_")
+    os.environ["SPED_TABLES_DADOS"] = _temporaria("sped_dados_")
 
 # a suíte roda como o programa na máquina de quem não tem PVA: a pasta do
 # PVA aponta para um diretório vazio e tudo vem da base de referência. A
@@ -39,7 +58,7 @@ from sped_tables.infra import config  # noqa: E402
 _raiz = config.raiz_pva()
 PVA_REAL = _raiz if any(os.path.isdir(config.pasta_pva(_l, _raiz))
                         for _l in config.PVAS) else None
-os.environ[config.VARIAVEL] = tempfile.mkdtemp(prefix="sped_sem_pva_")
+os.environ[config.VARIAVEL] = _temporaria("sped_sem_pva_")
 config.esquecer()
 
 # as regras fiscais consultam as tabelas oficiais pela porta
