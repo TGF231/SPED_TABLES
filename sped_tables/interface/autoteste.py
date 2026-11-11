@@ -244,13 +244,14 @@ def _conferir(app, rel, arquivo, dados, falhas):
         app.processEvents()
         hwnd = int(dlg.winId())
         barra = moldura.barras.get(hwnd)
-        ok = (barra is not None and barra.isVisible()
-              and janela_custom.sem_moldura(hwnd))
+        # medir antes de fechar: fechado, o Qt destrói a janela nativa
+        posta = barra is not None and barra.isVisible()
+        retirada = janela_custom.sem_moldura(hwnd)
         dlg.close()
         dlg.deleteLater()
-        return ok, "barra %s, moldura do Windows %s" % (
-            "posta" if barra is not None else "ausente",
-            "retirada" if janela_custom.sem_moldura(hwnd) else "presente")
+        return posta and retirada, "barra %s, moldura do Windows %s" % (
+            "posta" if posta else "ausente",
+            "retirada" if retirada else "presente")
     rel.conferir("barra própria nas subjanelas", subjanelas)
 
     rel.conferir("versões do arquivo", lambda: _versoes(dados))
