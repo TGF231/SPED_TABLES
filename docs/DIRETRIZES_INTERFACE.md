@@ -189,6 +189,33 @@ termina numa divisória fina; não há caixa em volta do conteúdo.
 - Seleção: `accent_soft` com linha de acento em cima e embaixo — o texto
   continua legível; célula em edição com contorno 2 px `accent_linha`.
 - Grade de uma linha só seleciona-se sozinha quando o registro tem filhos.
+- **É o único lugar com cara de planilha, e ali tem de ser planilha.** Cada
+  coluna tem no cabeçalho um botão de filtro (`CabecalhoFiltro`): abre a
+  lista dos valores com caixas de marcar, pesquisa e as duas ordenações
+  (`PopupFiltro`). Coluna filtrada ou ordenada fica com o botão em
+  `accent_soft` e contorno `accent_linha`; a seta aponta para cima na
+  ordem crescente. Filtro e ordem valem só para o que a grade mostra.
+- Atalhos do Excel: `Ctrl+Espaço`, `Shift+Espaço`, `Ctrl+seta`,
+  `Ctrl+Shift+seta`, `Delete`, `Alt+↓`, `Ctrl+Shift+L`, `Ctrl+F`,
+  `Ctrl++`, `Ctrl+-`, além de `Ctrl+C`, `Ctrl+V`, `Ctrl+D` e `F2`.
+
+### Telas que não são planilha
+
+Tela inicial, Resumo e assistente são **painéis**: fora da edição dos
+registros não se usa tabela para o que não é tabular.
+
+- Bloco básico: `comum.cartao()` (`QFrame[role="cartao"]`) e
+  `comum.cartao_de_numero(legenda)` — número em destaque (22 px) e legenda
+  em `dica`. Título de seção: `QLabel[role="subtitulo"]` (17 px, peso 700).
+- **Tela inicial**: faixa de quatro cartões de número (empresas, períodos
+  arquivados, tamanho do acervo, pendências); *Continuar de onde parou*,
+  com um cartão por arquivo recente (nome, período · leiaute, botão
+  *Abrir*) e a área de soltar arquivo; *Períodos por empresa*, um cartão
+  por empresa com uma ficha por mês (`QPushButton[role="mes"]`, estado na
+  cor, na marca `●●`/`●`/`—` e na dica); pendências e atalhos em quadros.
+- **Resumo**: nome da empresa em destaque, linha de identificação, cartões
+  com os números do período e quadros para a apuração e os registros por
+  bloco. Tabela só no detalhamento por CST/CFOP.
 
 ### Tamanho inicial
 

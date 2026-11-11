@@ -5,17 +5,23 @@ import datetime
 import os
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QLabel, QScrollArea, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QScrollArea, QVBoxLayout,
+                             QWidget)
 
 from sped_tables.version import APP_NAME
 from sped_tables.version import __version__
 from sped_tables.interface import tema
-from sped_tables.interface.comum import _br, _data_br
+from sped_tables.interface import tema_tokens as megui
+from sped_tables.interface.comum import (_br, _data_br, cartao,
+                                         cartao_de_numero)
 
 
 class ResumoWidget(QWidget):
-    """Aba inicial: dados do 0000, metadados, lista de registros e a apuração
-    do período (ICMS: entradas, saídas e E110; Contribuições: por CST)."""
+    """Aba de resumo: quem é o arquivo, os números do período em cartões
+    (ICMS: débitos, créditos e o que recolher; Contribuições: receitas e
+    bases) e, em quadros, a apuração por CST/CFOP e os registros por bloco.
+    Só o detalhamento por CST/CFOP continua em tabela — ali o dado é
+    tabular."""
 
     def __init__(self, doc, caminho, parent=None):
         super().__init__(parent)
@@ -52,35 +58,34 @@ class ResumoWidget(QWidget):
                 "%d/%m/%Y %H:%M:%S")
         nome_arq = os.path.basename(caminho) if caminho else "(não salvo)"
 
-        # cor do HTML também sai do tema: literal some no tema escuro
-        pal = tema.atual()
-        rot = "color:%s" % pal.ink_2
-        cab = QLabel(
-            ("<div style='font-size:20px;font-weight:bold;color:{info}'>%s</div>"
-             "<div style='{rot};margin-bottom:8px'>%s &nbsp;•&nbsp; %s</div>"
-             "<table cellspacing='6'>"
-             "<tr><td style='{rot}'>CNPJ</td><td><b>%s</b></td>"
-             "<td style='{rot};padding-left:24px'>IE</td><td><b>%s</b></td>"
-             "<td style='{rot};padding-left:24px'>UF</td>"
-             "<td><b>%s</b></td></tr>"
-             "<tr><td style='{rot}'>Período</td><td><b>%s</b></td>"
-             "<td style='{rot};padding-left:24px'>Layout</td>"
-             "<td colspan='3'><b>%s</b></td></tr></table>"
-             ).format(info=pal.info, rot=rot)
-            % (nome, tipo, "%s v%s" % (APP_NAME, __version__),
-               cnpj_fmt, v("IE") or "—", v("UF") or "—", periodo, doc.layout))
-        cab.setTextFormat(Qt.TextFormat.RichText)
-        lay.addWidget(cab)
+        # ---- quem é o arquivo ---------------------------------------------
+        titulo = QLabel(nome)
+        titulo.setProperty("role", "tituloInicial")
+        titulo.setWordWrap(True)
+        lay.addWidget(titulo)
+        linha = QLabel("  ·  ".join((
+            tipo, periodo, "CNPJ %s" % cnpj_fmt, "IE %s" % (v("IE") or "—"),
+            "UF %s" % (v("UF") or "—"))))
+        linha.setProperty("role", "info")
+        linha.setWordWrap(True)
+        lay.addWidget(linha)
+        arquivo = QLabel("%s  ·  modificado em %s  ·  %s v%s" % (
+            nome_arq, mod, APP_NAME, __version__))
+        arquivo.setProperty("role", "dica")
+        arquivo.setWordWrap(True)
+        lay.addWidget(arquivo)
 
-        meta = QLabel(
-            ("<span style='{0}'>Arquivo:</span> %s &nbsp;&nbsp;"
-             "<span style='{0}'>Modificado em:</span> %s &nbsp;&nbsp;"
-             "<span style='{0}'>Total de registros:</span> <b>%d</b>"
-             ).format(rot)
-            % (nome_arq, mod, len(doc.registros)))
-        meta.setTextFormat(Qt.TextFormat.RichText)
-        meta.setWordWrap(True)
-        lay.addWidget(meta)
+        # ---- os números do período ----------------------------------------
+        faixa = QHBoxLayout()
+        faixa.setSpacing(megui.ESPACO["3"])
+        self.cartoes = {}
+        numeros = [("registros", "%d" % len(doc.registros), "registros")]
+        numeros += self._numeros_do_periodo()
+        for chave, numero, legenda in numeros:
+            quadro, valor, _texto = cartao_de_numero(legenda, numero)
+            self.cartoes[chave] = valor
+            faixa.addWidget(quadro, 1)
+        lay.addLayout(faixa)
 
         # ---- apuração do período (conforme o layout) ---------------------
         if doc.layout == "ICMS":
@@ -109,12 +114,44 @@ class ResumoWidget(QWidget):
                 "<div style='margin:3px 0'><b>Bloco %s</b>"
                 "<span style='color:%s'> — %s:</span> %s</div>"
                 % (b, tema.atual().ink_2, rot, ", ".join(por_bloco[b])))
-        lst = QLabel("<div style='font-weight:bold;margin-bottom:4px'>"
-                     "Registros</div>" + "".join(linhas_html))
+        lst = QLabel("".join(linhas_html))
         lst.setTextFormat(Qt.TextFormat.RichText)
         lst.setWordWrap(True)
-        lay.addWidget(lst)
+        self._em_quadro(lay, "Registros por bloco", lst)
         lay.addStretch(1)
+
+    # ---------------------------------------------------------- painel
+    @staticmethod
+    def _em_quadro(lay, titulo, conteudo):
+        quadro = cartao()
+        interno = QVBoxLayout(quadro)
+        rotulo = QLabel(titulo)
+        rotulo.setProperty("role", "subtitulo")
+        interno.addWidget(rotulo)
+        interno.addWidget(conteudo)
+        lay.addWidget(quadro)
+        return quadro
+
+    def _numeros_do_periodo(self):
+        """`(chave, número, legenda)` dos cartões, conforme o leiaute."""
+        doc = self.doc
+        if doc.layout == "ICMS":
+            ap = doc.apuracao_e110()
+            if not ap:
+                return []
+            return [(chave, _br(ap.get(campo, 0.0)), legenda)
+                    for chave, campo, legenda in (
+                        ("debitos", "VL_TOT_DEBITOS", "débitos de ICMS"),
+                        ("creditos", "VL_TOT_CREDITOS", "créditos de ICMS"),
+                        ("recolher", "VL_ICMS_RECOLHER", "ICMS a recolher"),
+                        ("transportar", "VL_SLD_CREDOR_TRANSPORTAR",
+                         "saldo credor a transportar"))]
+        c = doc.consolidacao_cst_pis_cofins()
+        return [("receitas", _br(c["tot_receitas"][0]), "receitas e saídas"),
+                ("bc_pis", _br(c["tot_receitas"][1]), "base de PIS/Pasep"),
+                ("bc_cofins", _br(c["tot_receitas"][2]), "base de COFINS"),
+                ("aquisicoes", _br(c["tot_aquisicoes"][0]),
+                 "aquisições, custos e despesas")]
 
     # ---------------------------------------------------------- helpers UI
     @staticmethod
@@ -176,7 +213,7 @@ class ResumoWidget(QWidget):
 
         w = QLabel(html)
         w.setTextFormat(Qt.TextFormat.RichText)
-        lay.addWidget(w)
+        self._em_quadro(lay, "Apuração do ICMS no período", w)
 
     def _painel_contrib(self, lay):
         c = self.doc.consolidacao_cst_pis_cofins()
@@ -199,4 +236,4 @@ class ResumoWidget(QWidget):
                                       corpo(c["outras"]))
         w = QLabel(html)
         w.setTextFormat(Qt.TextFormat.RichText)
-        lay.addWidget(w)
+        self._em_quadro(lay, "PIS/COFINS por CST no período", w)

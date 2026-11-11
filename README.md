@@ -197,6 +197,15 @@ o rótulo mostra "X de Y" quando há filtro ativo.
 - **Ctrl+C / Ctrl+V**: copia/cola blocos de células (formato tabulado,
   compatível com Excel). **Ctrl+D**: preenche para baixo o valor da célula do
   topo da seleção.
+- **Filtro e ordenação por coluna**: o botão no cabeçalho de cada coluna abre
+  a lista dos valores dela, com caixas de marcar, pesquisa e ordenação
+  crescente ou decrescente — como o filtro automático do Excel. Vale só para
+  o que a grade mostra; o arquivo não é reordenado.
+- **Atalhos da planilha**: **Ctrl+Espaço** seleciona a coluna, **Shift+Espaço**
+  a linha, **Ctrl+seta** salta até a borda dos dados (**com Shift**, estende a
+  seleção), **Delete** limpa as células, **Alt+↓** abre o filtro da coluna,
+  **Ctrl+Shift+L** tira filtros e ordenação, **Ctrl+F** vai para a pesquisa,
+  **Ctrl++** e **Ctrl+-** adicionam e removem linha.
 
 A coluna **REG** é sempre protegida e nunca é sobrescrita por colar/preencher.
 

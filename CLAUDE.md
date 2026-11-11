@@ -582,6 +582,29 @@ Três decisões que evitam estrago:
   (`dominios_do_documento`). Com os embutidos, o que o diagnóstico acusava
   pelas tabelas da base ficava sem conserto.
 
+### Onde é planilha e onde é painel
+
+Pedido da pessoa (1.1.0-dev.29): "onde não precisa de excel está muito
+excel; onde deveria ser excel está pouco excel".
+
+- **A grade é planilha de verdade.** `interface/filtro_coluna.py` tem o
+  `CabecalhoFiltro` (o botão de cada coluna, pintado no cabeçalho) e o
+  `PopupFiltro` (lista de valores com caixas, pesquisa e ordenação). Quem
+  filtra e ordena é a `MasterDetailWidget`, em `_preencher`, depois dos
+  filtros da barra: `_filtros_col` e `_ordem` são **pelo nome da coluna** e
+  valem só para `_visiveis` — a ordem do arquivo não muda, e
+  `_registro_da_linha` continua certo. A lista de uma coluna usa `_base`
+  (o que os filtros da barra deixam) e os filtros das **outras** colunas.
+  `selecionar_uid` limpa tudo antes de procurar o registro. Atalhos do
+  Excel são `QShortcut` da tabela (`selecionar_colunas`, `selecionar_linhas`,
+  `saltar`, `limpar_celulas`, `limpar_filtros`); com o editor de célula
+  aberto, a tecla é do editor.
+- **Fora da edição dos registros, painel.** Tela inicial e Resumo usam
+  `comum.cartao()` / `cartao_de_numero()`; tabela só para dado tabular.
+  Trocar os widgets de um leiaute: `setParent(None)` **antes** do
+  `deleteLater()` — sem isso o antigo continua desenhado por cima do novo
+  até o laço de eventos rodar.
+
 ### Navegação mestre-detalhe
 
 Filho não vira aba de bloco: `tipos_raiz_do_bloco` só devolve os **principais**

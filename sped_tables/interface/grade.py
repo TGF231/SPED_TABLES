@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """A grade mestre-detalhe: um QTabWidget por bloco, uma sub-aba por registro principal e, embaixo, os filhos do registro selecionado — recursivo."""
 
-from PyQt6.QtCore import QEvent, QTimer, Qt
+from PyQt6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QTimer, Qt
 from PyQt6.QtGui import QColor, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QHeaderView,
@@ -15,6 +15,8 @@ from sped_tables.interface import tema
 from sped_tables.interface.comum import _br, _num_celula, calcular
 from sped_tables.interface.dialogos.ajuda import DialogoAjuda, dica_html
 from sped_tables.interface.comum import abrir_janela, informar
+from sped_tables.interface.filtro_coluna import (
+    CabecalhoFiltro, PopupFiltro, chave_de_ordem, valores_distintos)
 
 
 # ---------------------------------------------------------------------------
@@ -161,6 +163,11 @@ class MasterDetailWidget(QWidget):
         self._filtro = "TODOS"        # TODOS | ENTRADAS | SAIDAS
         self._filtro_mod = ""         # COD_MOD selecionado ("" = todos)
         self._texto_busca = ""        # texto da pesquisa
+        # filtro e ordenação por coluna (o botão do cabeçalho), pelo NOME da
+        # coluna: sobrevivem a um recarregar que mude a largura do registro
+        self._filtros_col = {}        # nome -> valores que passam
+        self._ordem = None            # (nome, crescente)
+        self._base = []               # registros depois dos filtros da barra
         self._dicas = {}              # dica do cabeçalho por (coluna, nome)
 
         layout = QVBoxLayout(self)
@@ -251,6 +258,9 @@ class MasterDetailWidget(QWidget):
         layout.addWidget(self.splitter, 1)
 
         self.tabela = QTableWidget()
+        self.cabecalho = CabecalhoFiltro(self.tabela)
+        self.cabecalho.botao.connect(self.abrir_filtro)
+        self.tabela.setHorizontalHeader(self.cabecalho)
         # seleção de células múltiplas (Ctrl/Shift como no Excel)
         self.tabela.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectItems)
@@ -279,9 +289,26 @@ class MasterDetailWidget(QWidget):
         for seq, fn in ((QKeySequence.StandardKey.Copy, self._copiar),
                         (QKeySequence.StandardKey.Paste, self._colar),
                         (QKeySequence("Ctrl+D"), self._preencher_baixo),
-                        (QKeySequence("F1"), self.abrir_ajuda)):
+                        (QKeySequence("F1"), self.abrir_ajuda),
+                        # os da planilha
+                        (QKeySequence("Ctrl+Space"), self.selecionar_colunas),
+                        (QKeySequence("Shift+Space"), self.selecionar_linhas),
+                        (QKeySequence("Ctrl+Shift+L"), self.limpar_filtros),
+                        (QKeySequence("Alt+Down"), self.abrir_filtro),
+                        (QKeySequence("Delete"), self.limpar_celulas),
+                        (QKeySequence("Ctrl+F"), self.busca.setFocus),
+                        (QKeySequence("Ctrl++"), self._adicionar),
+                        (QKeySequence("Ctrl+-"), self._remover)):
             sc = QShortcut(seq, self.tabela, fn)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        # Ctrl+seta salta até a borda dos dados; com Shift, estende a seleção
+        for tecla, (dl, dc) in (("Up", (-1, 0)), ("Down", (1, 0)),
+                                ("Left", (0, -1)), ("Right", (0, 1))):
+            for prefixo, estender in (("Ctrl+", False), ("Ctrl+Shift+", True)):
+                sc = QShortcut(
+                    QKeySequence(prefixo + tecla), self.tabela,
+                    lambda dl=dl, dc=dc, e=estender: self.saltar(dl, dc, e))
+                sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.splitter.addWidget(self.tabela)
 
         # área de detalhe (preenchida sob demanda)
@@ -375,6 +402,14 @@ class MasterDetailWidget(QWidget):
             else:
                 vis = [r for r in vis
                        if any(t in (v or "").lower() for v in r.campos)]
+        # 4) filtro por coluna e 5) ordenação — só no que a grade mostra;
+        # a ordem do arquivo não muda
+        self._base = list(vis)
+        vis = [r for r in vis if self._passa_nas_colunas(r)]
+        if self._ordem is not None and self._ordem[0] in self._colunas:
+            j = self._colunas.index(self._ordem[0])
+            vis = sorted(vis, key=lambda r: chave_de_ordem(r.valor(j)),
+                         reverse=not self._ordem[1])
         self._visiveis = list(vis)
 
         colunas = self._colunas
@@ -404,8 +439,13 @@ class MasterDetailWidget(QWidget):
         hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.tabela.resizeColumnsToContents()
         for c in range(self.tabela.columnCount()):
-            if self.tabela.columnWidth(c) > 320:
-                self.tabela.setColumnWidth(c, 320)
+            # a folga é do botão de filtro: sem ela ele cobriria o nome
+            largura = self.tabela.columnWidth(c) + CabecalhoFiltro.FOLGA
+            self.tabela.setColumnWidth(c, min(largura, 320))
+        self.cabecalho.definir_estado(
+            {colunas.index(n) for n in self._filtros_col if n in colunas},
+            (colunas.index(self._ordem[0]), self._ordem[1])
+            if self._ordem is not None and self._ordem[0] in colunas else None)
 
         # rótulo: total e, se filtrado, a contagem visível
         filtrado = (len(self._visiveis) != len(self._registros))
@@ -451,6 +491,135 @@ class MasterDetailWidget(QWidget):
         self._dlg_ajuda = abrir_janela(self, DialogoAjuda(
             self.doc.layout, self.tipo, campo, self,
             versao=referencias.versao_do_leiaute(self.doc)))
+
+    # ------------------------------------------- filtro e ordem por coluna
+    def _passa_nas_colunas(self, registro, exceto=None):
+        for nome, aceitos in self._filtros_col.items():
+            if nome == exceto or nome not in self._colunas:
+                continue
+            valor = (registro.valor(self._colunas.index(nome)) or "").strip()
+            if valor not in aceitos:
+                return False
+        return True
+
+    def abrir_filtro(self, coluna=None):
+        """A lista de valores da coluna (a atual, pelo Alt+↓), com o que
+        os filtros das OUTRAS colunas deixam à vista — como na planilha."""
+        if coluna is None:
+            coluna = self.tabela.currentColumn()
+        if not 0 <= coluna < len(self._colunas):
+            return None
+        nome = self._colunas[coluna]
+        valores = valores_distintos(
+            r.valor(coluna) for r in self._base
+            if self._passa_nas_colunas(r, exceto=nome))
+        ordem = (self._ordem[1] if self._ordem is not None
+                 and self._ordem[0] == nome else None)
+        popup = PopupFiltro(nome, valores, self._filtros_col.get(nome),
+                            ordem, self)
+        popup.filtrar.connect(lambda aceitos, n=nome: self.filtrar_coluna(
+            n, aceitos))
+        popup.ordenar.connect(lambda sentido, n=nome: self.ordenar_coluna(
+            n, sentido))
+        area = self.cabecalho._area(coluna)
+        popup.move(self.cabecalho.viewport().mapToGlobal(area.bottomLeft()))
+        popup.show()
+        popup.pesquisa.setFocus()
+        self._popup_filtro = popup     # sem referência, o coletor o levaria
+        return popup
+
+    def filtrar_coluna(self, nome, aceitos):
+        """`aceitos` = os valores que ficam à vista; None tira o filtro."""
+        if aceitos is None:
+            self._filtros_col.pop(nome, None)
+        else:
+            self._filtros_col[nome] = set(aceitos)
+        self._preencher()
+
+    def ordenar_coluna(self, nome, crescente):
+        """None desfaz a ordenação e volta à ordem do arquivo."""
+        self._ordem = None if crescente is None else (nome, bool(crescente))
+        self._preencher()
+
+    def limpar_filtros(self):
+        """Ctrl+Shift+L: tira os filtros de coluna e a ordenação."""
+        if self._filtros_col or self._ordem is not None:
+            self._filtros_col, self._ordem = {}, None
+            self._preencher()
+
+    # ------------------------------------------------- atalhos da planilha
+    def _selecionar_faixas(self, faixas):
+        modelo = self.tabela.model()
+        selecao = QItemSelection()
+        for (l0, c0), (l1, c1) in faixas:
+            selecao.select(modelo.index(l0, c0), modelo.index(l1, c1))
+        self.tabela.selectionModel().select(
+            selecao, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
+    def _indices_em_uso(self, eixo):
+        usados = {getattr(ix, eixo)() for ix in self.tabela.selectedIndexes()}
+        atual = (self.tabela.currentRow() if eixo == "row"
+                 else self.tabela.currentColumn())
+        return sorted(usados or ({atual} if atual >= 0 else set()))
+
+    def selecionar_colunas(self):
+        """Ctrl+Espaço: a coluna inteira de cada célula selecionada."""
+        ultima = self.tabela.rowCount() - 1
+        if ultima >= 0:
+            self._selecionar_faixas(
+                ((0, c), (ultima, c)) for c in self._indices_em_uso("column"))
+
+    def selecionar_linhas(self):
+        """Shift+Espaço: a linha inteira de cada célula selecionada."""
+        ultima = self.tabela.columnCount() - 1
+        if ultima >= 0:
+            self._selecionar_faixas(
+                ((linha, 0), (linha, ultima))
+                for linha in self._indices_em_uso("row"))
+
+    def limpar_celulas(self):
+        """Delete: esvazia as células selecionadas (a coluna REG, não)."""
+        self._aplicar_valor_em_selecao("")
+
+    def _vazia(self, linha, coluna):
+        item = self.tabela.item(linha, coluna)
+        return item is None or not item.text().strip()
+
+    def destino_do_salto(self, linha, coluna, dl, dc):
+        """Onde o Ctrl+seta para, como na planilha: no fim do trecho
+        preenchido; saindo de uma célula vazia (ou da última preenchida do
+        trecho), na próxima preenchida — ou na borda da grade."""
+        linhas, colunas = self.tabela.rowCount(), self.tabela.columnCount()
+
+        def dentro(l, c):
+            return 0 <= l < linhas and 0 <= c < colunas
+        l, c = linha + dl, coluna + dc
+        if not dentro(l, c):
+            return linha, coluna
+        if self._vazia(linha, coluna) or self._vazia(l, c):
+            while dentro(l + dl, c + dc) and self._vazia(l, c):
+                l, c = l + dl, c + dc
+            return l, c
+        while dentro(l + dl, c + dc) and not self._vazia(l + dl, c + dc):
+            l, c = l + dl, c + dc
+        return l, c
+
+    def saltar(self, dl, dc, estender=False):
+        linha, coluna = self.tabela.currentRow(), self.tabela.currentColumn()
+        if linha < 0 or coluna < 0:
+            return
+        l, c = self.destino_do_salto(linha, coluna, dl, dc)
+        if not estender:
+            self.tabela.setCurrentCell(l, c)
+            return
+        # o retângulo que cobre o que já estava selecionado e o destino
+        marcadas = self.tabela.selectedIndexes()
+        ls = [ix.row() for ix in marcadas] + [linha, l]
+        cs = [ix.column() for ix in marcadas] + [coluna, c]
+        self.tabela.selectionModel().setCurrentIndex(
+            self.tabela.model().index(l, c),
+            QItemSelectionModel.SelectionFlag.NoUpdate)
+        self._selecionar_faixas([((min(ls), min(cs)), (max(ls), max(cs)))])
 
     def _filtro_mudou(self, _idx):
         self._filtro = self.combo_filtro.currentData() or "TODOS"
@@ -599,6 +768,15 @@ class MasterDetailWidget(QWidget):
         a_copy = menu.addAction("Copiar\tCtrl+C")
         a_paste = menu.addAction("Colar\tCtrl+V")
         a_down = menu.addAction("Preencher para baixo\tCtrl+D")
+        a_limpar = menu.addAction("Limpar conteúdo\tDelete")
+        a_limpar.setEnabled(n > 0)
+        a_limpar.triggered.connect(self.limpar_celulas)
+        menu.addSeparator()
+        a_filtro = menu.addAction("Filtrar e ordenar esta coluna…\tAlt+↓")
+        a_filtro.triggered.connect(lambda _c=False: self.abrir_filtro())
+        a_sem = menu.addAction("Tirar filtros e ordenação\tCtrl+Shift+L")
+        a_sem.setEnabled(bool(self._filtros_col) or self._ordem is not None)
+        a_sem.triggered.connect(self.limpar_filtros)
         menu.addSeparator()
         a_ajuda = menu.addAction("📖 Ajuda do registro %s (guia prático)\tF1"
                                  % self.tipo)
@@ -817,6 +995,7 @@ class MasterDetailWidget(QWidget):
             self.combo_mod.setCurrentIndex(0)
             self.combo_mod.blockSignals(False)
             self._filtro_mod = ""
+        self._filtros_col, self._ordem = {}, None
         self._preencher()
         for i, r in enumerate(self._visiveis):
             if r.uid == uid:

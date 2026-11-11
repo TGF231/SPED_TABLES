@@ -384,6 +384,7 @@ QFrame[role="cartao"] {
     background: $surface; border: 1px solid $border;
     border-radius: ${raio}px;
 }
+QLabel[role="subtitulo"] { color: $ink; font-size: ${titulo}px; font-weight: 700; }
 QLabel[role="tituloInicial"] { color: $ink; font-size: ${destaque}px; font-weight: 700; }
 QLabel[role="solte"] {
     color: $ink_2; border: 2px dashed $field_border; border-radius: ${raio}px; padding: ${esp_3}px;
@@ -416,6 +417,16 @@ QPushButton[role="accent"]:disabled {
 }
 QPushButton[role="perigo"] { background: transparent; color: $bad; border: 1px solid $bad; }
 QPushButton[role="perigo"]:hover { background: $bad; color: $on_bad; }
+/* mês do acervo, na tela inicial: uma ficha por período. O estado vai na
+   cor, na marca do texto e na dica */
+QPushButton[role="mes"] {
+    padding: ${esp_meio}px ${esp_2}px; min-height: 0; font-size: ${dica}px;
+    border: 1px solid $border; color: $ink_3;
+}
+QPushButton[role="mes"][estado="completo"] { color: $ok; border-color: $ok; font-weight: 700; }
+QPushButton[role="mes"][estado="icms"] { color: $info; border-color: $info; font-weight: 700; }
+QPushButton[role="mes"][estado="contrib"] { color: $warn; border-color: $warn; font-weight: 700; }
+QPushButton[role="mes"]:hover { background: $surface_2; }
 /* botão dentro de célula (setCellWidget): cabe na altura da linha, com
    folga em volta, em vez de ocupar a célula inteira com o padding normal */
 QAbstractItemView QPushButton {
@@ -546,6 +557,12 @@ QGroupBox::indicator:checked {
 QRadioButton::indicator:checked {
     background: $accent; border-color: $accent_linha; image: url("$ponto");
 }
+/* parte marcada (o "Selecionar tudo" do filtro): nem vazia, nem cheia */
+QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate {
+    background: $accent_soft; border: 2px solid $accent_linha;
+    width: ${caixa_foco}px; height: ${caixa_foco}px;
+}
+QListView::item { padding: ${esp_meio}px ${esp_1}px; }
 QCheckBox::indicator:checked:focus, QRadioButton::indicator:checked:focus {
     border: 2px solid $focus;
 }
@@ -615,7 +632,8 @@ def valores(paleta=None, densidade_nome=None):
     v.update(
         font_ui=FONT_UI, font_mono=FONT_MONO, fonte=tipo["corpo"]["px"],
         corpo=tipo["corpo"]["px"], dica=tipo["dica"]["px"],
-        destaque=tipo["destaque"]["px"], raio=megui.RAIO,
+        destaque=tipo["destaque"]["px"], titulo=tipo["titulo"]["px"],
+        raio=megui.RAIO,
         fonte_celula=tipo["dica"]["px"],
         min_controle=controle - 2 * pads["botao"][0] - 2,
         rodape=megui.LAYOUT["rodape"],

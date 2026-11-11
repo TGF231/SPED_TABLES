@@ -6,8 +6,8 @@ import re
 import threading
 
 from PyQt6.QtCore import QSettings, Qt
-from PyQt6.QtWidgets import (QApplication, QFileDialog, QMessageBox,
-                             QProgressDialog)
+from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QLabel,
+                             QMessageBox, QProgressDialog, QVBoxLayout)
 
 from sped_tables.aplicacao import erp as caso_erp
 from sped_tables.aplicacao import leitura_xml
@@ -257,6 +257,29 @@ def abrir_janela(pai, dlg, ao_aceitar=None, chave=None):
     dlg.raise_()
     dlg.activateWindow()
     return dlg
+
+
+def cartao(pai=None):
+    """Quadro de painel (`QFrame[role="cartao"]`): o bloco das telas que
+    não são planilha."""
+    quadro = QFrame(pai)
+    quadro.setProperty("role", "cartao")
+    return quadro
+
+
+def cartao_de_numero(legenda, numero="—"):
+    """Cartão com um número em destaque e a legenda embaixo. Devolve
+    `(quadro, rótulo do número, rótulo da legenda)`."""
+    quadro = cartao()
+    interno = QVBoxLayout(quadro)
+    valor = QLabel(numero)
+    valor.setProperty("role", "tituloInicial")
+    texto = QLabel(legenda)
+    texto.setProperty("role", "dica")
+    texto.setWordWrap(True)
+    interno.addWidget(valor)
+    interno.addWidget(texto)
+    return quadro, valor, texto
 
 
 def informar(pai, titulo, texto, proximos=()):

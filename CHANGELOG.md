@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.1.0-dev.29] — 2026-11-11
+
+### Adicionado
+- **Filtro e ordenação por coluna, como na planilha.** Cada coluna da grade
+  tem um botão no cabeçalho que abre a lista dos valores dela, cada um com
+  a sua caixa de marcar, uma pesquisa, *(Selecionar tudo)* e as duas
+  ordenações. A lista de uma coluna traz só o que os filtros das outras
+  deixam à vista. O botão fica destacado na coluna filtrada ou ordenada.
+  Filtrar e ordenar mexem só no que a grade mostra: a ordem e o conteúdo do
+  arquivo não mudam.
+- **Atalhos do Excel na grade:** `Ctrl+Espaço` (coluna inteira),
+  `Shift+Espaço` (linha inteira), `Ctrl+seta` (salta até a borda dos
+  dados), `Ctrl+Shift+seta` (estende a seleção até lá), `Delete` (limpa as
+  células), `Alt+↓` (abre o filtro da coluna), `Ctrl+Shift+L` (tira filtros
+  e ordenação), `Ctrl+F` (pesquisa), `Ctrl++` e `Ctrl+-` (adiciona e remove
+  linha). *Limpar conteúdo* e os dois comandos de filtro entraram também no
+  menu do botão direito.
+
+### Alterado
+- **A tela inicial virou painel.** No lugar da tabela de empresas por mês:
+  os números do acervo em cartões (empresas, períodos, tamanho,
+  pendências), os arquivos recentes em cartões com o botão *Abrir* e cada
+  empresa num cartão com uma ficha por mês, que abre o período com um
+  clique. Pendências e atalhos ficam em quadros embaixo.
+- **O Resumo do arquivo virou painel**: o nome da empresa em destaque, os
+  números do período em cartões (ICMS: débitos, créditos, a recolher e
+  saldo a transportar; Contribuições: receitas, bases e aquisições) e a
+  apuração e os registros por bloco em quadros. O detalhamento por
+  CST/CFOP continua em tabela, porque ali o dado é tabular.
+
 ## [1.1.0-dev.28] — 2026-11-11
 
 ### Alterado

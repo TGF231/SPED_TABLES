@@ -1,38 +1,55 @@
 # -*- coding: utf-8 -*-
-"""Tela inicial: acervo por empresa e período, pendências e arrastar-e-soltar."""
+"""Tela inicial: o painel do acervo — números, arquivos recentes, os períodos
+de cada empresa e as pendências. Aceita arrastar-e-soltar."""
 
 import os
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
-    QWidget,
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+    QVBoxLayout, QWidget,
 )
 
 from sped_tables.infra import cadastro
 from sped_tables.dominio import empresas as emp_mod
 from sped_tables.infra import arquivos as arq_mod
-from sped_tables.infra import dados
-from sped_tables.interface import tema
+from sped_tables.interface import tema_tokens as megui
 from sped_tables.version import APP_NAME
-from sped_tables.interface.comum import definir_papel, informar
+from sped_tables.interface.comum import (cartao, cartao_de_numero,
+                                         definir_papel, informar)
+
+LEIAUTES = {"ICMS": "EFD ICMS/IPI", "CONTRIB": "EFD Contribuições"}
+E = megui.ESPACO
 
 
-# ---------------------------------------------------------------------------
-# Janela principal
-# ---------------------------------------------------------------------------
+def _esvaziar(leiaute):
+    while leiaute.count():
+        item = leiaute.takeAt(0)
+        filho = item.widget()
+        if filho is not None:
+            # some já: o deleteLater só roda na volta ao laço de eventos, e
+            # até lá o widget órfão continuaria desenhado por cima do novo
+            filho.setParent(None)
+            filho.deleteLater()
+        elif item.layout() is not None:
+            _esvaziar(item.layout())
+
+
 class TelaInicial(QWidget):
     """O que a janela mostra enquanto nenhum arquivo está aberto.
 
-    As abas *Modo Tabela* e *Modo Relatório* vazias não diziam nada. Esta tela
-    usa o que o programa já sabe sem abrir arquivo — o histórico arquivado e o
-    cadastro de empresas — para responder três perguntas de quem chega:
+    Usa o que o programa já sabe sem abrir arquivo — o histórico arquivado e
+    o cadastro de empresas — para responder três perguntas de quem chega:
     *em que eu estava?*, *o que falta?* e *o que dá para fazer agora?*
+
+    É um painel, não uma planilha: os números do acervo em cartões, os
+    arquivos recentes em cartões com o botão de abrir, e cada empresa num
+    cartão com uma ficha por mês — a planilha fica para a edição dos
+    registros.
     """
 
     MESES = 8
+    RECENTES = 4
 
     def __init__(self, janela, parent=None):
         super().__init__(parent)
@@ -40,20 +57,24 @@ class TelaInicial(QWidget):
         self.setAcceptDrops(True)
         self._recentes = []
 
-        raiz = QVBoxLayout(self)
-        raiz.setContentsMargins(18, 14, 18, 14)
-        raiz.setSpacing(12)
+        externo = QVBoxLayout(self)
+        externo.setContentsMargins(0, 0, 0, 0)
+        rolagem = QScrollArea()
+        rolagem.setWidgetResizable(True)
+        rolagem.setFrameShape(QFrame.Shape.NoFrame)
+        externo.addWidget(rolagem)
+        conteudo = QWidget()
+        rolagem.setWidget(conteudo)
+        raiz = QVBoxLayout(conteudo)
+        raiz.setContentsMargins(E["6"], E["4"], E["6"], E["4"])
+        raiz.setSpacing(E["3"])
 
         # ---------------------------------------------------------- topo
         topo = QHBoxLayout()
         titulo = QLabel(APP_NAME)
         titulo.setProperty("role", "tituloInicial")
         topo.addWidget(titulo)
-        self.lbl_acervo = QLabel("")
-        self.lbl_acervo.setProperty("role", "dica")
-        topo.addWidget(self.lbl_acervo)
         topo.addStretch(1)
-
         self.b_continuar = QPushButton("Continuar")
         self.b_continuar.setProperty("role", "accent")
         self.b_continuar.clicked.connect(self._continuar)
@@ -63,44 +84,53 @@ class TelaInicial(QWidget):
         topo.addWidget(b_abrir)
         raiz.addLayout(topo)
 
-        self.lbl_solte = QLabel(
-            "Arraste um arquivo SPED (.txt) para esta janela")
-        self.lbl_solte.setProperty("role", "solte")
-        self.lbl_solte.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        raiz.addWidget(self.lbl_solte)
+        # ------------------------------------------------------ números
+        faixa = QHBoxLayout()
+        faixa.setSpacing(E["3"])
+        self.numeros = {}
+        for chave, legenda in (("empresas", "empresas"),
+                               ("periodos", "períodos arquivados"),
+                               ("tamanho", "no acervo"),
+                               ("pendencias", "pendências")):
+            quadro, valor, texto = cartao_de_numero(legenda)
+            self.numeros[chave] = (valor, texto)
+            faixa.addWidget(quadro, 1)
+        raiz.addLayout(faixa)
 
-        # ------------------------------------------------------- matriz
-        cx = QGroupBox("Períodos arquivados neste sistema")
-        vcx = QVBoxLayout(cx)
-        self.tab = QTableWidget(0, 0)
-        self.tab.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.tab.setSelectionMode(
-            QAbstractItemView.SelectionMode.SingleSelection)
-        self.tab.setAlternatingRowColors(True)
-        self.tab.verticalHeader().setVisible(False)
-        self.tab.cellDoubleClicked.connect(self._abrir_celula)
-        vcx.addWidget(self.tab)
+        # ----------------------------------------------------- recentes
+        raiz.addWidget(self._subtitulo("Continuar de onde parou"))
+        self.faixa_recentes = QHBoxLayout()
+        self.faixa_recentes.setSpacing(E["3"])
+        raiz.addLayout(self.faixa_recentes)
+
+        # ----------------------------------------- períodos por empresa
+        raiz.addWidget(self._subtitulo("Períodos por empresa"))
         legenda = QLabel(
-            "Duplo clique numa célula abre o período.   "
-            "\u25cf ICMS/IPI   \u25cf PIS/COFINS   "
-            "— ausente (não arquivado aqui; não significa não entregue)")
+            "Cada ficha é um mês; clique para abrir.   "
+            "●● ICMS/IPI e Contribuições   ● um dos dois   "
+            "— nada arquivado aqui (não significa não entregue)")
         legenda.setProperty("role", "dica")
         legenda.setWordWrap(True)
-        vcx.addWidget(legenda)
-        raiz.addWidget(cx)
+        raiz.addWidget(legenda)
+        self.grade_empresas = QVBoxLayout()
+        self.grade_empresas.setSpacing(E["2"])
+        raiz.addLayout(self.grade_empresas)
 
         # ------------------------------------------- pendências e atalhos
         base = QHBoxLayout()
-        cx_pend = QGroupBox("Pendências")
-        vp = QVBoxLayout(cx_pend)
+        base.setSpacing(E["3"])
+        quadro = cartao()
+        vp = QVBoxLayout(quadro)
+        vp.addWidget(self._subtitulo("Pendências"))
         self.lbl_pend = QLabel("")
         self.lbl_pend.setWordWrap(True)
         self.lbl_pend.setAlignment(Qt.AlignmentFlag.AlignTop)
         vp.addWidget(self.lbl_pend, 1)
-        base.addWidget(cx_pend, 2)
+        base.addWidget(quadro, 2)
 
-        cx_at = QGroupBox("Atalhos")
-        va = QVBoxLayout(cx_at)
+        quadro = cartao()
+        va = QVBoxLayout(quadro)
+        va.addWidget(self._subtitulo("Atalhos"))
         for texto, slot in (
                 ("Empresas e histórico",
                  lambda: self.janela.mostrar_empresas(True)),
@@ -111,21 +141,25 @@ class TelaInicial(QWidget):
             b.clicked.connect(slot)
             va.addWidget(b)
         va.addStretch(1)
-        base.addWidget(cx_at, 1)
+        base.addWidget(quadro, 1)
         raiz.addLayout(base)
-        # o conteúdo fica ancorado no topo: a matriz tem altura de conteúdo e
-        # esticar as caixas só produziria vão no meio da tela
         raiz.addStretch(1)
 
         self.recarregar()
+
+    @staticmethod
+    def _subtitulo(texto):
+        rotulo = QLabel(texto)
+        rotulo.setProperty("role", "subtitulo")
+        return rotulo
 
     # ------------------------------------------------------------ dados
     def recarregar(self):
         """Relê histórico e cadastro. Chamado ao voltar para esta tela."""
         cadastradas = cadastro.carregar_empresas()
         extras = {c: e.nome for c, e in cadastradas.items()}
-        dados = arq_mod.cobertura(self.MESES, empresas_extras=extras)
-        self._montar_matriz(dados)
+        self._montar_empresas(
+            arq_mod.cobertura(self.MESES, empresas_extras=extras))
 
         self._recentes = arq_mod.historico()
         atual = self._recentes[0] if self._recentes else None
@@ -138,56 +172,100 @@ class TelaInicial(QWidget):
         else:
             self.b_continuar.setEnabled(False)
             self.b_continuar.setText("Continuar")
+        self._montar_recentes()
 
+        pend = arq_mod.pendencias(cadastradas)
         n_emp, n_per, n_bytes = arq_mod.resumo_acervo()
-        self.lbl_acervo.setText(
-            "%d empresa(s) · %d período(s) · %.1f MB arquivados"
-            % (n_emp, n_per, n_bytes / (1024.0 * 1024.0)))
-        self._montar_pendencias(arq_mod.pendencias(cadastradas))
+        n_pend = len(pend["sem_cadastro"]) + len(pend["sem_arquivo"])
+        for chave, numero in (
+                ("empresas", "%d" % n_emp), ("periodos", "%d" % n_per),
+                ("tamanho", ("%.1f MB" % (n_bytes / (1024.0 * 1024.0))
+                             ).replace(".", ",")),
+                ("pendencias", "%d" % n_pend)):
+            self.numeros[chave][0].setText(numero)
+        definir_papel(self.numeros["pendencias"][1],
+                      "aviso" if n_pend else "dica")
+        self._montar_pendencias(pend)
 
-    def _montar_matriz(self, dados):
-        periodos = dados["periodos"]
-        linhas = dados["empresas"]
-        pal = tema.atual()
-        self.tab.setSortingEnabled(False)
-        self.tab.setColumnCount(1 + len(periodos))
-        self.tab.setHorizontalHeaderLabels(
-            ["Empresa"] + [arq_mod.formatar_periodo(p) for p in periodos])
-        self.tab.setRowCount(len(linhas))
-        self._matriz = linhas
-        self._periodos = periodos
-        for i, emp in enumerate(linhas):
-            it = QTableWidgetItem(emp["nome"] or emp["cnpj"])
-            it.setToolTip(emp_mod.formatar_cnpj(emp["cnpj"]))
-            self.tab.setItem(i, 0, it)
+    def _montar_recentes(self):
+        """Um cartão por arquivo recente, com o botão de abrir; o último é
+        a área de soltar."""
+        _esvaziar(self.faixa_recentes)
+        self.cartoes_recentes = []
+        for h in [h for h in self._recentes if h.get("existe")][:self.RECENTES]:
+            quadro = cartao()
+            interno = QVBoxLayout(quadro)
+            nome = QLabel("<b>%s</b>" % (h.get("nome") or
+                                         emp_mod.formatar_cnpj(h.get("cnpj"))))
+            nome.setWordWrap(True)
+            interno.addWidget(nome)
+            detalhe = QLabel("%s  ·  %s" % (
+                arq_mod.formatar_periodo(h.get("periodo")),
+                LEIAUTES.get(h.get("layout"), h.get("layout") or "")))
+            detalhe.setProperty("role", "dica")
+            interno.addWidget(detalhe)
+            interno.addStretch(1)
+            botao = QPushButton("Abrir")
+            botao.clicked.connect(
+                lambda _c=False, c=h["caminho"]: self.janela.abrir_caminho(c))
+            interno.addWidget(botao)
+            self.faixa_recentes.addWidget(quadro, 1)
+            self.cartoes_recentes.append((quadro, botao))
+        self.lbl_solte = QLabel(
+            "Arraste um arquivo SPED (.txt) para esta janela")
+        self.lbl_solte.setProperty("role", "solte")
+        self.lbl_solte.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_solte.setWordWrap(True)
+        self.faixa_recentes.addWidget(self.lbl_solte, 1)
+
+    def _montar_empresas(self, dados):
+        """Um cartão por empresa, com uma ficha por mês."""
+        _esvaziar(self.grade_empresas)
+        self._matriz = dados["empresas"]
+        self._periodos = dados["periodos"]
+        self.fichas = {}                  # (linha, coluna) -> botão do mês
+        if not self._matriz:
+            vazio = QLabel("Nenhuma empresa ainda: abra um arquivo SPED ou "
+                           "cadastre uma empresa.")
+            vazio.setProperty("role", "dica")
+            self.grade_empresas.addWidget(vazio)
+            return
+        for i, emp in enumerate(self._matriz):
+            quadro = cartao()
+            linha = QGridLayout(quadro)
+            linha.setHorizontalSpacing(E["1"])
+            nome = QLabel("<b>%s</b>" % (emp["nome"] or
+                                         emp_mod.formatar_cnpj(emp["cnpj"])))
+            nome.setToolTip(emp_mod.formatar_cnpj(emp["cnpj"]))
+            nome.setMinimumWidth(megui.LAYOUT["aba"]["max"])
+            linha.addWidget(nome, 0, 0)
+            linha.setColumnStretch(0, 1)
             for j, cel in enumerate(emp["celulas"], start=1):
-                marca, cor, dica = self._marca(cel)
-                item = QTableWidgetItem(marca)
-                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                item.setForeground(QColor(cor))
-                item.setToolTip(dica)
-                self.tab.setItem(i, j, item)
-        # a matriz tem poucas linhas e colunas estreitas: deixar as colunas de
-        # período dividirem a largura evita o vazio à direita, e limitar a
-        # altura ao conteúdo impede que três empresas ocupem meia tela
-        cab = self.tab.horizontalHeader()
-        cab.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        cab.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        altura = cab.height() + 2
-        for i in range(self.tab.rowCount()):
-            altura += self.tab.rowHeight(i)
-        self.tab.setMaximumHeight(max(120, altura + 4))
+                marca, estado, dica = self._marca(cel)
+                ficha = QPushButton("%s %s" % (
+                    arq_mod.formatar_periodo(self._periodos[j - 1]), marca))
+                ficha.setProperty("role", "mes")
+                ficha.setProperty("estado", estado)
+                ficha.setToolTip(dica)
+                ficha.setFlat(True)
+                ficha.clicked.connect(
+                    lambda _c=False, a=i, b=j: self._abrir_celula(a, b))
+                linha.addWidget(ficha, 0, j)
+                self.fichas[(i, j)] = ficha
+            self.grade_empresas.addWidget(quadro)
 
     @staticmethod
     def _marca(cel):
-        pal = tema.atual()
+        """`(marca, estado, dica)` do mês: o estado vai na cor da ficha, e
+        também na marca e na dica — nunca só na cor."""
         if cel["icms"] and cel["contrib"]:
-            return "\u25cf\u25cf", pal.ok, "ICMS/IPI e PIS/COFINS arquivados"
+            return ("●●", "completo",
+                    "ICMS/IPI e PIS/COFINS arquivados")
         if cel["icms"]:
-            return "\u25cf", pal.info, "só o EFD ICMS/IPI está arquivado"
+            return "●", "icms", "só o EFD ICMS/IPI está arquivado"
         if cel["contrib"]:
-            return "\u25cf", pal.warn, "só o EFD Contribuições está arquivado"
-        return "—", pal.ink_3, "nada arquivado aqui neste período"
+            return "●", "contrib", "só o EFD Contribuições está arquivado"
+        return "—", "vazio", "nada arquivado aqui neste período"
 
     def _montar_pendencias(self, pend):
         partes = []
