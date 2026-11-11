@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """SPED Tables — editor de arquivos SPED (EFD ICMS/IPI e EFD Contribuições).
 
-O pacote é dividido em camadas; ver ARQUITETURA.md na raiz do projeto.
+O pacote é dividido em camadas; ver docs/ARQUITETURA.md.
 """
 
 import os

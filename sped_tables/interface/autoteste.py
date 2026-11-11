@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Autoteste do pacote: o roteiro 2.2 do TESTES.md que dá para automatizar.
+"""Autoteste do pacote: o roteiro 2.2 do docs/TESTES.md que dá para automatizar.
 
     "SPED Tables.exe" --autoteste relatorio.json [arquivo.txt]
 

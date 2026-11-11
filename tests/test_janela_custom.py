@@ -2,7 +2,7 @@
 """Barra de título própria — o que dá para conferir sem abrir janela.
 
 O resto (arrastar, Snap, bordas, duplo clique) é o roteiro 2.3 do
-TESTES.md, conferido na tela.
+docs/TESTES.md, conferido na tela.
 """
 
 import ctypes

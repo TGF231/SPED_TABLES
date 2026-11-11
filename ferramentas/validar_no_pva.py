@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Roteiro 2.1 do TESTES.md, automático: cada correção que grava, validada
+"""Roteiro 2.1 do docs/TESTES.md, automático: cada correção que grava, validada
 no PVA de verdade.
 
 Para cada arquivo real e cada fluxo de correção aplicável, grava uma cópia

@@ -5,7 +5,7 @@ Ponto de entrada:
 
     python sped_editor.py [arquivo.txt]
 
-O programa em si está no pacote `sped_tables` (ver ARQUITETURA.md).
+O programa em si está no pacote `sped_tables` (ver docs/ARQUITETURA.md).
 """
 
 import multiprocessing

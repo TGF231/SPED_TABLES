@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Gera `COBERTURA.md`: quanto das validações dos guias práticos e dos
+"""Gera `docs/COBERTURA.md`: quanto das validações dos guias práticos e dos
 validadores do PVA o programa reproduz, registro a registro.
 
     python ferramentas/cobertura_guias.py
@@ -93,7 +93,7 @@ def main():
             out.append("| %s | %d | %d | %d |" % (reg, n_guia, n_pva,
                                                   n_repro))
         out.append("")
-    destino = os.path.join(RAIZ, "COBERTURA.md")
+    destino = os.path.join(RAIZ, "docs", "COBERTURA.md")
     with open(destino, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(out))
     print("gravado:", destino)

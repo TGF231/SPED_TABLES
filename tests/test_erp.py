@@ -5,7 +5,7 @@ Server e MySQL pelo SQL que montam) e o caminho até o SPED — 0200, 0150,
 inventário e XMLs, pelos mesmos cálculos da planilha e da pasta.
 
 Bancos de verdade dos outros tipos entram quando o ambiente aponta um
-(`SPED_TABLES_ERP_FIREBIRD`, `SPED_TABLES_ERP_SQLSERVER`): ver TESTES.md.
+(`SPED_TABLES_ERP_FIREBIRD`, `SPED_TABLES_ERP_SQLSERVER`): ver docs/TESTES.md.
 """
 
 import base64
@@ -534,7 +534,7 @@ def _de_ambiente(variavel):
 
 
 class TestServidores(unittest.TestCase):
-    """Bancos de verdade, quando o ambiente aponta um (TESTES.md)."""
+    """Bancos de verdade, quando o ambiente aponta um (docs/TESTES.md)."""
 
     def _conferir(self, banco, variavel):
         con = _de_ambiente(variavel)

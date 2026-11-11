@@ -20,12 +20,12 @@ ou `.venv\Scripts\python` direto): o `.venv` é criado do Python fixado no
 bancos de ERP). **Nada se instala no Python global nem no do pyenv** — o
 lançador `py` e o `pythoncore` não são mais usados. A suíte (~450 testes, ~35 s) roda **antes de todo commit**,
 **sem PVA**: a pasta do PVA aponta para um diretório vazio e tudo vem da base
-de referência; ver `TESTES.md`.
+de referência; ver `docs/TESTES.md`.
 
 ## Arquitetura
 
 Camadas com portas e adaptadores — a explicação completa, com o porquê, está
-em `ARQUITETURA.md`. **As dependências só apontam para dentro**, e
+em `docs/ARQUITETURA.md`. **As dependências só apontam para dentro**, e
 `tests/test_arquitetura.py` reprova quem desobedecer:
 
 ```
@@ -79,7 +79,7 @@ compilação, nunca da instalação do PVA da máquina
 `CONTEXT.md`). Até a 1.1.0-dev.15 o programa lia o descritor e as tabelas do
 PVA de quem o usava: com PVA antigo a pré-validação discordava do PVA
 vigente, e sem PVA as regras se abstinham. O projeto é o primeiro de quatro
-(`ROADMAP_REGRAS_PVA.md`).
+(`docs/ROADMAP_REGRAS_PVA.md`).
 
 - **Fontes em texto, em `base/`**, versionadas e revisáveis por diff:
   `manifesto.json`, `leiaute/<LEIAUTE>/<COD_VER>.json`,
@@ -160,7 +160,7 @@ vigente, e sem PVA as regras se abstinham. O projeto é o primeiro de quatro
 - **A versão declara o canal** (`version.canal()`): toda a série 0.y.z é
   desenvolvimento; `-dev`, `-alpha`, `-beta`, `-rc` também. Numa release só
   aparece ação com `pronta=True` (`acoes.visiveis()`). Não existe função
-  "parcial" numa release — ver `ROADMAP.md`.
+  "parcial" numa release — ver `docs/ROADMAP.md`.
 - **Nenhum dado de cliente no repositório** — nem arquivo, nem nome, nem CNPJ,
   nem em documentação. Os testes usam `tests/fabrica.py`; os arquivos reais
   ficam fora, apontados por `SPED_TABLES_ARQUIVOS_REAIS`.
@@ -311,7 +311,7 @@ Quatro lugares faziam isso e não fazem mais:
 ### Ao mexer em cores ou estilo
 
 O resumo do que está aplicado — tokens, forma dos controles, estrutura da
-janela e a tela de passo a passo — está em `DIRETRIZES_INTERFACE.md`;
+janela e a tela de passo a passo — está em `docs/DIRETRIZES_INTERFACE.md`;
 mudou o tema ou o layout, atualize-o junto.
 
 Cor **nunca** entra literal na interface — nem no HTML de um `QLabel`: use
@@ -716,7 +716,7 @@ transformaria "nenhum erro" numa falsa aprovação:
   os validadores (`REGRA_…`) que reproduz;
 - **não reproduzido**: o resto das ~1.300 regras compostas. Adivinhá-las
   criaria divergência silenciosa; o painel **lista** quantas se aplicam ao
-  arquivo, já descontadas as reproduzidas. `COBERTURA.md` tem a conta.
+  arquivo, já descontadas as reproduzidas. `docs/COBERTURA.md` tem a conta.
 
 **Obrigatoriedade condicional não está no descritor.** O campo é declarado
 obrigatório e uma regra Java o dispensa em certos casos. As exceções que dá
@@ -742,7 +742,7 @@ curto). Para o diagnóstico, o mapa equivalente fica em
 ### Ao adicionar ações na GUI
 
 Uma linha em `acoes.ACOES` + o método num controlador. Função que ainda não
-cumpre o critério de aceite do `ROADMAP.md` entra com `pronta=False`.
+cumpre o critério de aceite do `docs/ROADMAP.md` entra com `pronta=False`.
 Diálogo abre por `comum.abrir_janela`, que guarda a referência (sem
 ela, o coletor de lixo leva a janela) — ver "Janelas soltas".
 
@@ -910,7 +910,7 @@ com a senha cifrada pela DPAPI (`infra/segredos.py`).
   `erp.ler_xmls`. A data é **obrigatória** no perfil de XMLs: sem ela a
   leitura traria todos os anos do banco.
 - O teste contra servidor de verdade roda quando o ambiente aponta um
-  (`SPED_TABLES_ERP_FIREBIRD`, `_SQLSERVER`, `_MYSQL`, ver TESTES.md).
+  (`SPED_TABLES_ERP_FIREBIRD`, `_SQLSERVER`, `_MYSQL`, ver docs/TESTES.md).
 
 ## Regenerar as entradas pelos XMLs
 
@@ -1342,6 +1342,6 @@ Obter sempre por nome (`doc._ix(tipo, nome)`), nunca por número fixo. Referênc
 ## Arquivos reais usados na validação
 
 Ficam **fora do repositório**, numa pasta apontada por
-`SPED_TABLES_ARQUIVOS_REAIS` (ver `TESTES.md`), com o `gabarito.json` dos
+`SPED_TABLES_ARQUIVOS_REAIS` (ver `docs/TESTES.md`), com o `gabarito.json` dos
 números esperados. Nunca cite nome, CNPJ ou caminho de cliente em código,
 teste, commit ou documentação; nos textos, "cliente A" / "cliente B".

@@ -544,7 +544,7 @@ def regras_nao_cobertas(doc, estrutura):
 
 def validadores_reproduzidos():
     """Os validadores do descritor que o programa reproduz: os das regras do
-    guia e os das verificações próprias. O painel e o `COBERTURA.md` contam
+    guia e os das verificações próprias. O painel e o `docs/COBERTURA.md` contam
     por aqui."""
     return regras_guia.validadores_reproduzidos() | REPRODUZIDAS
 

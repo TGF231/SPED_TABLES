@@ -10,7 +10,7 @@
 * `aplicacao` usa domínio e infra, nunca a interface nem o Qt;
 * `interface` usa todo mundo.
 
-Ver ARQUITETURA.md. Import feito dentro de função conta igual: a regra é
+Ver docs/ARQUITETURA.md. Import feito dentro de função conta igual: a regra é
 sobre dependência, não sobre onde a linha está.
 """
 

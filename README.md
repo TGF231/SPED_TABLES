@@ -2,7 +2,7 @@
 
 > A versão corrente está em [`sped_tables/version.py`](sped_tables/version.py);
 > o histórico, em [CHANGELOG.md](CHANGELOG.md); os próximos passos, em
-> [ROADMAP.md](ROADMAP.md).
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Editor visual para arquivos **SPED Fiscal**, em estilo planilha, com a mesma
 navegação **mestre-detalhe** do *Validador do SPED*: cada **bloco** é uma aba,
@@ -47,7 +47,7 @@ python -m pip install -r requirements.txt
 > SPED e valide o resultado no **PVA** antes de transmitir. A `1.0.0-rc.1` é a
 > candidata à primeira release: congelada, só recebe correção. Funções ainda
 > em desenvolvimento (NFC-e 65 por XML e *Gerar SPED a partir dos XMLs*)
-> aparecem nela, mas **não** na 1.0.0 — ver [ROADMAP.md](ROADMAP.md).
+> aparecem nela, mas **não** na 1.0.0 — ver [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## 2. Como executar
 
@@ -899,7 +899,7 @@ prático* abaixo.
 painel diz **quantas** se aplicam ao arquivo e cita alguns nomes, para deixar
 claro que validar no PVA continua necessário — o diagnóstico adianta
 trabalho, não substitui o validador oficial. A conta, registro a registro,
-está em [`COBERTURA.md`](COBERTURA.md).
+está em [`docs/COBERTURA.md`](docs/COBERTURA.md).
 
 ### Regras do guia prático
 
@@ -1473,7 +1473,7 @@ Duas variáveis de ambiente mudam os caminhos:
 ## 4. Estrutura do projeto
 
 O programa é o pacote `sped_tables/`, organizado em camadas — a explicação
-completa está em [ARQUITETURA.md](ARQUITETURA.md).
+completa está em [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 | Caminho | Conteúdo |
 |---|---|
@@ -1485,14 +1485,14 @@ completa está em [ARQUITETURA.md](ARQUITETURA.md).
 | `consolidador/` | `python -m consolidador extrair\|guia\|compilar\|publicar`: lê os PVAs e os guias na máquina de **quem compila** e regrava `base/`. O `sped_tables` não o importa. |
 | `base/` | As fontes da base de referência, em texto e versionadas: manifesto, leiaute por versão, tabelas oficiais, guias práticos e, quando extraído com `--ncm`, o NCM vigente (a `2026.11.1` não o traz). |
 | `recursos/base_referencia.db` | A base compilada de `base/` (o programa a recompila sozinho; não vai para o git); vai junto no executável. |
-| `tests/` | Suíte automática (ver [TESTES.md](TESTES.md)). |
+| `tests/` | Suíte automática (ver [docs/TESTES.md](docs/TESTES.md)). |
 | `SPED Tables.spec` | Empacotamento (PyInstaller, arquivo único). |
 | `icon.ico`, `correlacoes_cfop.json` | Recursos que vão junto no executável. |
-| `ferramentas/` | `gerar_executavel.py` (executável, com a base compilada), `cobertura_guias.py` (gera o `COBERTURA.md`), `validar_no_pva.py` (roteiro 2.1 no PVA de ensaio). |
-| `COBERTURA.md` | Quanto das validações do guia e do PVA o programa reproduz, por registro. |
-| `ARQUITETURA.md` | Como o código se organiza e onde entra o que é novo. |
-| `ROADMAP.md` | Canais de versão, critério de aceite e o caminho até a 1.0.0. |
-| `TESTES.md` | A suíte automática e o roteiro manual (PVA, executável). |
+| `ferramentas/` | `gerar_executavel.py` (executável, com a base compilada), `cobertura_guias.py` (gera o `docs/COBERTURA.md`), `validar_no_pva.py` (roteiro 2.1 no PVA de ensaio). |
+| `docs/COBERTURA.md` | Quanto das validações do guia e do PVA o programa reproduz, por registro. |
+| `docs/ARQUITETURA.md` | Como o código se organiza e onde entra o que é novo. |
+| `docs/ROADMAP.md` | Canais de versão, critério de aceite e o caminho até a 1.0.0. |
+| `docs/TESTES.md` | A suíte automática e o roteiro manual (PVA, executável). |
 | `CHANGELOG.md` | Histórico de versões (Keep a Changelog). |
 | `CLAUDE.md` | Convenções do projeto para desenvolvimento assistido. |
 | `LICENSE` | GNU GPL versão 3. |
@@ -1507,7 +1507,7 @@ A suíte monta arquivos SPED sintéticos na hora — nenhum dado de cliente entr
 no repositório — e roda também contra cópias de arquivos reais quando
 `SPED_TABLES_ARQUIVOS_REAIS` aponta para elas. Ela roda **sem PVA**, com a
 pasta dos PVAs apontada para um diretório vazio: tudo vem da base de
-referência, compilada de `base/`. Detalhes em [TESTES.md](TESTES.md).
+referência, compilada de `base/`. Detalhes em [docs/TESTES.md](docs/TESTES.md).
 
 ## 5. Notas e limitações
 

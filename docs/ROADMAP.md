@@ -4,7 +4,7 @@ Para onde o programa vai e o que falta para cada marco. Substitui o antigo
 `FUNCIONALIDADES.md`, que marcava funções como "estável", "em
 amadurecimento" ou "experimental" — marcas que não cabem numa versão
 entregue. O que cada função faz, e como usá-la, está no
-[README](README.md); como o código se organiza, em
+[README](../README.md); como o código se organiza, em
 [ARQUITETURA.md](ARQUITETURA.md).
 
 ---
@@ -54,7 +54,7 @@ como release.
 ## 2. Versionamento
 
 - **SemVer** em `sped_tables/version.py`; toda mudança relevante ganha
-  entrada no [CHANGELOG](CHANGELOG.md) (formato Keep a Changelog).
+  entrada no [CHANGELOG](../CHANGELOG.md) (formato Keep a Changelog).
 - A partir da 1.0.0: **MAJOR** muda o formato de algo gravado pelo usuário
   (cadastro, acervo, configuração) de forma incompatível; **MINOR**
   acrescenta função; **PATCH** só corrige.

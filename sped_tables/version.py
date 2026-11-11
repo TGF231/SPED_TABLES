@@ -8,7 +8,7 @@ Esquema: Semantic Versioning (https://semver.org) — MAJOR.MINOR.PATCH
 
 Enquanto MAJOR for 0, a API/UI ainda é considerada em evolução (0.y.z).
 
-**A versão declara o canal** (ver ROADMAP.md). Sufixo de pré-release SemVer
+**A versão declara o canal** (ver docs/ROADMAP.md). Sufixo de pré-release SemVer
 — `1.1.0-dev.3`, `1.1.0-alpha.1`, `1.1.0-beta.2`, `1.1.0-rc.1` — é versão de
 desenvolvimento; sem sufixo e com MAJOR ≥ 1 é **release**, e numa release só
 aparece o que cumpriu o critério de aceite (`acoes.Acao.pronta`). Toda a
@@ -17,7 +17,7 @@ série 0.y.z é desenvolvimento.
 
 import re
 
-__version__ = "1.1.0-dev.27"
+__version__ = "1.1.0-dev.28"
 APP_NAME = "SPED Tables"
 
 CANAIS = ("dev", "alpha", "beta", "rc")

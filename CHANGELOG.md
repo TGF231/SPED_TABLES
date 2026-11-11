@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0-dev.28] — 2026-11-11
+
+### Alterado
+- **Documentação de referência em `docs/`.** `ARQUITETURA.md`,
+  `COBERTURA.md`, `DIRETRIZES_INTERFACE.md`, `ROADMAP.md`,
+  `ROADMAP_REGRAS_PVA.md` e `TESTES.md` saíram da raiz; nela ficam só
+  `README.md`, `CHANGELOG.md`, `CLAUDE.md`, `CONTEXT.md` e `LICENSE`. As
+  referências no código, no `README` e no `CLAUDE.md` apontam para o lugar
+  novo; as entradas antigas deste arquivo e os planos em `docs/superpowers/`
+  citam os nomes como eram. `ferramentas/cobertura_guias.py` grava em
+  `docs/COBERTURA.md`.
+- A suíte apaga as pastas temporárias que cria (eram duas por rodada,
+  deixadas em `%TEMP%`).
+
 ## [1.1.0-dev.27] — 2026-11-11
 
 ### Corrigido
