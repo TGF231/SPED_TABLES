@@ -38,7 +38,7 @@ interface ──► aplicacao ──► dominio ◄── infra
 | `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), **`referencias` (a porta)** |
 | `sped_tables/infra/` | domínio | `config` (**ponto único de configuração**), `dados` (pasta de dados, gravação atômica, recursos), `base_referencia` (compilar, ler, escolher e importar a base), `referencias_base` (**o adaptador**), `tabelas_oficiais` (as tabelas oficiais, lidas de texto), `tabelas_ncm` (NCM → `ClassificadorNCM`), `cadastro` (empresas e correlações em JSON), `arquivos` (acervo: fachada das versões), `versoes` (versões do arquivo por período), `exportacao` (CSV), `pva` (automação Win32), `falhas` (registro e ganchos), `memoria` (memória de cada empresa em JSON), `paralelo` (trabalho repartido entre processos), `bancos` (adaptadores dos bancos de ERP), `dbf`, `segredos` (DPAPI), `sistemas_erp` |
 | `sped_tables/aplicacao/` | domínio, infra | `sessao` (arquivo aberto: abrir/salvar/fechar + acervo), `envio_pva` (pré-checagem, envio, desfecho), `geracao_xml` (gerar pelos XMLs: aprender, gerar, decidir, salvar), `leitura_xml` (toda leitura de pasta de XMLs, em paralelo), `erp` (casos de uso do banco do ERP), `montagem` (**raiz de composição**) |
-| `sped_tables/interface/` | todos | `app` (`main`), `janela`, **`acoes` (tabela única de ações)**, `controladores/` (mixins da janela por área do menu), `grade`, `telas/`, `dialogos/`, `formulario_empresa`, `comum`, `tema`, `icones`, `barra_titulo`, `janela_custom`, `autoteste` (`--autoteste`: o roteiro 2.2 de dentro do executável) |
+| `sped_tables/interface/` | todos | `app` (`main`), `janela`, **`acoes` (tabela única de ações)**, `controladores/` (mixins da janela por área do menu), `grade`, `telas/`, `dialogos/`, `formulario_empresa`, `comum`, `tema`, `icones`, `barra_titulo`, `janela_custom`, `estilo` (o que o QSS não alcança), `autoteste` (`--autoteste`: o roteiro 2.2 de dentro do executável) |
 
 Fora do `sped_tables/`, na raiz, o pacote **`consolidador/`** (`descritor`,
 `instalacao`, `extracao`, `guias`, `banco_pva`; linha de comando `python -m
@@ -342,6 +342,19 @@ secundário é só contorno. Campo de várias linhas e caixa de marcar mantêm o
 contorno. Papel trocado depois de o widget aparecer passa por
 `comum.definir_papel` (sem unpolish/polish o rótulo fica com a cor antiga);
 campo com erro, por `comum.marcar_erro`.
+
+**O recuo horizontal do QSS não vale no campo numérico nem no de data**
+(`QAbstractSpinBox`): o Qt põe o editor interno a partir da borda esquerda
+e só respeita o recuo vertical; `padding-left`, regra para o `QLineEdit` de
+dentro, nada move. Quem repõe é `interface/estilo.py`
+(`EstiloDoPrograma`, um `QProxyStyle` instalado no `main()` **antes** da
+folha de estilo): no `polish()` de cada campo desses ele dá ao editor a
+margem `tema.recuo_do_campo()`. Vale para todo campo, sem que a tela peça;
+o campo de data **com calendário** fica de fora (é montado como lista de
+escolha e já respeita o recuo). A suíte não instala o estilo: o teste chama
+`polish()` direto, e o item *recuo do campo numérico* do autoteste confere
+no executável. Na lista de escolha o texto leva `recuo_combo` (o recuo mais
+os 2 px que o `QLineEdit` soma por conta própria).
 
 **Nenhuma seta ou marca fica com o desenho nativo do Qt** (1.1.0-dev.26):
 ele é preto nos dois temas. `icones.py` desenha as do tema em runtime —

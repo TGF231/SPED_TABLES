@@ -158,6 +158,13 @@ def _esp(chave, densidade_nome):
     return max(1, round(megui.ESPACO[chave] * k))
 
 
+def recuo_do_campo():
+    """Distância, em px, da borda do campo ao texto: o recuo horizontal do
+    QSS mais a borda de 1 px. É o que `estilo.EstiloDoPrograma` repõe no
+    campo numérico, onde o Qt ignora o recuo horizontal da folha."""
+    return _esp(_PADDINGS["campo"][1], _densidade) + 1
+
+
 def _pad(yx, menos=0):
     y, x = yx
     return "%dpx %dpx" % (max(y - menos, 0), max(x - menos, 0))
@@ -498,6 +505,10 @@ QComboBox {
 }
 QComboBox:focus { border: 2px solid $focus; padding: $pad_campo_foco; }
 QComboBox:disabled { background: transparent; color: $ink_3; border-color: $border; }
+/* o QLineEdit soma 2 px próprios ao recuo; a lista de escolha, não: sem
+   repô-los o texto dela começa 2 px antes do texto do campo ao lado */
+QComboBox { padding-left: ${recuo_combo}px; }
+QComboBox:focus { padding-left: ${recuo_combo_foco}px; }
 QComboBox::drop-down, QDateEdit::drop-down, QDateTimeEdit::drop-down {
     border: none; width: ${esp_6}px;
 }
@@ -617,6 +628,8 @@ def valores(paleta=None, densidade_nome=None):
         pad_cabecalho=_pad(pads["cabecalho"]),
         pad_botao=_pad(pads["botao"]), pad_botao_foco=_pad(pads["botao"], 1),
         pad_campo=_pad(pads["campo"]), pad_campo_foco=_pad(pads["campo"], 1),
+        recuo_combo=pads["campo"][1] + megui.ESPACO["meio"],
+        recuo_combo_foco=pads["campo"][1] + megui.ESPACO["meio"] - 1,
     )
     return v
 

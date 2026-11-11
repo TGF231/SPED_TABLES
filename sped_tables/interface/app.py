@@ -12,6 +12,7 @@ from sped_tables.aplicacao import montagem
 from sped_tables.infra import dados
 from sped_tables.infra import falhas
 from sped_tables.interface import barra_titulo
+from sped_tables.interface import estilo
 from sped_tables.interface import tema
 from sped_tables.version import APP_NAME
 from sped_tables.interface.comum import ajustes
@@ -146,6 +147,8 @@ def main():
     # tema: a preferência é da máquina, não da sessão
     preferencias = ajustes()
     tema.definir_escuro(preferencias.value("tema_escuro", False, type=bool))
+    # antes da folha de estilo: é este estilo que ela passa a embrulhar
+    estilo.instalar(app)
     app.setStyleSheet(tema.folha_estilo())
     # a barra de título própria também nas subjanelas e caixas de mensagem
     barra_titulo.instalar(app)

@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.0-dev.27] — 2026-11-11
+
+### Corrigido
+- **O campo numérico e o de data não tinham o recuo dos outros campos**: o
+  texto ficava colado na borda esquerda. O Qt aplica ali só o recuo
+  vertical da folha de estilo, e nenhuma regra move o horizontal; o
+  programa passou a repô-lo como margem de texto, num ponto só
+  (`interface/estilo.py`), para todo campo desse tipo — inclusive os das
+  caixas de entrada e os que ainda forem escritos.
+- A lista de escolha começava o texto 2 px antes do campo de texto ao lado.
+
 ## [1.1.0-dev.26] — 2026-11-11
 
 ### Corrigido

@@ -139,6 +139,33 @@ class TestBarraDasSubjanelas(unittest.TestCase):
                         and barra.lbl_alterado.isHidden())
         self.assertEqual(barra.lbl_ctx.text(), "")
 
+    def test_campo_numerico_ganha_o_recuo_do_tema(self):
+        """O Qt ignora o recuo horizontal do QSS no campo numérico e de
+        data; o estilo o repõe como margem de texto do editor interno."""
+        from PyQt6.QtWidgets import QDateEdit, QDoubleSpinBox, QSpinBox
+        from sped_tables.interface import estilo, tema
+        polidor = estilo.EstiloDoPrograma()
+        for classe in (QSpinBox, QDoubleSpinBox, QDateEdit):
+            campo = classe()
+            self.addCleanup(campo.deleteLater)
+            self.assertEqual(campo.lineEdit().textMargins().left(), 0)
+            polidor.polish(campo)
+            self.assertEqual(campo.lineEdit().textMargins().left(),
+                             tema.recuo_do_campo())
+        # com calendário o campo de data é montado como lista de escolha e
+        # o Qt respeita o recuo: a margem dobraria
+        com_calendario = QDateEdit()
+        com_calendario.setCalendarPopup(True)
+        self.addCleanup(com_calendario.deleteLater)
+        polidor.polish(com_calendario)
+        self.assertEqual(com_calendario.lineEdit().textMargins().left(), 0)
+        antes = tema.densidade()
+        self.addCleanup(tema.definir_densidade, antes)
+        tema.definir_densidade("compacta")
+        compacto = tema.recuo_do_campo()
+        tema.definir_densidade("normal")
+        self.assertLess(compacto, tema.recuo_do_campo())
+
     def test_caixa_de_mensagem_so_fecha(self):
         from sped_tables.interface.barra_titulo import BarraDialogo
         barra = BarraDialogo(self._dialogo())

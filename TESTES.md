@@ -282,6 +282,8 @@ de quem usa o programa. Cobre:
 - registro de falhas: um erro provocado vai para `logs\sped_tables.log`
   e chega ao aviso;
 - janela principal criada com ícone;
+- recuo do campo numérico: o estilo do programa (um `QProxyStyle`) dá ao
+  campo a margem do tema;
 - barra própria nas subjanelas: um diálogo aparece com a barra do
   programa e sem a moldura do Windows (o filtro nativo e o `ctypes`
   dele só se provam no executável);

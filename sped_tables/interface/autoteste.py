@@ -254,6 +254,24 @@ def _conferir(app, rel, arquivo, dados, falhas):
             "retirada" if retirada else "presente")
     rel.conferir("barra própria nas subjanelas", subjanelas)
 
+    def recuo_do_campo_numerico():
+        # o QProxyStyle depende do plugin de estilo do pacote: sem ele o
+        # texto do campo numérico volta a colar na borda
+        from PyQt6.QtWidgets import QSpinBox
+
+        from sped_tables.interface import estilo, tema
+        estilo.instalar(app)
+        app.setStyleSheet(tema.folha_estilo())
+        campo = QSpinBox()
+        campo.move(-30000, -30000)
+        campo.show()
+        app.processEvents()
+        margem = campo.lineEdit().textMargins().left()
+        campo.close()
+        campo.deleteLater()
+        return margem == tema.recuo_do_campo(), "margem de %d px" % margem
+    rel.conferir("recuo do campo numérico", recuo_do_campo_numerico)
+
     rel.conferir("versões do arquivo", lambda: _versoes(dados))
 
     if arquivo:
