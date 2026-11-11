@@ -327,10 +327,19 @@ QSS a partir deles, e **nenhuma medida do QSS é literal** (só larguras de
 borda). O que o MegUI ainda não declara fica em `tema._EXTENSAO` — limite de
 campo, acento como texto, texto e fundo de erro, `produto` — até entrar no
 JSON. O uso de cada token é contrato de contraste, descrito no topo de
-`tema.py`: limite de campo é `field_border` (não `border_2`), foco, aba
-ativa, seleção e caixa marcada usam `accent_linha` (no escuro o `accent` é
+`tema.py`: limite de campo é `field_border` (não `border_2`), foco,
+seleção e caixa marcada usam `accent_linha` (no escuro o `accent` é
 só preenchimento e some como linha), seleção = `accent_soft` **mais** a
-linha de acento, erro sempre com texto. Papel trocado depois de o widget aparecer passa por
+linha de acento, erro sempre com texto.
+
+**A forma dos controles é a do Figma UI3** (1.1.0-dev.25, pedido da
+pessoa), com os tokens do MegUI: aba ativa é uma **pílula** (fundo `border`
++ peso 700, sem caixa nem linha de acento); campo de uma linha e combo são
+**preenchimento** (`surface_2`) sem contorno em repouso — o `field_border`
+só aparece no hover, e a pessoa aceitou perder o limite 3:1 em repouso —,
+e desabilitado é o inverso (sem preenchimento, contorno fraco); botão
+secundário é só contorno. Campo de várias linhas e caixa de marcar mantêm o
+contorno. O kit do MegUI (o artifact) ainda descreve a forma antiga. Papel trocado depois de o widget aparecer passa por
 `comum.definir_papel` (sem unpolish/polish o rótulo fica com a cor antiga);
 campo com erro, por `comum.marcar_erro`.
 

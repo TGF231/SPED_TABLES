@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.1.0-dev.25] — 2026-11-11
+
+### Alterado
+- **A forma dos controles se aproxima do Figma UI3**, com as mesmas cores,
+  a mesma fonte e as mesmas medidas do MegUI — nenhum valor novo entrou no
+  tema:
+  - **abas** são rótulos soltos, e a ativa é uma pílula (fundo e negrito),
+    no lugar das caixas com a linha de acento em cima; o conteúdo começa
+    numa divisória fina. Vale para os três níveis (modo, bloco, registro);
+  - **campos de uma linha e listas de escolha** são um preenchimento, sem
+    contorno em repouso: o contorno aparece ao passar o mouse e o de foco,
+    ao entrar no campo. Campo desabilitado é o inverso — sem preenchimento,
+    só um contorno fraco. O campo de várias linhas e a caixa de marcar
+    mantêm o contorno;
+  - **botão secundário** é só contorno; o preenchimento fica para a ação
+    primária;
+  - **botões da barra** não ganham mais contorno ao passar o mouse, só o
+    fundo.
+- Custo assumido: o campo em repouso deixa de ter o limite com contraste
+  3:1 que o MegUI pedia.
+
 ## [1.1.0-dev.24] — 2026-11-10
 
 ### Alterado

@@ -17,10 +17,14 @@ produto no topo das grades C170).
 O uso de cada token é um contrato:
 
 * limite de campo é `field_border` (>= 3:1), nunca `border_2`, que é
-  decorativo;
-* foco, aba ativa, seleção e caixa marcada são marcados com `accent_linha`:
-  no tema escuro o `accent` é um preenchimento (botão, caixa marcada) e quase
-  some como linha contra o fundo;
+  decorativo — mas o campo de uma linha só o mostra no hover: em repouso
+  ele é um preenchimento (`surface_2`), como no Figma UI3 (1.1.0-dev.25,
+  decisão da pessoa, que aceitou perder o contorno em repouso);
+* foco, seleção e caixa marcada são marcados com `accent_linha`: no tema
+  escuro o `accent` é um preenchimento (botão, caixa marcada) e quase some
+  como linha contra o fundo;
+* aba ativa é uma pílula: fundo `border` + peso 700, sem linha de acento;
+* botão secundário é só contorno; o preenchimento é da ação primária;
 * seleção tem **dois** sinais: o fundo `accent_soft` e a linha de acento —
   o fundo sozinho tem contraste ~1,2:1 e não basta;
 * acento e erro são dois vermelhos: erro vai sempre com ícone e texto;
@@ -207,8 +211,8 @@ QToolButton {
     padding: $pad_botao;
     min-height: ${min_controle}px;
 }
-QToolButton:hover { background: $surface; color: $ink; border-color: $border_2; }
-QToolButton:pressed { background: $border; }
+QToolButton:hover { background: $border; color: $ink; }
+QToolButton:pressed { background: $border_2; }
 QToolButton:focus { border: 2px solid $focus; padding: $pad_botao_foco; }
 QToolButton:disabled { color: $ink_3; }
 /* interruptor (painel Empresas aberto): estado, não clique que passou */
@@ -230,27 +234,23 @@ QStatusBar {
 QStatusBar::item { border: none; }
 
 /* ---------------------------------------------------------------- abas */
+/* Aba = rótulo solto; a ativa é uma pílula (fundo + peso 700), sem caixa
+   nem linha de acento. O conteúdo começa numa divisória fina. */
 QTabWidget::pane {
-    background: $surface; border: 1px solid $border;
-    border-radius: ${raio}px; top: -1px;
+    background: $surface; border: none; border-top: 1px solid $border;
 }
 QTabBar::tab {
-    background: $sunken;
+    background: transparent;
     color: $ink_2;
-    border: 1px solid $border;
-    border-bottom: none;
-    border-top-left-radius: ${raio}px;
-    border-top-right-radius: ${raio}px;
+    border: 1px solid transparent;
+    border-radius: ${raio}px;
     padding: $pad_aba;
-    margin-right: 2px;
+    margin: ${esp_meio}px ${esp_meio}px ${esp_meio}px 0;
 }
-QTabBar::tab:selected {
-    background: $surface; color: $ink; font-weight: 700;
-    border-top: 2px solid $accent_linha;
-}
+QTabBar::tab:selected { background: $border; color: $ink; font-weight: 700; }
 QTabBar::tab:hover:!selected { color: $ink; background: $surface_2; }
 QTabBar:focus { outline: none; }
-QTabBar::tab:selected:focus { border: 2px solid $focus; border-bottom: none; }
+QTabBar::tab:selected:focus { border: 2px solid $focus; padding: $pad_aba_foco; }
 
 /* -------------------------------------------------------------- grades
    Seleção = fundo suave + linha de acento em cima e embaixo da célula; numa
@@ -277,7 +277,8 @@ QTableWidget::item:selected, QTableView::item:selected {
 }
 QTableWidget::item:focus, QTableView::item:focus { border: 1px solid $focus; }
 QTableWidget QLineEdit, QTableView QLineEdit {
-    border: 2px solid $focus; border-radius: 0; padding: 0 2px;
+    background: $surface; border: 2px solid $focus; border-radius: 0;
+    padding: 0 2px;
 }
 
 QHeaderView::section {
@@ -336,9 +337,10 @@ QLabel[role="solte"] {
 QLabel[role="produto"] { color: $produto; font-weight: bold; padding: 0 ${esp_2}px; }
 
 /* ------------------------------------------------------------- botões
-   Botão se identifica pelo texto; a borda é decorativa (border_2). */
+   Botão se identifica pelo texto; a borda é decorativa (border_2). O
+   secundário é só contorno: o preenchimento fica para a ação primária. */
 QPushButton {
-    background: $surface;
+    background: transparent;
     color: $ink;
     border: 1px solid $border_2;
     border-radius: ${raio}px;
@@ -348,7 +350,7 @@ QPushButton {
 QPushButton:hover { background: $surface_2; }
 QPushButton:pressed { background: $border; }
 QPushButton:focus { border: 2px solid $focus; padding: $pad_botao_foco; }
-QPushButton:disabled { background: $bg; color: $ink_3; border-color: $border; }
+QPushButton:disabled { background: transparent; color: $ink_3; border-color: $border; }
 QPushButton[role="accent"] {
     background: $accent; color: $on_accent;
     border: 1px solid $accent; font-weight: 700;
@@ -369,26 +371,32 @@ QAbstractItemView QPushButton {
 QAbstractItemView QPushButton:focus { padding: 0 ${esp_2_foco}px; }
 
 /* ------------------------------------------------------------- campos
-   Limite de campo = field_border (>= 3:1). Campo com erro: propriedade
-   erro="true" + mensagem com ícone ao lado (comum.marcar_erro), nunca só a
-   cor. */
+   Campo de uma linha = preenchimento (surface_2), sem contorno em repouso;
+   o contorno field_border (>= 3:1) aparece no hover e o de foco, no foco.
+   Desabilitado é o inverso: sem preenchimento, só um contorno fraco.
+   O campo de várias linhas e a caixa de marcar mantêm o contorno: sem ele
+   não se vê onde começam. Campo com erro: propriedade erro="true" +
+   mensagem com ícone ao lado (comum.marcar_erro), nunca só a cor. */
 QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit,
 QPlainTextEdit, QTextEdit {
-    background: $sunken;
+    background: $surface_2;
     color: $ink;
-    border: 1px solid $field_border;
+    border: 1px solid transparent;
     border-radius: ${raio}px;
     padding: $pad_campo;
     min-height: ${min_controle}px;
     selection-background-color: $accent_soft;
     selection-color: $ink;
 }
+QPlainTextEdit, QTextEdit { background: $sunken; border-color: $field_border; }
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QDateEdit:hover,
+QDateTimeEdit:hover, QComboBox:hover { border-color: $field_border; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QDateEdit:focus,
 QDateTimeEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {
     border: 2px solid $focus; padding: $pad_campo_foco;
 }
 QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QDateEdit:disabled {
-    background: $bg; color: $ink_3; border-color: $border;
+    background: transparent; color: $ink_3; border-color: $border;
 }
 QLineEdit[mono="true"] { font-family: $font_mono; }
 QLineEdit[erro="true"], QSpinBox[erro="true"], QDoubleSpinBox[erro="true"],
@@ -397,15 +405,15 @@ QDateEdit[erro="true"], QComboBox[erro="true"], QPlainTextEdit[erro="true"] {
 }
 
 QComboBox {
-    background: $surface;
+    background: $surface_2;
     color: $ink;
-    border: 1px solid $field_border;
+    border: 1px solid transparent;
     border-radius: ${raio}px;
     padding: $pad_campo;
     min-height: ${min_controle}px;
 }
 QComboBox:focus { border: 2px solid $focus; padding: $pad_campo_foco; }
-QComboBox:disabled { background: $bg; color: $ink_3; border-color: $border; }
+QComboBox:disabled { background: transparent; color: $ink_3; border-color: $border; }
 QComboBox::drop-down { border: none; width: ${esp_6}px; }
 QComboBox::down-arrow { image: url("$chevron"); width: ${esp_3}px; height: ${esp_3}px; }
 QComboBox::down-arrow:disabled { image: url("$chevron_off"); }
@@ -497,6 +505,7 @@ def valores(paleta=None, densidade_nome=None):
         caixa=_esp("4", "normal"), caixa_foco=_esp("4", "normal") - 2,
         esp_2_foco=_esp("2", nome) - 1,
         pad_celula=_pad(pads["celula"]), pad_aba=_pad(pads["aba"]),
+        pad_aba_foco=_pad(pads["aba"], 1),
         pad_cabecalho=_pad(pads["cabecalho"]),
         pad_botao=_pad(pads["botao"]), pad_botao_foco=_pad(pads["botao"], 1),
         pad_campo=_pad(pads["campo"]), pad_campo_foco=_pad(pads["campo"], 1),
