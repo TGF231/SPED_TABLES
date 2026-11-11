@@ -349,10 +349,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             painel.agendar()          # salvar muda o que o assistente mostra
         if not getattr(self, "barra_titulo", None):
             return
-        ident = self.sessao.identificacao()
-        ctx = "  ·  ".join(ident[k] for k in ("nome", "periodo", "leiaute",
-                                              "arquivo") if ident.get(k))
-        self.barra_titulo.sincronizar(contexto=ctx,
+        self.barra_titulo.sincronizar(contexto=self.sessao.identificacao(),
                                       alterado=bool(self.alterado))
 
     def nativeEvent(self, tipo, mensagem):

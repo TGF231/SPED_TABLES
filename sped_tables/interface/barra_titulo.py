@@ -57,6 +57,9 @@ class BarraTitulo(QWidget):
         self.janela = janela
         self._fonte_icones = self._detectar_fonte()
         self.setObjectName("barraTitulo")
+        # QWidget puro só pinta o fundo e a borda do QSS com este atributo;
+        # sem ele a faixa ficava com o fundo da janela, e não com o dela
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedHeight(self.ALTURA)
 
         lay = QHBoxLayout(self)
@@ -73,13 +76,28 @@ class BarraTitulo(QWidget):
         self.lbl_app.setProperty("role", "tituloApp")
         lay.addWidget(self.lbl_app)
 
+        # o contexto do arquivo, do mais ao menos importante: a empresa por
+        # extenso, o período e o leiaute em pílulas (é o que se confere de
+        # relance antes de mexer), o nome do arquivo em segundo plano
         self.lbl_ctx = QLabel("")
         self.lbl_ctx.setProperty("role", "tituloCtx")
         lay.addWidget(self.lbl_ctx)
+        self.lbl_periodo = QLabel("")
+        self.lbl_leiaute = QLabel("")
+        for pilula in (self.lbl_periodo, self.lbl_leiaute):
+            pilula.setProperty("role", "pilula")
+            pilula.hide()
+            # no centro da faixa, com a altura do texto: sem o alinhamento
+            # a pílula esticaria até a altura da barra
+            lay.addWidget(pilula, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.lbl_arquivo = QLabel("")
+        self.lbl_arquivo.setProperty("role", "dica")
+        lay.addWidget(self.lbl_arquivo)
 
-        self.lbl_alterado = QLabel("")
-        self.lbl_alterado.setProperty("role", "aviso")
-        lay.addWidget(self.lbl_alterado)
+        self.lbl_alterado = QLabel("\u25cf alterações não salvas")
+        self.lbl_alterado.setProperty("role", "pilulaAviso")
+        self.lbl_alterado.hide()
+        lay.addWidget(self.lbl_alterado, 0, Qt.AlignmentFlag.AlignVCenter)
 
         lay.addStretch(1)
 
@@ -106,12 +124,17 @@ class BarraTitulo(QWidget):
         self.sincronizar()
 
     def sincronizar(self, contexto=None, alterado=None):
-        """Atualiza contexto (empresa · período · leiaute) e o indicador."""
+        """Atualiza o contexto — o `{nome, periodo, leiaute, arquivo}` de
+        `Sessao.identificacao()`, vazio sem arquivo — e o indicador."""
         if contexto is not None:
-            self.lbl_ctx.setText(contexto)
+            self.lbl_ctx.setText(contexto.get("nome", ""))
+            self.lbl_arquivo.setText(contexto.get("arquivo", ""))
+            for pilula, chave in ((self.lbl_periodo, "periodo"),
+                                  (self.lbl_leiaute, "leiaute")):
+                pilula.setText(contexto.get(chave, ""))
+                pilula.setVisible(bool(contexto.get(chave)))
         if alterado is not None:
-            self.lbl_alterado.setText("\u25cf alterações não salvas"
-                                      if alterado else "")
+            self.lbl_alterado.setVisible(bool(alterado))
         glifos = self.GLIFOS[self._fonte_icones]
         self.btn_max.setText(glifos["restaurar"] if self.janela.isMaximized()
                              else glifos["max"])
@@ -141,8 +164,10 @@ class BarraDialogo(BarraTitulo):
 
     def __init__(self, dlg):
         super().__init__(dlg)
+        # fecha em cima do conteúdo com a divisória (ver o QSS)
+        self.setProperty("subjanela", True)
         self.lbl_ctx.hide()
-        self.lbl_alterado.hide()
+        self.lbl_arquivo.hide()
         dlg.windowTitleChanged.connect(self.lbl_app.setText)
         self.sincronizar()
 

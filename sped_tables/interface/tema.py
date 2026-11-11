@@ -176,16 +176,30 @@ QMainWindow, QDialog { background: $bg; }
    A janela continua nativa (ver janela_custom): a faixa só desenha. Os
    botões têm fundo próprio no hover para dar retorno de clique, já que o
    resto da barra é área de arrasto do Windows. */
-QWidget#barraTitulo {
-    background: $surface_2;
-    border-bottom: 1px solid $border;
-}
+QWidget#barraTitulo { background: $surface_2; }
+/* na janela principal a barra de ações vem logo abaixo, no mesmo fundo, e
+   é dela a divisória; na subjanela a faixa fecha em cima do conteúdo */
+QWidget#barraTitulo[subjanela="true"] { border-bottom: 1px solid $border; }
 QWidget#barraTitulo QLabel { background: transparent; }
 QLabel[role="tituloApp"] { color: $ink; font-weight: 700; }
-QLabel[role="tituloCtx"] { color: $ink_2; }
+QLabel[role="tituloCtx"] { color: $ink; }
+/* período e leiaute: pílulas, como a aba ativa (o seletor repete o da
+   barra: sem o id, o "QLabel transparente" de cima ganharia) */
+QWidget#barraTitulo QLabel[role="pilula"] {
+    background: $border; color: $ink; border-radius: ${raio}px;
+    padding: ${esp_meio}px ${esp_2}px; font-size: ${dica}px;
+}
+QWidget#barraTitulo QLabel[role="pilulaAviso"] {
+    background: transparent; color: $warn; border: 1px solid $warn;
+    border-radius: ${raio}px; padding: 1px ${esp_2}px;
+    font-size: ${dica}px; font-weight: 700;
+}
+/* o botão ocupa a faixa inteira (alvo de clique); o fundo do hover é uma
+   pílula recuada, como nos botões da barra de ações */
 QWidget#barraTitulo QToolButton {
     background: transparent; color: $ink_2;
-    border: none; border-radius: 0; padding: 0; font-size: ${corpo}px;
+    border: none; border-radius: ${raio}px; padding: 0;
+    margin: ${esp_1}px ${esp_meio}px; min-height: 0; font-size: ${corpo}px;
 }
 /* glifos da fonte de ícones do Windows: mesmo peso e tamanho nos três */
 QWidget#barraTitulo QToolButton[iconfont="mdl2"] {
@@ -215,6 +229,14 @@ QToolButton:hover { background: $border; color: $ink; }
 QToolButton:pressed { background: $border_2; }
 QToolButton:focus { border: 2px solid $focus; padding: $pad_botao_foco; }
 QToolButton:disabled { color: $ink_3; }
+/* botão que abre menu (Ferramentas): a seta é a do tema */
+QToolButton[popupMode="2"] { padding-right: ${esp_6}px; }
+QToolButton::menu-indicator {
+    image: url("$chevron"); width: ${esp_3}px; height: ${esp_3}px;
+    subcontrol-origin: padding; subcontrol-position: center right;
+    right: ${esp_1}px;
+}
+QToolButton::menu-indicator:disabled { image: url("$chevron_off"); }
 /* interruptor (painel Empresas aberto): estado, não clique que passou */
 QToolBar QToolButton:checked {
     background: $accent_soft; color: $ink;
@@ -222,7 +244,11 @@ QToolBar QToolButton:checked {
 }
 
 QMenu { background: $surface; color: $ink; border: 1px solid $border_2; padding: ${esp_1}px; }
-QMenu::item { padding: ${esp_2}px ${esp_6}px ${esp_2}px ${esp_3}px; border-radius: ${raio}px; }
+QMenu::item { padding: ${esp_2}px ${esp_6}px ${esp_2}px ${esp_6}px; border-radius: ${raio}px; }
+QMenu::indicator { width: ${esp_3}px; height: ${esp_3}px; left: ${esp_2}px; }
+QMenu::indicator:checked { image: url("$check_menu"); }
+QMenu::right-arrow { image: url("$seta_direita"); width: ${esp_3}px; height: ${esp_3}px; right: ${esp_1}px; }
+QMenu::right-arrow:disabled { image: url("$seta_direita_off"); }
 QMenu::item:selected { background: $accent_soft; color: $ink; }
 QMenu::item:disabled { color: $ink_3; }
 QMenu::separator { height: 1px; background: $border; margin: ${esp_1}px ${esp_2}px; }
@@ -251,6 +277,17 @@ QTabBar::tab:selected { background: $border; color: $ink; font-weight: 700; }
 QTabBar::tab:hover:!selected { color: $ink; background: $surface_2; }
 QTabBar:focus { outline: none; }
 QTabBar::tab:selected:focus { border: 2px solid $focus; padding: $pad_aba_foco; }
+/* rolagem das abas que não cabem */
+QTabBar::scroller { width: ${esp_6}px; }
+QTabBar QToolButton {
+    background: $bg; border: none; border-radius: 0; padding: 0;
+    margin: 0; min-height: 0;
+}
+QTabBar QToolButton:hover { background: $border; }
+QTabBar QToolButton::left-arrow { image: url("$seta_esquerda"); width: ${esp_3}px; height: ${esp_3}px; }
+QTabBar QToolButton::right-arrow { image: url("$seta_direita"); width: ${esp_3}px; height: ${esp_3}px; }
+QTabBar QToolButton::left-arrow:disabled { image: url("$seta_esquerda_off"); }
+QTabBar QToolButton::right-arrow:disabled { image: url("$seta_direita_off"); }
 
 /* -------------------------------------------------------------- grades
    Seleção = fundo suave + linha de acento em cima e embaixo da célula; numa
@@ -291,6 +328,14 @@ QHeaderView::section {
     font-weight: 700;
 }
 QHeaderView::section:hover { background: $border; color: $ink; }
+/* seta da coluna ordenada */
+QHeaderView::up-arrow, QHeaderView::down-arrow {
+    width: ${esp_3}px; height: ${esp_3}px;
+    subcontrol-origin: padding; subcontrol-position: center right;
+    right: ${esp_1}px;
+}
+QHeaderView::up-arrow { image: url("$seta_cima"); }
+QHeaderView::down-arrow { image: url("$seta_baixo"); }
 QHeaderView::section:vertical { border-right: 1px solid $border_2; font-weight: 400; }
 QTableCornerButton::section {
     background: $surface_2; border: none; border-bottom: 1px solid $border_2;
@@ -306,6 +351,8 @@ QTreeWidget, QTreeView, QListWidget, QListView {
 QTreeWidget:focus, QTreeView:focus, QListWidget:focus, QListView:focus {
     border: 1px solid $focus;
 }
+QTreeView::branch:has-children:closed { image: url("$seta_direita"); }
+QTreeView::branch:has-children:open { image: url("$seta_baixo"); }
 QTreeWidget::item:selected, QTreeView::item:selected,
 QListWidget::item:selected, QListView::item:selected {
     background: $accent_soft; color: $ink;
@@ -399,6 +446,43 @@ QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QDateEdit:disabl
     background: transparent; color: $ink_3; border-color: $border;
 }
 QLineEdit[mono="true"] { font-family: $font_mono; }
+/* setas do campo numérico e de data: dois botões sem moldura, à direita */
+QSpinBox::up-button, QDoubleSpinBox::up-button, QDateEdit::up-button,
+QDateTimeEdit::up-button {
+    subcontrol-origin: border; subcontrol-position: top right;
+    width: ${esp_6}px; border: none; background: transparent;
+    border-top-right-radius: ${raio}px;
+}
+QSpinBox::down-button, QDoubleSpinBox::down-button, QDateEdit::down-button,
+QDateTimeEdit::down-button {
+    subcontrol-origin: border; subcontrol-position: bottom right;
+    width: ${esp_6}px; border: none; background: transparent;
+    border-bottom-right-radius: ${raio}px;
+}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+QDateEdit::up-button:hover, QDateTimeEdit::up-button:hover,
+QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover,
+QDateEdit::down-button:hover, QDateTimeEdit::down-button:hover {
+    background: $border;
+}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QDateEdit::up-arrow,
+QDateTimeEdit::up-arrow {
+    image: url("$seta_cima"); width: ${esp_2}px; height: ${esp_2}px;
+}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QDateEdit::down-arrow,
+QDateTimeEdit::down-arrow {
+    image: url("$seta_baixo"); width: ${esp_2}px; height: ${esp_2}px;
+}
+QSpinBox::up-arrow:disabled, QSpinBox::up-arrow:off,
+QDoubleSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:off,
+QDateEdit::up-arrow:disabled, QDateEdit::up-arrow:off {
+    image: url("$seta_cima_off");
+}
+QSpinBox::down-arrow:disabled, QSpinBox::down-arrow:off,
+QDoubleSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:off,
+QDateEdit::down-arrow:disabled, QDateEdit::down-arrow:off {
+    image: url("$seta_baixo_off");
+}
 QLineEdit[erro="true"], QSpinBox[erro="true"], QDoubleSpinBox[erro="true"],
 QDateEdit[erro="true"], QComboBox[erro="true"], QPlainTextEdit[erro="true"] {
     border: 2px solid $bad; background: $bad_soft; padding: $pad_campo_foco;
@@ -414,7 +498,9 @@ QComboBox {
 }
 QComboBox:focus { border: 2px solid $focus; padding: $pad_campo_foco; }
 QComboBox:disabled { background: transparent; color: $ink_3; border-color: $border; }
-QComboBox::drop-down { border: none; width: ${esp_6}px; }
+QComboBox::drop-down, QDateEdit::drop-down, QDateTimeEdit::drop-down {
+    border: none; width: ${esp_6}px;
+}
 QComboBox::down-arrow { image: url("$chevron"); width: ${esp_3}px; height: ${esp_3}px; }
 QComboBox::down-arrow:disabled { image: url("$chevron_off"); }
 QComboBox QAbstractItemView {
@@ -425,17 +511,37 @@ QComboBox QAbstractItemView {
 
 QCheckBox, QRadioButton { background: transparent; color: $ink; spacing: ${esp_2}px; }
 QCheckBox:disabled, QRadioButton:disabled { color: $ink_3; }
-QCheckBox::indicator {
+/* a mesma caixa no QCheckBox, no item marcável de grade ou lista e no
+   QGroupBox marcável; o botão de opção é a caixa redonda */
+QCheckBox::indicator, QAbstractItemView::indicator, QGroupBox::indicator,
+QRadioButton::indicator {
     width: ${caixa}px; height: ${caixa}px;
     border: 1px solid $field_border;
     border-radius: ${raio}px;
     background: $surface;
 }
-QCheckBox::indicator:hover { border-color: $accent_linha; }
-QCheckBox::indicator:focus { border: 2px solid $focus; width: ${caixa_foco}px; height: ${caixa_foco}px; }
-QCheckBox::indicator:checked { background: $accent; border-color: $accent_linha; image: url("$check"); }
-QCheckBox::indicator:checked:focus { border: 2px solid $focus; }
-QCheckBox::indicator:disabled { background: $bg; border-color: $border; }
+QRadioButton::indicator { border-radius: ${raio_opcao}px; }
+QCheckBox::indicator:hover, QAbstractItemView::indicator:hover,
+QGroupBox::indicator:hover, QRadioButton::indicator:hover {
+    border-color: $accent_linha;
+}
+QCheckBox::indicator:focus, QRadioButton::indicator:focus {
+    border: 2px solid $focus; width: ${caixa_foco}px; height: ${caixa_foco}px;
+}
+QCheckBox::indicator:checked, QAbstractItemView::indicator:checked,
+QGroupBox::indicator:checked {
+    background: $accent; border-color: $accent_linha; image: url("$check");
+}
+QRadioButton::indicator:checked {
+    background: $accent; border-color: $accent_linha; image: url("$ponto");
+}
+QCheckBox::indicator:checked:focus, QRadioButton::indicator:checked:focus {
+    border: 2px solid $focus;
+}
+QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled,
+QGroupBox::indicator:disabled, QRadioButton::indicator:disabled {
+    background: $bg; border-color: $border;
+}
 
 QGroupBox {
     background: transparent; border: 1px solid $border;
@@ -503,6 +609,8 @@ def valores(paleta=None, densidade_nome=None):
         min_controle=controle - 2 * pads["botao"][0] - 2,
         rodape=megui.LAYOUT["rodape"],
         caixa=_esp("4", "normal"), caixa_foco=_esp("4", "normal") - 2,
+        # raio do botão de opção: metade da caixa com a borda de 1 px
+        raio_opcao=(_esp("4", "normal") + 2) // 2,
         esp_2_foco=_esp("2", nome) - 1,
         pad_celula=_pad(pads["celula"]), pad_aba=_pad(pads["aba"]),
         pad_aba_foco=_pad(pads["aba"], 1),

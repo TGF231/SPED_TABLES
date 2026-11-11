@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0-dev.26] — 2026-11-11
+
+### Corrigido
+- **Setas e marcas que ficavam fora do tema.** O Qt desenhava no estilo do
+  Windows — pretas e com moldura própria, nos dois temas — as setas do
+  campo numérico e de data, a seta do botão *Ferramentas*, a da coluna
+  ordenada das grades, a dos submenus, as da rolagem das abas que não
+  cabem, a marca do item de menu marcado, o botão de opção e a caixa de
+  marcar dentro de grade ou lista. Todas passaram a ser desenhadas com as
+  cores do tema (e a versão apagada quando o controle está desabilitado).
+- A faixa da barra de título não pintava o próprio fundo nem a divisória:
+  ficava com o fundo da janela.
+
+### Alterado
+- **Barra de título.** Com a barra de ações logo abaixo no mesmo fundo, as
+  duas formam um cabeçalho só, sem linha no meio. O contexto do arquivo
+  deixou de ser uma frase única: a empresa por extenso, o **período** e o
+  **leiaute** em pílulas, o nome do arquivo em segundo plano e *alterações
+  não salvas* numa pílula de aviso. Minimizar, maximizar e fechar ganham o
+  fundo arredondado ao passar o mouse, como os botões da barra de ações.
+  Nas subjanelas a faixa fecha em cima do conteúdo com uma divisória.
+
 ## [1.1.0-dev.25] — 2026-11-11
 
 ### Alterado

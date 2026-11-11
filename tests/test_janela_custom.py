@@ -119,6 +119,26 @@ class TestBarraDasSubjanelas(unittest.TestCase):
         self.assertFalse(barra.redimensionavel())
         self.assertTrue(barra.btn_max.isHidden())
 
+    def test_contexto_do_arquivo_na_barra_da_janela_principal(self):
+        """Empresa por extenso, período e leiaute em pílulas (que somem
+        sem valor) e o indicador de alteração só quando há o que salvar."""
+        from sped_tables.interface.barra_titulo import BarraTitulo
+        barra = BarraTitulo(self._dialogo())
+        barra.sincronizar(contexto={"nome": "EMPRESA", "periodo": "08/2026",
+                                    "leiaute": "EFD ICMS/IPI",
+                                    "arquivo": "sped.txt"}, alterado=True)
+        self.assertEqual(barra.lbl_ctx.text(), "EMPRESA")
+        self.assertEqual((barra.lbl_periodo.text(), barra.lbl_leiaute.text(),
+                          barra.lbl_arquivo.text()),
+                         ("08/2026", "EFD ICMS/IPI", "sped.txt"))
+        self.assertFalse(barra.lbl_periodo.isHidden()
+                         or barra.lbl_alterado.isHidden())
+        barra.sincronizar(contexto={}, alterado=False)
+        self.assertTrue(barra.lbl_periodo.isHidden()
+                        and barra.lbl_leiaute.isHidden()
+                        and barra.lbl_alterado.isHidden())
+        self.assertEqual(barra.lbl_ctx.text(), "")
+
     def test_caixa_de_mensagem_so_fecha(self):
         from sped_tables.interface.barra_titulo import BarraDialogo
         barra = BarraDialogo(self._dialogo())

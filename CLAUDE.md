@@ -339,9 +339,20 @@ pessoa), com os tokens do MegUI: aba ativa é uma **pílula** (fundo `border`
 só aparece no hover, e a pessoa aceitou perder o limite 3:1 em repouso —,
 e desabilitado é o inverso (sem preenchimento, contorno fraco); botão
 secundário é só contorno. Campo de várias linhas e caixa de marcar mantêm o
-contorno. O kit do MegUI (o artifact) ainda descreve a forma antiga. Papel trocado depois de o widget aparecer passa por
+contorno. Papel trocado depois de o widget aparecer passa por
 `comum.definir_papel` (sem unpolish/polish o rótulo fica com a cor antiga);
 campo com erro, por `comum.marcar_erro`.
+
+**Nenhuma seta ou marca fica com o desenho nativo do Qt** (1.1.0-dev.26):
+ele é preto nos dois temas. `icones.py` desenha as do tema em runtime —
+`chevron`, `seta_cima|baixo|direita|esquerda` (com a variante `_off`),
+`check`, `check_menu`, `ponto` — e o QSS as liga em **todo** subcontrole:
+`::up-button`/`::down-button` e as setas do campo numérico e de data,
+`QToolButton::menu-indicator`, `QHeaderView::up-arrow`/`::down-arrow`,
+`QMenu::right-arrow` e `::indicator`, a rolagem do `QTabBar`, o ramo do
+`QTreeView`, e a caixa (`::indicator`) do `QCheckBox`, do
+`QAbstractItemView`, do `QGroupBox` e do `QRadioButton`. Controle novo com
+seta ou marca entra aí, e o ensaio é uma captura no tema escuro.
 
 Cores gravadas em `QTableWidgetItem` (coluna REG, célula somente-leitura,
 divergências) não seguem a folha de estilo: são decididas em Python e por isso
@@ -1139,6 +1150,15 @@ Use nomes com prefixo (`teste_`, `montar_`, `test_`) nos scripts auxiliares.
 padrão.
 
 ## Ao mexer na barra de título
+
+**A faixa (`BarraTitulo`) precisa de `WA_StyledBackground`**: é um
+`QWidget` puro, e sem o atributo o QSS não pinta o fundo nem a borda dela.
+Na janela principal ela e a barra de ações são um cabeçalho só (mesmo
+fundo, divisória só embaixo da barra de ações); na subjanela
+(`subjanela="true"`) a faixa tem a divisória. O contexto é o dicionário de
+`Sessao.identificacao()`: empresa, pílulas de período e leiaute, arquivo.
+Regra de `QLabel` dentro da barra leva o `QWidget#barraTitulo` no seletor,
+senão perde para o "QLabel transparente" dela.
 
 **As subjanelas ganham a barra por um filtro nativo da aplicação**
 (`barra_titulo.MolduraDasSubjanelas`, ligado no `main()` por
