@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.1.0-dev.30] — 2026-11-16
+
+### Adicionado
+- **CST de PIS/COFINS em branco nas entradas** (EFD Contribuições), em
+  *Empresa e rotinas*. Item de entrada (C170) sem `CST_PIS`/`CST_COFINS` o
+  PVA acusa como "Campo de preenchimento obrigatório". O CST sai do regime
+  do cadastro, do CFOP e do NCM: no cumulativo, o CST sem crédito do
+  cadastro (70); no não-cumulativo, 73 no NCM monofásico ou de alíquota
+  zero, o CST sem crédito no CFOP fora da tabela 4.3.7 e 50 nos demais —
+  com base `VL_ITEM − VL_DESC` e a alíquota de crédito do cadastro (1,65 /
+  7,6 se em branco). Nos CST sem crédito, base e valor ficam zerados.
+  Empresa nos dois regimes, sem cadastro ou sem a tabela de CFOP só é
+  apontada. No diagnóstico (e no assistente), esses campos saem de
+  "correção manual na grade" e apontam para a rotina.
+
 ## [1.1.0-dev.29] — 2026-11-11
 
 ### Adicionado

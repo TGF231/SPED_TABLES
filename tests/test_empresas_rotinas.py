@@ -6,7 +6,7 @@ import unittest
 
 from sped_tables.infra import cadastro
 from sped_tables.dominio import empresas as emp_mod
-from sped_tables.dominio import rotinas
+from sped_tables.dominio import referencias, rotinas
 from sped_tables.dominio.sped_model import SpedDocument
 from tests.fabrica import CNPJ_TESTE, PastaTemporaria, contrib_basico
 
@@ -142,6 +142,117 @@ class TestRotinas(unittest.TestCase):
                                          classificador=object())
         self.assertEqual(achados, [])
         self.assertIn("defeito", erro)
+
+
+class _Fonte(referencias.Referencias):
+    """CFOP com crédito e classificação de NCM inventados."""
+
+    nome = "teste"
+
+    def __init__(self, cfops=(), mono=False):
+        self._cfops, self._mono = set(cfops), mono
+
+    def cfops_com_credito(self, data_ref=None):
+        return set(self._cfops), "teste"
+
+    def classificador_ncm(self):
+        mono = self._mono
+
+        class _Clf:
+            def classificar(self, ncm, data=None, ex_ipi=""):
+                return {"monofasico": mono, "aliquota_zero": False}
+        return _Clf()
+
+
+class TestCstPisVazio(unittest.TestCase):
+    """Entrada sem CST de PIS/COFINS: o PVA acusa campo obrigatório."""
+
+    def setUp(self):
+        self._anterior = referencias.definir(None)
+
+    def tearDown(self):
+        referencias.definir(self._anterior)
+
+    def _doc(self):
+        m = contrib_basico()
+        entrada = next(c for c in m.linhas if c[0] == "C170")
+        nomes = m.tabela["C170"]
+        for campo in ("CST_PIS", "CST_COFINS"):
+            entrada[nomes.index(campo)] = ""
+        entrada[nomes.index("VL_DESC")] = "10,00"
+        return _doc(m)
+
+    def _entrada(self, doc):
+        return next(r for r in doc.registros if r.reg == "C170")
+
+    def _campos(self, doc, *nomes):
+        r = self._entrada(doc)
+        return tuple(r.valor(doc._ix("C170", n)) for n in nomes)
+
+    def _empresa(self, regime):
+        return emp_mod.Empresa(cnpj=CNPJ_TESTE, regime_pis_cofins=regime) \
+            .aplicar_aliquotas_do_regime()
+
+    def _corrigir(self, doc, emp):
+        oc = rotinas.verificar_cst_pis_vazio(doc, emp)
+        rotinas.corrigir_cst_pis_vazio(doc, emp, oc)
+        return oc
+
+    def test_cumulativo_sem_credito(self):
+        doc = self._doc()
+        oc = self._corrigir(doc, self._empresa("cumulativo"))
+        self.assertEqual({(o.tributo, o.esperado) for o in oc},
+                         {("PIS", "70"), ("COFINS", "70")})
+        self.assertEqual(self._campos(doc, "CST_PIS", "VL_BC_PIS", "ALIQ_PIS",
+                                      "VL_PIS", "CST_COFINS"),
+                         ("70", "0,00", "", "0,00", "70"))
+        self.assertEqual(rotinas.verificar_cst_pis_vazio(
+            doc, self._empresa("cumulativo")), [])
+
+    def test_nao_cumulativo_cfop_com_credito(self):
+        referencias.definir(_Fonte(cfops={"1102"}))
+        doc = self._doc()
+        self._corrigir(doc, self._empresa("nao_cumulativo"))
+        # base = VL_ITEM 100,00 − VL_DESC 10,00
+        self.assertEqual(self._campos(doc, "CST_PIS", "VL_BC_PIS", "ALIQ_PIS",
+                                      "VL_PIS", "CST_COFINS", "VL_COFINS"),
+                         ("50", "90,00", "1,65", "1,49", "50", "6,84"))
+
+    def test_nao_cumulativo_cfop_sem_credito(self):
+        referencias.definir(_Fonte(cfops={"1403"}))
+        doc = self._doc()
+        self._corrigir(doc, self._empresa("nao_cumulativo"))
+        self.assertEqual(self._campos(doc, "CST_PIS", "VL_PIS"),
+                         ("70", "0,00"))
+
+    def test_nao_cumulativo_ncm_monofasico(self):
+        referencias.definir(_Fonte(cfops={"1102"}, mono=True))
+        doc = self._doc()
+        self._corrigir(doc, self._empresa("nao_cumulativo"))
+        self.assertEqual(self._campos(doc, "CST_PIS", "VL_PIS"),
+                         ("73", "0,00"))
+
+    def test_sem_tabela_de_cfop_so_aponta(self):
+        doc = self._doc()
+        oc = self._corrigir(doc, self._empresa("nao_cumulativo"))
+        self.assertEqual({o.esperado for o in oc}, {""})
+        self.assertEqual(self._campos(doc, "CST_PIS"), ("",))
+
+    def test_ambos_regimes_so_aponta(self):
+        doc = self._doc()
+        oc = self._corrigir(doc, self._empresa("ambos"))
+        self.assertEqual(len(oc), 2)
+        self.assertEqual(self._campos(doc, "CST_PIS"), ("",))
+
+    def test_diagnostico_manda_para_a_rotina(self):
+        from sped_tables.dominio import diagnostico
+        referencias.definir(self._anterior)       # a base: o descritor
+        achados, _info = diagnostico.verificar(self._doc())
+        tipos = {(a.tipo, a.campo) for a in achados if a.reg == "C170"}
+        self.assertIn(("cst_pis_vazio", "CST_PIS"), tipos)
+        self.assertNotIn(("obrigatorio", "CST_PIS"), tipos)
+        self.assertEqual(diagnostico.MODULOS["cst_pis_vazio"][0],
+                         "Empresa e rotinas")
 
 
 if __name__ == "__main__":

@@ -79,6 +79,10 @@ MODULOS = {
     "red_bc": regras_guia.RECALCULAR_C190,
     "obrigatorio": ("Correção manual na grade",
                     "campo obrigatório em branco"),
+    "cst_pis_vazio": ("Empresa e rotinas",
+                      "Ferramentas → Corrigir → Empresa e rotinas → CST de "
+                      "PIS/COFINS em branco (entradas): o CST sai do regime, "
+                      "do CFOP e do NCM"),
     "num_campos": ("Correção manual na grade",
                    "o registro tem mais ou menos campos que o leiaute"),
     "chave_c190": regras_guia.RECALCULAR_C190,
@@ -143,6 +147,16 @@ def _dispensa_cod_part(doc, r):
     if i is None or i >= len(r.campos):
         return False
     return (r.valor(i) or "").strip() in MODELOS_SEM_PARTICIPANTE
+
+
+def _cst_pis_de_entrada(doc, r, nome):
+    """CST de PIS/COFINS do item de entrada no Contribuições: quem o
+    preenche é a rotina `cst_pis_vazio`, não a grade."""
+    if doc.layout != "CONTRIB" or r.reg != "C170" \
+            or nome not in ("CST_PIS", "CST_COFINS") or r.pai is None:
+        return False
+    i = doc._ix("C100", "IND_OPER")
+    return i is not None and (r.pai.valor(i) or "").strip() == "0"
 
 
 DISPENSAS = {("C100", "COD_PART"): _dispensa_cod_part,
@@ -328,12 +342,14 @@ def verificar(doc):
                 dispensa = DISPENSAS.get((reg, nome))
                 if dispensa is not None and dispensa(doc, r):
                     continue
-                faltando[(reg, nome)] += 1
-                ex_obr.setdefault((reg, nome), r.uid)
-    for (reg, campo), n in faltando.items():
-        achados.append(Achado("obrigatorio", reg, campo,
+                tipo = "cst_pis_vazio" if _cst_pis_de_entrada(doc, r, nome) \
+                    else "obrigatorio"
+                faltando[(tipo, reg, nome)] += 1
+                ex_obr.setdefault((tipo, reg, nome), r.uid)
+    for (tipo, reg, campo), n in faltando.items():
+        achados.append(Achado(tipo, reg, campo,
                               "campo obrigatório em branco", n,
-                              ex_obr[(reg, campo)]))
+                              ex_obr[(tipo, reg, campo)]))
 
     # ---- referências declaradas no descritor -----------------------------
     indice = _cadastros(doc, estrutura)

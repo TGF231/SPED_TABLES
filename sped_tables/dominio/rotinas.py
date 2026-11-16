@@ -685,6 +685,140 @@ def corrigir_nat_rec(doc, empresa, ocorrencias):
     return n
 
 
+# =============================================================== rotina 10
+CST_ENTRADA_COM_CREDITO_PADRAO = "50"
+
+
+def _ncm_do_item(doc):
+    """`{COD_ITEM: (NCM, EX_IPI)}` do 0200."""
+    i_cod, i_ncm, i_ex = (doc._ix("0200", c)
+                          for c in ("COD_ITEM", "COD_NCM", "EX_IPI"))
+    if i_cod is None or i_ncm is None:
+        return {}
+    return {(r.valor(i_cod) or "").strip():
+            ((r.valor(i_ncm) or "").strip(),
+             (r.valor(i_ex) or "").strip() if i_ex is not None else "")
+            for r in doc.registros if r.reg == "0200"}
+
+
+def verificar_cst_pis_vazio(doc, empresa, data_ref=None):
+    """Item de **entrada** (C170) sem `CST_PIS`/`CST_COFINS` — o PVA acusa
+    "Campo de preenchimento obrigatório" em cada um.
+
+    O CST sugerido sai do regime da empresa, do CFOP e do NCM do item:
+
+    - **cumulativo**: o CST sem crédito do cadastro (70 por padrão);
+    - **não-cumulativo**: NCM monofásico ou de alíquota zero → 73; CFOP fora
+      da tabela de CFOP com direito a crédito (4.3.7) → o CST sem crédito do
+      cadastro; senão 50, com a alíquota de crédito do cadastro;
+    - **ambos os regimes**, empresa sem cadastro ou tabela de CFOP ausente
+      (no não-cumulativo): só aponta — o CST seria palpite.
+    """
+    if doc.layout != "CONTRIB":
+        return []
+    if data_ref is None:
+        data_ref = doc.data_final()
+    sem_credito = (getattr(empresa, "cst_entrada_sem_credito", "") or "70") \
+        if empresa is not None else "70"
+    cfops = clf = None
+    if empresa is not None and empresa.nao_cumulativo \
+            and not empresa.ambos_regimes:
+        cfops, _versao = referencias.atual().cfops_com_credito(data_ref)
+        clf = referencias.atual().classificador_ncm()
+    ncm_de = _ncm_do_item(doc)
+    i_item = doc._ix("C170", "COD_ITEM")
+    i_cfop = doc._ix("C170", "CFOP")
+    classes = {}
+
+    def esperado_e_motivo(reg):
+        if empresa is None:
+            return "", "cadastre a empresa para o CST sair do regime"
+        if empresa.ambos_regimes:
+            return "", "empresa nos dois regimes: o CST depende da receita " \
+                       "a que a compra se vincula"
+        if empresa.cumulativo:
+            return sem_credito, "regime cumulativo: entrada sem crédito"
+        if not empresa.nao_cumulativo:
+            return "", "regime de PIS/COFINS não informado no cadastro"
+        cfop = (reg.valor(i_cfop) or "").strip() if i_cfop is not None else ""
+        if clf is not None and i_item is not None:
+            chave = ncm_de.get((reg.valor(i_item) or "").strip())
+            if chave and chave[0]:
+                if chave not in classes:
+                    info = clf.classificar(chave[0], data_ref, chave[1])
+                    classes[chave] = ("mono" if info["monofasico"] else
+                                      "aliq_zero" if info["aliquota_zero"]
+                                      else "")
+                if classes[chave]:
+                    return (ncm.CST_SUGERIDO[("E", classes[chave])],
+                            "NCM %s %s: sem crédito na revenda"
+                            % (chave[0], ncm._ROTULO_CLASSE[classes[chave]]))
+        if not cfops:
+            return "", "sem a tabela de CFOP com direito a crédito na base"
+        if cfop not in cfops:
+            return sem_credito, "CFOP %s não dá direito a crédito" % cfop
+        return (CST_ENTRADA_COM_CREDITO_PADRAO,
+                "regime não-cumulativo, CFOP %s com direito a crédito" % cfop)
+
+    achados = []
+    for reg, num, entrada in _itens_por_operacao(doc):
+        if not entrada or reg.reg != "C170":
+            continue
+        vazios = []
+        for tributo in ("PIS", "COFINS"):
+            i_cst = _par_tributo(doc, "C170", tributo)[0]
+            if i_cst is not None and not (reg.valor(i_cst) or "").strip():
+                vazios.append(tributo)
+        if not vazios:
+            continue
+        esperado, motivo = esperado_e_motivo(reg)
+        for tributo in vazios:
+            achados.append(Ocorrencia(
+                uid=reg.uid, reg=reg.reg, escopo="entrada", doc=num,
+                item=_rotulo_item(reg.reg, num, reg, doc), tributo=tributo,
+                campo="CST_%s" % tributo, atual="", esperado=esperado,
+                detalhe=motivo))
+    return achados
+
+
+def corrigir_cst_pis_vazio(doc, empresa, ocorrencias):
+    """Preenche o CST e acerta base, alíquota e valor de acordo com ele: no
+    CST de crédito, base = VL_ITEM − VL_DESC com a alíquota de crédito do
+    cadastro; nos outros, base e valor zerados e alíquota em branco. Só mexe
+    em CST que continua vazio (o arquivo pode ter mudado desde a verificação).
+    """
+    por_uid = {r.uid: r for r in doc.registros}
+    alvos = [(o, por_uid.get(o.uid)) for o in ocorrencias if o.esperado]
+    alvos = [(o, r) for o, r in alvos if r is not None]
+    i_vl = doc._ix("C170", "VL_ITEM")
+    i_desc = doc._ix("C170", "VL_DESC")
+    doc._exigir_numeros([r for _o, r in alvos])
+    # sem alíquota de crédito no cadastro, a do não-cumulativo
+    aliq = {"PIS": getattr(empresa, "aliq_pis_credito", "") or "1,65",
+            "COFINS": getattr(empresa, "aliq_cofins_credito", "") or "7,6"}
+    n = 0
+    for o, r in alvos:
+        i_cst, i_bc, i_aliq, i_v = _par_tributo(doc, r.reg, o.tributo)
+        if i_cst is None or (r.valor(i_cst) or "").strip():
+            continue
+        credito = o.esperado in CST_ENTRADA_COM_CREDITO
+        r.set_valor(i_cst, o.esperado)
+        if credito:
+            base = round(_to_num(r.valor(i_vl) if i_vl is not None else 0)
+                         - _to_num(r.valor(i_desc) if i_desc is not None
+                                   else 0), 2)
+            a = _to_num(aliq[o.tributo])
+            valores = ((i_bc, _fmt_val(base)), (i_aliq, _fmt_aliq(a)),
+                       (i_v, _fmt_val(round(base * a / 100.0, 2))))
+        else:
+            valores = ((i_bc, _fmt_val(0)), (i_aliq, ""), (i_v, _fmt_val(0)))
+        for idx, valor in valores:
+            if idx is not None:
+                r.set_valor(idx, valor)
+        n += 1
+    return n
+
+
 # ------------------------------------------------------------------- lista
 ROTINAS = [
     Rotina(
@@ -795,6 +929,21 @@ ROTINAS = [
         verificar=verificar_nat_rec,
         corrigir=corrigir_nat_rec,
         rotulo_correcao="Trocar a natureza (somando na linha que já existir)",
+    ),
+    Rotina(
+        id="cst_pis_vazio",
+        nome="CST de PIS/COFINS em branco (entradas)",
+        descricao="Itens de entrada (C170) sem CST de PIS/COFINS. O CST sai "
+                  "do regime da empresa, do CFOP (tabela de CFOP com direito "
+                  "a crédito) e do NCM (monofásico / alíquota zero): "
+                  "cumulativo → CST sem crédito do cadastro; não-cumulativo "
+                  "→ 50 com a alíquota de crédito, 73 no NCM sem crédito, ou "
+                  "o CST sem crédito no CFOP que não dá direito.",
+        layouts=("CONTRIB",),
+        verificar=verificar_cst_pis_vazio,
+        corrigir=corrigir_cst_pis_vazio,
+        rotulo_correcao="Preencher o CST (e base, alíquota e valor conforme "
+                        "ele)",
     ),
 ]
 
