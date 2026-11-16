@@ -11,101 +11,119 @@ gravar.
 import datetime
 
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton,
+    QCheckBox, QComboBox, QGridLayout, QGroupBox, QLineEdit, QMessageBox,
+    QPushButton, QVBoxLayout, QWidget,
 )
 
 from sped_tables.dominio import empresas as emp_mod
 from sped_tables.dominio import referencias
+from sped_tables.interface import tema_tokens as megui
+from sped_tables.interface.comum import campo
 
 
-class FormularioEmpresa(QGroupBox):
-    """Campos da empresa + botão Gravar (que chama `ao_gravar`)."""
+class FormularioEmpresa(QWidget):
+    """Campos da empresa em três cartões — Empresa, PIS/COFINS e ICMS —, com
+    o rótulo em cima de cada campo, e o botão principal *Gravar cadastro*
+    (que chama `ao_gravar`). O `titulo` é o da primeira seção.
+
+    Até a 1.1.0-dev.30 era um `QFormLayout` só, de 13 linhas: o rótulo mais
+    comprido decidia a coluna dos campos, a lista do código de receita
+    alargava a janela inteira, e numa tela mais baixa que o mínimo os campos
+    se sobrepunham. Quem põe o formulário numa coluna estreita o envolve em
+    `comum.rolavel`.
+    """
 
     def __init__(self, titulo, ao_gravar, parent=None):
-        super().__init__(titulo, parent)
-        form = QFormLayout(self)
+        super().__init__(parent)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(megui.ESPACO["3"])
 
+        # ---- quem é a empresa
         self.ed_cnpj = QLineEdit()
         self.ed_cnpj.setReadOnly(True)
-        form.addRow("CNPJ:", self.ed_cnpj)
         self.ed_nome = QLineEdit()
-        form.addRow("Nome:", self.ed_nome)
         self.ed_uf = QLineEdit()
-        self.ed_uf.setMaximumWidth(60)
-        form.addRow("UF:", self.ed_uf)
-
         self.cb_federal = self._combo(emp_mod.REGIMES_FEDERAIS)
         self.cb_federal.currentIndexChanged.connect(self._federal_mudou)
-        form.addRow("Regime federal:", self.cb_federal)
+        self.cb_ativ = self._combo(emp_mod.ATIVIDADES)
+        v.addWidget(self._secao(titulo, (
+            ((0, 0, 1, 3), "CNPJ", self.ed_cnpj),
+            ((0, 3, 1, 1), "UF", self.ed_uf),
+            ((1, 0, 1, 4), "Nome", self.ed_nome),
+            ((2, 0, 1, 2), "Regime federal", self.cb_federal),
+            ((2, 2, 1, 2), "Atividade", self.cb_ativ))))
+
+        # ---- PIS/COFINS
         self.cb_pc = self._combo(emp_mod.REGIMES_PIS_COFINS)
         self.cb_pc.currentIndexChanged.connect(self._regime_mudou)
-        form.addRow("Regime PIS/COFINS:", self.cb_pc)
-        self.cb_ativ = self._combo(emp_mod.ATIVIDADES)
-        form.addRow("Atividade:", self.cb_ativ)
-
         self.ed_pis_s, self.ed_cof_s = QLineEdit(), QLineEdit()
-        form.addRow("Alíquotas de saída:",
-                    self._linha(("PIS", self.ed_pis_s),
-                                ("COFINS", self.ed_cof_s)))
         self.ed_pis_c, self.ed_cof_c = QLineEdit(), QLineEdit()
         self.ed_cst_sem = QLineEdit()
-        self.ed_cst_sem.setMaximumWidth(60)
-        form.addRow("Alíquotas de crédito:",
-                    self._linha(("PIS", self.ed_pis_c),
-                                ("COFINS", self.ed_cof_c),
-                                ("CST sem crédito", self.ed_cst_sem)))
+        v.addWidget(self._secao("PIS/COFINS", (
+            ((0, 0, 1, 3), "Regime", self.cb_pc),
+            ((0, 3, 1, 1), "CST sem crédito", self.ed_cst_sem),
+            ((1, 0, 1, 1), "PIS saída", self.ed_pis_s),
+            ((1, 1, 1, 1), "COFINS saída", self.ed_cof_s),
+            ((1, 2, 1, 1), "PIS crédito", self.ed_pis_c),
+            ((1, 3, 1, 1), "COFINS crédito", self.ed_cof_c))))
 
-        # ---- ICMS: código de receita do E116, da tabela da UF no PVA
+        # ---- ICMS: código de receita do E116 (tabela da UF) e o CSOSN do
+        # fornecedor do Simples no CST das entradas
         self.cb_cod_rec = QComboBox()
         self.cb_cod_rec.setEditable(True)
-        self.cb_cod_rec.setMinimumWidth(320)
+        # a descrição do código é longa: sem isto a lista alarga a janela
+        self.cb_cod_rec.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cb_cod_rec.setMinimumContentsLength(16)
         self.ed_uf.editingFinished.connect(self._carregar_cod_rec)
-        form.addRow("Código de receita ICMS (E116):", self.cb_cod_rec)
-
-        # ---- ICMS das entradas: CSOSN do Simples no CST
-        self.ck_csosn = QCheckBox("Converter o CSOSN do fornecedor do "
-                                  "Simples no CST correspondente")
-        form.addRow("Entradas do Simples:", self.ck_csosn)
+        self.ck_csosn = QCheckBox("Converter o CSOSN do Simples em CST")
+        self.ck_csosn.setToolTip("Nas entradas, troca o CSOSN do fornecedor "
+                                 "do Simples pelo CST correspondente")
         self.ed_origem = QLineEdit()
-        self.ed_origem.setMaximumWidth(40)
         self.ed_cst_st = QLineEdit()
-        self.ed_cst_st.setMaximumWidth(40)
-        form.addRow("", self._linha(("Origem", self.ed_origem),
-                                    ("Compra com ST (1403/2403): situação",
-                                     self.ed_cst_st)))
         self.ed_csosn = QLineEdit()
         self.ed_csosn.setToolTip(
             "CSOSN=situação, separados por vírgula. Ex.: 101=00, 102=00, "
             "202=10, 500=60")
-        form.addRow("CSOSN → situação:", self.ed_csosn)
+        v.addWidget(self._secao("ICMS", (
+            ((0, 0, 1, 4), "Código de receita do ICMS a recolher (E116)",
+             self.cb_cod_rec),
+            ((1, 0, 1, 4), None, self.ck_csosn),
+            ((2, 0, 1, 2), "Origem da mercadoria", self.ed_origem),
+            ((2, 2, 1, 2), "Situação na compra com ST (1403/2403)",
+             self.ed_cst_st),
+            ((3, 0, 1, 4), "CSOSN → situação", self.ed_csosn))))
 
-        botoes = QHBoxLayout()
-        botoes.addStretch(1)
         b_gravar = QPushButton("Gravar cadastro")
-        b_gravar.setProperty("role", "accent")
+        b_gravar.setProperty("role", "primario")
         b_gravar.clicked.connect(ao_gravar)
-        botoes.addWidget(b_gravar)
-        form.addRow("", botoes)
+        v.addWidget(b_gravar)
+        v.addStretch(1)
 
     # ------------------------------------------------------------- montagem
+    @staticmethod
+    def _secao(titulo, campos):
+        """Cartão (`QGroupBox`) com os campos numa grade de 4 colunas
+        iguais: `((linha, coluna, linhas, colunas), rótulo, widget)`;
+        rótulo None põe o widget sem rótulo."""
+        caixa = QGroupBox(titulo)
+        grade = QGridLayout(caixa)
+        grade.setHorizontalSpacing(megui.ESPACO["3"])
+        grade.setVerticalSpacing(megui.ESPACO["3"])
+        for coluna in range(4):
+            grade.setColumnStretch(coluna, 1)
+        for posicao, rotulo, widget in campos:
+            grade.addWidget(widget if rotulo is None
+                            else campo(rotulo, widget), *posicao)
+        return caixa
+
     @staticmethod
     def _combo(opcoes):
         cb = QComboBox()
         for chave, rotulo in opcoes:
             cb.addItem(rotulo, chave)
         return cb
-
-    @staticmethod
-    def _linha(*pares):
-        lay = QHBoxLayout()
-        for rotulo, ed in pares:
-            if ed.maximumWidth() > 80:
-                ed.setMaximumWidth(80)
-            lay.addWidget(QLabel(rotulo))
-            lay.addWidget(ed)
-        lay.addStretch(1)
-        return lay
 
     @staticmethod
     def _selecionar(combo, chave):

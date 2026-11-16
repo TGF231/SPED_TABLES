@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0-dev.31] — 2026-11-16
+
+### Alterado
+- **Seções em cartão, com a organização dos painéis do ScrcpyGUI** (a
+  forma; as cores do MegUI ficam). Todo `QGroupBox` virou cartão: fundo um
+  tom acima da janela, cantos de 8 px e o título por dentro, em negrito.
+  Novos blocos em `comum`: `campo()` (rótulo em cima do campo) e
+  `rolavel()`; e o botão principal da tela (`role="primario"`), maior.
+- **Configuração da empresa e rotinas** em duas colunas: à esquerda o
+  cadastro em três cartões (Empresa, PIS/COFINS, ICMS), com os campos numa
+  grade e o rótulo em cima, rolável e com *Gravar cadastro* como botão
+  principal; à direita as rotinas. O painel de Empresas usa o mesmo
+  formulário.
+
+### Corrigido
+- **Campos sobrepostos na configuração da empresa.** O formulário de 13
+  linhas pedia mais altura que a tela, o Qt espremia o leiaute e os campos
+  (e o *Gravar cadastro*) ficavam uns por cima dos outros. A descrição do
+  código de receita e o nome das rotinas também alargavam a janela.
+- **Subjanela sem borda**: sem a moldura do Windows ela se confundia com a
+  janela de trás. Agora tem borda de 1 px na cor do limite de campo.
+
 ## [1.1.0-dev.30] — 2026-11-16
 
 ### Adicionado

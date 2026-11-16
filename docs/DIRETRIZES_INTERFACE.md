@@ -92,8 +92,9 @@ estilo: é decidida em Python, e `alternar_tema()` remonta as abas.
 - **Densidade** é multiplicador sobre a escala: normal ×1 (controle 28 px,
   linha de grade 24 px) e compacta ×0,75 (controle 24 px, linha 20 px).
   Cor, borda, raio e corpo de fonte não mudam.
-- **Raio 4 px** em tudo. A única peça redonda é o botão de opção (e os
-  passos do assistente, §8).
+- **Raio 4 px** nos controles; **8 px** (`tema.RAIO_CARTAO`, até entrar
+  no MegUI) no cartão, na seção e no botão principal. A única peça redonda
+  é o botão de opção (e os passos do assistente, §8).
 - Sem sombra, sem gradiente, sem transparência, sem animação decorativa.
 
 ## 5. Forma dos controles
@@ -217,6 +218,33 @@ registros não se usa tabela para o que não é tabular.
   com os números do período e quadros para a apuração e os registros por
   bloco. Tabela só no detalhamento por CST/CFOP.
 
+### Seções e formulários
+
+Organização inspirada nos painéis do ScrcpyGUI (1.1.0-dev.31, pedido da
+pessoa: a forma, não as cores).
+
+- **Seção é cartão.** Todo `QGroupBox` tem o fundo `surface`, a borda
+  `border`, raio de cartão e o título **por dentro**, em cima à esquerda,
+  peso 700 (antes ele cortava a borda). Nada a fazer na tela: vale para
+  todo `QGroupBox`.
+- **Rótulo em cima do campo**: `comum.campo(rótulo, widget)`
+  (`QLabel[role="rotuloCampo"]`, 11 px, peso 700, `ink_2`, quebra linha).
+  Num formulário de mais de meia dúzia de campos, nada de `QFormLayout`:
+  o rótulo mais comprido decidia a coluna, e os campos iam para a direita.
+  Os campos ficam numa grade de 4 colunas iguais por seção, agrupados pelo
+  assunto (ex.: Empresa · PIS/COFINS · ICMS).
+- **Nada que alargue a janela por conta do texto**: lista de escolha com
+  descrição longa leva `AdjustToMinimumContentsLengthWithIcon`; caixa de
+  marcar tem texto curto e o resto na dica.
+- **Coluna mais alta que a tela vai em `comum.rolavel`.** Sem isso o Qt
+  espreme o leiaute abaixo do mínimo e os campos se sobrepõem (era o
+  diálogo da empresa). Diálogo com formulário e resultado é de **duas
+  colunas**: o formulário rolável, de largura fixa, à esquerda; o
+  resultado com o resto.
+- **Botão principal** da tela: `QPushButton[role="primario"]` — cheio de
+  acento, 17 px, peso 700, raio de cartão, largura da coluna. Um por tela;
+  os outros continuam `accent` ou secundários.
+
 ### Tamanho inicial
 
 Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
@@ -233,6 +261,9 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
   e os botões que a janela tem (caixa de mensagem só fecha; a de tamanho
   fixo não tem bordas de redimensionar). A faixa fecha em cima do conteúdo
   com uma divisória.
+- **Borda de 1 px** em `field_border` (`QDialog[emoldurado="true"]`, posta
+  pela `BarraDialogo` com margem de 1 px): sem a moldura do Windows, a
+  subjanela se confundia com a janela de trás.
 - Ficam com a moldura do Windows: a espera com *Cancelar*
   (`QProgressDialog`) e os seletores de arquivo.
 - Painel de resultado é **sumário**: uma linha por verificação, com

@@ -10,7 +10,8 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.interface.formulario_empresa import FormularioEmpresa
-from sped_tables.interface.comum import exportar_csv
+from sped_tables.interface.comum import exportar_csv, rolavel
+from sped_tables.interface import tema_tokens as megui
 from sped_tables.infra import cadastro
 from sped_tables.dominio import empresas as emp_mod
 from sped_tables.dominio import referencias
@@ -343,6 +344,10 @@ class DialogoCodCta(QDialog):
         self._reg_mudou()
 
 
+# a coluna do cadastro: cabem as quatro alíquotas lado a lado
+LARGURA_CADASTRO = 460
+
+
 class DialogoEmpresa(QDialog):
     """Configuração por empresa: regime tributário e rotinas de correção.
 
@@ -361,7 +366,7 @@ class DialogoEmpresa(QDialog):
         super().__init__(parent)
         self.doc = doc
         self.setWindowTitle("Configuração da empresa e rotinas")
-        self.resize(980, 700)
+        self.resize(1180, 720)
         self._ocorrencias = []
         self._rotina_atual = None
 
@@ -393,8 +398,15 @@ class DialogoEmpresa(QDialog):
         self.lbl_divergencia.setVisible(bool(divergencia))
         lay.addWidget(self.lbl_divergencia)
 
-        lay.addWidget(self._montar_cadastro())
-        lay.addWidget(self._montar_rotinas(), 1)
+        # duas colunas: o cadastro (rolável, para a tela baixa não espremer
+        # os campos) e as rotinas, que ficam com o resto da largura
+        colunas = QHBoxLayout()
+        colunas.setSpacing(megui.ESPACO["4"])
+        esquerda = rolavel(self._montar_cadastro())
+        esquerda.setFixedWidth(LARGURA_CADASTRO)
+        colunas.addWidget(esquerda)
+        colunas.addWidget(self._montar_rotinas(), 1)
+        lay.addLayout(colunas, 1)
 
         rod = QHBoxLayout()
         rod.addStretch(1)
@@ -435,6 +447,10 @@ class DialogoEmpresa(QDialog):
 
         topo = QHBoxLayout()
         self.cb_rotina = QComboBox()
+        # o nome da rotina é longo: sem isto a lista alarga a janela
+        self.cb_rotina.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cb_rotina.setMinimumContentsLength(24)
         topo.addWidget(self.cb_rotina, 1)
         b_verificar = QPushButton("Verificar")
         b_verificar.clicked.connect(self._verificar)

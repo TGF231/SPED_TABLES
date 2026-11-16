@@ -15,7 +15,7 @@ from sped_tables.dominio import empresas as emp_mod
 from sped_tables.infra import arquivos as arq_mod
 from sped_tables.interface import tema
 from sped_tables.interface.comum import ajustes
-from sped_tables.interface.comum import informar
+from sped_tables.interface.comum import informar, rolavel
 
 
 class PainelEmpresas(QWidget):
@@ -80,7 +80,7 @@ class PainelEmpresas(QWidget):
         # ------------------------------------------------------- cadastro
         dir_ = QVBoxLayout()
         self.cx_cad = FormularioEmpresa("Dados da empresa", self._gravar)
-        dir_.addWidget(self.cx_cad)
+        dir_.addWidget(rolavel(self.cx_cad), 3)
 
         # -------------------------------------------------------- histórico
         cx_hist = QGroupBox("Histórico de arquivos (cópias internas)")

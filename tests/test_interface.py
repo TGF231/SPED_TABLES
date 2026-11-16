@@ -1104,6 +1104,24 @@ class TestFormularioEmpresa(unittest.TestCase):
         self.assertEqual((f.ed_pis_s.text(), f.ed_cof_s.text()), ("0,65", "3"))
         f.close()
 
+    def test_dialogo_da_empresa_nao_espreme_os_campos(self):
+        """O formulário de 13 linhas pedia mais altura que a tela, e o Qt
+        sobrepunha os campos: agora ele rola, numa coluna de largura fixa,
+        e nenhum texto comprido alarga a janela."""
+        _app()
+        from sped_tables.interface.dialogos.cadastro import (
+            LARGURA_CADASTRO, DialogoEmpresa)
+        with mock.patch("sped_tables.infra.cadastro.carregar_empresas",
+                        return_value={}):
+            with PastaTemporaria() as p:
+                from sped_tables.dominio.sped_model import SpedDocument
+                doc = SpedDocument.carregar(contrib_basico().gravar(p))
+            d = DialogoEmpresa(doc)
+        self.addCleanup(d.deleteLater)
+        minimo = d.minimumSizeHint()
+        self.assertLess(minimo.height(), 600)
+        self.assertLess(minimo.width(), LARGURA_CADASTRO + 700)
+
 
 @unittest.skipUnless(TEM_QT, "PyQt6 não instalado")
 class TestInicializacao(unittest.TestCase):

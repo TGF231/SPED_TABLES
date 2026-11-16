@@ -119,6 +119,24 @@ class TestBarraDasSubjanelas(unittest.TestCase):
         self.assertFalse(barra.redimensionavel())
         self.assertTrue(barra.btn_max.isHidden())
 
+    def test_subjanela_tem_borda(self):
+        """Sem a moldura do Windows a subjanela se confundia com a janela
+        de trás: a borda de 1 px sai do QSS, na cor do limite de campo."""
+        from sped_tables.interface import tema
+        from sped_tables.interface.barra_titulo import BarraDialogo
+        dlg = self._dialogo()
+        dlg.layout().setMenuBar(BarraDialogo(dlg))
+        self.app.setStyleSheet(tema.folha_estilo())
+        self.addCleanup(self.app.setStyleSheet, "")
+        dlg.resize(300, 200)
+        dlg.show()
+        self.app.processEvents()
+        self.assertEqual(dlg.contentsMargins().left(), 1)
+        img = dlg.grab().toImage()
+        self.assertEqual(img.pixelColor(0, 100).name(),
+                         tema.atual().field_border.lower())
+        dlg.close()
+
     def test_contexto_do_arquivo_na_barra_da_janela_principal(self):
         """Empresa por extenso, período e leiaute em pílulas (que somem
         sem valor) e o indicador de alteração só quando há o que salvar."""

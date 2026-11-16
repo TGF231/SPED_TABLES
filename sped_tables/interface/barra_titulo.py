@@ -166,6 +166,14 @@ class BarraDialogo(BarraTitulo):
         super().__init__(dlg)
         # fecha em cima do conteúdo com a divisória (ver o QSS)
         self.setProperty("subjanela", True)
+        # sem a moldura do Windows a subjanela se confundia com a janela de
+        # trás: a borda de 1 px é do QSS (`QDialog[emoldurado="true"]`), e a
+        # margem de 1 px impede que a barra e o conteúdo a cubram
+        dlg.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        dlg.setProperty("emoldurado", True)
+        dlg.setContentsMargins(1, 1, 1, 1)
+        dlg.style().unpolish(dlg)
+        dlg.style().polish(dlg)
         self.lbl_ctx.hide()
         self.lbl_arquivo.hide()
         dlg.windowTitleChanged.connect(self.lbl_app.setText)

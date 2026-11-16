@@ -109,6 +109,10 @@ def _de_megui(m):
         on_inverse_surface=m.surface, **_EXTENSAO[m.nome])
 
 
+# raio do cartão e da ação principal — maior que o dos controles, como nos
+# painéis do Figma UI3; fica aqui até entrar no JSON do MegUI
+RAIO_CARTAO = 8
+
 CLARO = _de_megui(megui.CLARO)
 ESCURO = _de_megui(megui.ESCURO)
 
@@ -178,6 +182,9 @@ QWidget {
     font-size: ${fonte}px;
 }
 QMainWindow, QDialog { background: $bg; }
+/* subjanela com a barra própria: sem a moldura do Windows, a borda é que a
+   separa da janela de trás — no limite de campo, visível nos dois temas */
+QDialog[emoldurado="true"] { border: 1px solid $field_border; }
 
 /* ------------------------------------------------- barra de título
    A janela continua nativa (ver janela_custom): a faixa só desenha. Os
@@ -382,8 +389,13 @@ QLabel[role="erro"] { color: $bad; font-weight: bold; }
 QLabel[role="pulado"] { color: $pulado; font-weight: bold; }
 QFrame[role="cartao"] {
     background: $surface; border: 1px solid $border;
-    border-radius: ${raio}px;
+    border-radius: ${raio_cartao}px;
 }
+/* o QWidget pinta o fundo da janela: a caixa do campo (comum.campo) fica
+   transparente para não abrir uma faixa escura no cartão */
+QWidget[role="campo"] { background: transparent; }
+/* rótulo em cima do campo (comum.campo): menor e mais apagado que o valor */
+QLabel[role="rotuloCampo"] { color: $ink_2; font-size: ${dica}px; font-weight: 700; }
 QLabel[role="subtitulo"] { color: $ink; font-size: ${titulo}px; font-weight: 700; }
 QLabel[role="tituloInicial"] { color: $ink; font-size: ${destaque}px; font-weight: 700; }
 QLabel[role="solte"] {
@@ -413,6 +425,17 @@ QPushButton[role="accent"] {
 QPushButton[role="accent"]:hover { background: $accent_hover; border-color: $accent_hover; }
 QPushButton[role="accent"]:focus { border: 2px solid $focus; }
 QPushButton[role="accent"]:disabled {
+    background: $border_2; border-color: $border_2; color: $ink_2;
+}
+/* a ação principal da tela: cheia, larga e mais alta que as outras */
+QPushButton[role="primario"] {
+    background: $accent; color: $on_accent; border: 1px solid $accent;
+    font-weight: 700; font-size: ${titulo}px;
+    border-radius: ${raio_cartao}px; padding: ${esp_3}px ${esp_6}px;
+}
+QPushButton[role="primario"]:hover { background: $accent_hover; border-color: $accent_hover; }
+QPushButton[role="primario"]:focus { border: 2px solid $focus; padding: ${esp_3_foco}px ${esp_6}px; }
+QPushButton[role="primario"]:disabled {
     background: $border_2; border-color: $border_2; color: $ink_2;
 }
 QPushButton[role="perigo"] { background: transparent; color: $bad; border: 1px solid $bad; }
@@ -571,13 +594,17 @@ QGroupBox::indicator:disabled, QRadioButton::indicator:disabled {
     background: $bg; border-color: $border;
 }
 
+/* seção = cartão: fundo um tom acima da janela, cantos do cartão e o
+   título por dentro, no alto à esquerda (antes ele cortava a borda) */
 QGroupBox {
-    background: transparent; border: 1px solid $border;
-    border-radius: ${raio}px; margin-top: ${esp_3}px; padding-top: ${esp_2}px;
+    background: $surface; border: 1px solid $border;
+    border-radius: ${raio_cartao}px; margin-top: 0; font-weight: 700;
+    padding: ${esp_8}px ${esp_2}px ${esp_2}px ${esp_2}px;
 }
 QGroupBox::title {
-    subcontrol-origin: margin; left: ${esp_2}px; padding: 0 ${esp_1}px;
-    color: $ink_2; font-weight: 700;
+    subcontrol-origin: padding; subcontrol-position: top left;
+    left: ${esp_4}px; top: ${esp_3}px; padding: 0;
+    color: $ink; font-weight: 700;
 }
 
 /* -------------------------------------------------------------- barras */
@@ -633,7 +660,8 @@ def valores(paleta=None, densidade_nome=None):
         font_ui=FONT_UI, font_mono=FONT_MONO, fonte=tipo["corpo"]["px"],
         corpo=tipo["corpo"]["px"], dica=tipo["dica"]["px"],
         destaque=tipo["destaque"]["px"], titulo=tipo["titulo"]["px"],
-        raio=megui.RAIO,
+        raio=megui.RAIO, raio_cartao=RAIO_CARTAO,
+        esp_3_foco=_esp("3", nome) - 1,
         fonte_celula=tipo["dica"]["px"],
         min_controle=controle - 2 * pads["botao"][0] - 2,
         rodape=megui.LAYOUT["rodape"],

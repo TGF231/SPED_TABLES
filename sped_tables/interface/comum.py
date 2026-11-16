@@ -7,7 +7,8 @@ import threading
 
 from PyQt6.QtCore import QSettings, Qt
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QLabel,
-                             QMessageBox, QProgressDialog, QVBoxLayout)
+                             QMessageBox, QProgressDialog, QScrollArea,
+                             QVBoxLayout, QWidget)
 
 from sped_tables.aplicacao import erp as caso_erp
 from sped_tables.aplicacao import leitura_xml
@@ -265,6 +266,39 @@ def cartao(pai=None):
     quadro = QFrame(pai)
     quadro.setProperty("role", "cartao")
     return quadro
+
+
+def campo(rotulo, widget):
+    """O campo com o rótulo **em cima** (`QLabel[role="rotuloCampo"]`) — o
+    arranjo das seções em cartão. Rótulo à esquerda (o `QFormLayout`)
+    obrigava a coluna inteira a ter a largura do rótulo mais comprido e
+    empurrava os campos para a direita."""
+    caixa = QWidget()
+    caixa.setProperty("role", "campo")       # transparente sobre o cartão
+    lay = QVBoxLayout(caixa)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(2)
+    texto = QLabel(rotulo)
+    texto.setProperty("role", "rotuloCampo")
+    texto.setWordWrap(True)          # rótulo comprido quebra, não alarga
+    texto.setBuddy(widget)
+    lay.addWidget(texto)
+    lay.addWidget(widget)
+    return caixa
+
+
+def rolavel(widget):
+    """`widget` numa área rolável sem moldura. É o que impede uma coluna de
+    cartões mais alta que a tela de ser espremida — o Qt sobrepõe os campos
+    quando a janela não comporta o mínimo do leiaute."""
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    # folga para a barra de rolagem não encostar na borda do cartão
+    area.setViewportMargins(0, 0, 8, 0)
+    area.setWidget(widget)
+    return area
 
 
 def cartao_de_numero(legenda, numero="—"):
