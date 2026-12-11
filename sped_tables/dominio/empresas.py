@@ -319,6 +319,53 @@ def empresa_do_arquivo(doc):
     return emp if emp is not None else Empresa(cnpj="")
 
 
+def cnpj_valido(cnpj):
+    """Se o CNPJ tem 14 dígitos e os dois verificadores conferem (com ou sem
+    pontuação). Todos os dígitos iguais não vale."""
+    d = so_digitos(cnpj or "")
+    if len(d) != 14 or len(set(d)) == 1:
+        return False
+    for tamanho in (12, 13):
+        pesos = list(range(tamanho - 7, 1, -1)) + list(range(9, 1, -1))
+        soma = sum(int(c) * p for c, p in zip(d[:tamanho], pesos))
+        dv = 0 if soma % 11 < 2 else 11 - soma % 11
+        if int(d[tamanho]) != dv:
+            return False
+    return True
+
+
+def _com_regime_federal(emp, regime):
+    """Aplica o regime federal e o de PIS/COFINS que costuma vir com ele."""
+    if regime:
+        emp.regime_federal = regime
+        emp.regime_pis_cofins = sugerir_regime_pis_cofins(regime)
+        emp.aplicar_aliquotas_do_regime()
+    return emp
+
+
+def a_partir_do_xml(nfe, cnpj):
+    """A empresa `cnpj` como aparece num XML (emitente ou destinatário):
+    nome e UF; o CRT do emitente 1 ou 2 diz Simples Nacional (o 3, regime
+    normal, não diz qual — fica o padrão). None se o CNPJ não está no XML."""
+    cnpj = so_digitos(cnpj)
+    emit, dest = getattr(nfe, "emit", None), getattr(nfe, "dest", None)
+    for parte, e_emitente in ((emit, True), (dest, False)):
+        if parte is None or so_digitos(parte.cnpj or "") != cnpj:
+            continue
+        emp = Empresa(cnpj=cnpj, nome=parte.nome or "", uf=parte.uf or "")
+        regime = "simples" if e_emitente and parte.crt in ("1", "2") \
+            else None
+        return _com_regime_federal(emp, regime)
+    return None
+
+
+def a_partir_da_consulta(dados, cnpj):
+    """A empresa da consulta pública (`infra.consulta_cnpj.consultar`)."""
+    emp = Empresa(cnpj=so_digitos(cnpj), nome=dados.get("nome") or "",
+                  uf=dados.get("uf") or "")
+    return _com_regime_federal(emp, dados.get("regime"))
+
+
 def conferir_regime(doc, empresa):
     """Compara o regime declarado no cadastro com o do arquivo (0110).
 

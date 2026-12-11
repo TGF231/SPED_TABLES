@@ -60,7 +60,7 @@ class Participante:
     que o 0150 do SPED pede."""
     __slots__ = ("cnpj", "cpf", "ie", "nome", "lgr", "nro", "compl",
                  "bairro", "cod_mun", "mun", "uf", "cep", "cod_pais",
-                 "suframa")
+                 "suframa", "crt")
 
     def __init__(self, **k):
         for s in self.__slots__:
@@ -88,7 +88,9 @@ def _participante(el):
         lgr=e("xLgr"), nro=e("nro"), compl=e("xCpl"), bairro=e("xBairro"),
         cod_mun=e("cMun"), mun=e("xMun"), uf=e("UF"), cep=e("CEP"),
         cod_pais=e("cPais"),
-        suframa=(el.findtext("ISUF") or "").strip())
+        suframa=(el.findtext("ISUF") or "").strip(),
+        # regime do emitente (NF-e): 1/2 Simples, 3 regime normal
+        crt=(el.findtext("CRT") or "").strip())
 
 
 def _raiz(caminho):

@@ -133,6 +133,61 @@ class TestEmpresaDoArquivo(unittest.TestCase):
             emp_mod.empresa_do_arquivo(self._doc(contrib_basico()))
 
 
+class TestCadastroSimplificado(unittest.TestCase):
+    def test_cnpj_valido_e_invalido(self):
+        self.assertTrue(emp_mod.cnpj_valido(CNPJ_TESTE))
+        self.assertTrue(emp_mod.cnpj_valido("00.000.000/0001-91"))
+        for ruim in ("11222333000182", "11111111111111", "123", ""):
+            self.assertFalse(emp_mod.cnpj_valido(ruim), ruim)
+
+    def _nfe(self, crt="1"):
+        from sped_tables.dominio import xml_fiscal as xf
+        from tests.fabrica import nfe_xml
+        texto = nfe_xml(emit=("11444777000161", "FORNECEDOR TESTE"))
+        texto = texto.replace("</xNome><enderEmit>",
+                              "</xNome><enderEmit>", 1).replace(
+            "</enderEmit></emit>", "</enderEmit><CRT>%s</CRT></emit>" % crt)
+        return xf.documento_de_bytes(texto.encode("utf-8"), "n.xml")
+
+    def test_empresa_do_xml_de_emitente_simples(self):
+        emp = emp_mod.a_partir_do_xml(self._nfe("1"), "11444777000161")
+        self.assertEqual((emp.cnpj, emp.nome, emp.uf, emp.regime_federal),
+                         ("11444777000161", "FORNECEDOR TESTE", "MG",
+                          "simples"))
+        self.assertEqual(emp.regime_pis_cofins, "cumulativo")
+
+    def test_empresa_do_xml_de_regime_normal_deixa_o_padrao(self):
+        emp = emp_mod.a_partir_do_xml(self._nfe("3"), "11444777000161")
+        self.assertEqual(emp.regime_federal,
+                         emp_mod.Empresa(cnpj="").regime_federal)
+
+    def test_empresa_do_xml_de_destinatario(self):
+        emp = emp_mod.a_partir_do_xml(self._nfe("1"), CNPJ_TESTE)
+        self.assertEqual((emp.cnpj, emp.nome, emp.uf),
+                         (CNPJ_TESTE, "EMPRESA TESTE LTDA", "MG"))
+        # o CRT é do emitente: não diz nada do destinatário
+        self.assertEqual(emp.regime_federal,
+                         emp_mod.Empresa(cnpj="").regime_federal)
+
+    def test_xml_de_outra_empresa_nao_serve(self):
+        self.assertIsNone(emp_mod.a_partir_do_xml(self._nfe(),
+                                                  "99888777000166"))
+
+    def test_empresa_da_consulta(self):
+        emp = emp_mod.a_partir_da_consulta(
+            {"nome": "X SA", "uf": "DF", "cnae": "6422100",
+             "cnae_descricao": "", "simples": False, "regime": "real"},
+            "00000000000191")
+        self.assertEqual((emp.nome, emp.uf, emp.regime_federal,
+                          emp.regime_pis_cofins),
+                         ("X SA", "DF", "real", "nao_cumulativo"))
+        self.assertEqual(emp.aliq_pis_saida, "1,65")
+        sem = emp_mod.a_partir_da_consulta(
+            {"nome": "Y", "uf": "SP", "regime": None}, "00000000000191")
+        self.assertEqual(sem.regime_federal,
+                         emp_mod.Empresa(cnpj="").regime_federal)
+
+
 class TestRotinas(unittest.TestCase):
 
     def _empresa(self, regime):
