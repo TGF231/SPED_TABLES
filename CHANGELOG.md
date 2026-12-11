@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.0-dev.39] — 2026-12-11
+
+### Adicionado
+- **Companion: uma empresa só** (parte E do plano dos modos). A empresa
+  fica no cadastro e em `companion_cnpj` (`cadastro.empresa_unica`,
+  `definir_empresa_unica`). **SPED de outro CNPJ não abre**: o CNPJ do 0000
+  é conferido antes, lendo só o começo do arquivo
+  (`sessao.cnpj_do_caminho`), e o aviso diz os dois CNPJ. Sem empresa, o
+  SPED abre e o cadastro rápido aparece já com ele; o que for gravado vira
+  a empresa do programa.
+- **A tela inicial do Companion** (`telas/inicio_companion.py`). Sem
+  empresa, o primeiro uso em três passos. Com empresa: nome, CNPJ e
+  regimes; o cartão dos XMLs — cada fonte, *não encontrada* quando a pasta
+  sumiu, e quantos documentos **da empresa** o índice já conhece (*Reler*
+  lê as fontes e atualiza); os meses arquivados dos dois leiautes; e *Abrir
+  último*, *Abrir arquivo…*, *Gerar pelos XMLs…*.
+
 ## [1.1.0-dev.38] — 2026-12-11
 
 ### Adicionado

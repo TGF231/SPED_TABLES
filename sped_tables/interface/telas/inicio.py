@@ -9,11 +9,12 @@ janela (`comum.abrir_janela`)."""
 
 from sped_tables.dominio import modos
 from sped_tables.interface.telas.inicial import TelaInicial
+from sped_tables.interface.telas.inicio_companion import InicioCompanion
 from sped_tables.interface.telas.inicio_rapido import InicioRapido
 
 CLASSES = {
     modos.QUICK: InicioRapido,
-    modos.COMPANION: TelaInicial,
+    modos.COMPANION: InicioCompanion,
     modos.FULL: TelaInicial,
 }
 

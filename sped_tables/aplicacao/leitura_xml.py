@@ -98,6 +98,27 @@ def fontes_organizadas(org, cnpj):
     return [FonteXml("pasta", pasta)] if os.path.isdir(pasta) else []
 
 
+def contar_no_indice(pasta, cnpj):
+    """`(da_empresa, sem_indice)` dos XMLs da pasta **sem ler nenhum**: o
+    que o índice (`infra.indice_xml`) já sabe ser da empresa, e quantos
+    ele ainda não conhece (uma leitura os conhece). Eventos não contam."""
+    import os
+    from sped_tables.infra import indice_xml
+    da_empresa = sem_indice = 0
+    with indice_xml.abrir() as indice:
+        for cam in xf.listar_xmls(pasta):
+            try:
+                st = os.stat(cam)
+            except OSError:
+                continue
+            sabido = indice.consultar(cam, st.st_size, st.st_mtime_ns)
+            if sabido is None:
+                sem_indice += 1
+            elif sabido[0] != "evento" and cnpj in sabido[1]:
+                da_empresa += 1
+    return da_empresa, sem_indice
+
+
 def descrever(fontes, lote):
     """O que a tela mostra do lote lido por fontes: de onde, quantos
     documentos, quantos repetidos, quantos de outras empresas e quantas

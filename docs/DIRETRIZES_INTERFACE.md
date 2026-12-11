@@ -273,6 +273,9 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
   Gerar —, botões saídos da tabela de ações) e `informar` escreve na área
   de resultado embaixo, com os botões da etapa seguinte. Nenhum diálogo
   muda para isso; pergunta modal continua modal.
+- **Companion:** a tela inicial é de **uma** empresa (`InicioCompanion`):
+  primeiro uso em passos, depois cabeçalho, cartão dos XMLs e meses —
+  nada de lista de empresas.
 - Painel de resultado é **sumário**: uma linha por verificação, com
   quantos casos e o botão que corrige; a lista detalhada fica atrás de *Ver
   ocorrências*.

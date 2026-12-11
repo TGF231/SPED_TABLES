@@ -645,6 +645,95 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def _ambiente_companion(self, p):
+        return mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p,
+                                            "SPED_TABLES_MODO": "companion"})
+
+    def test_primeiro_uso_mostra_o_passo_de_cadastro(self):
+        from sped_tables.interface.telas.inicio_companion import (
+            InicioCompanion)
+        with PastaTemporaria() as p, self._ambiente_companion(p):
+            j = self.ed.JanelaPrincipal()
+            tela = j.tela_inicial
+            self.assertIsInstance(tela, InicioCompanion)
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_primeiro_uso)
+            tela.b_cadastrar.click()
+            self.assertIn("DialogoCadastroRapido", j._janelas)
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_com_empresa_mostra_nome_e_cnpj(self):
+        from tests.fabrica import CNPJ_TESTE
+        with PastaTemporaria() as p, self._ambiente_companion(p):
+            j = self._companion(p, CNPJ_TESTE)
+            tela = j.tela_inicial
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_empresa)
+            self.assertIn("UNICA", tela.lbl_empresa.text())
+            self.assertIn("11.222.333/0001-81", tela.lbl_empresa.text())
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_fonte_inacessivel_aparece_marcada(self):
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.infra import cadastro
+        from tests.fabrica import CNPJ_TESTE
+        with PastaTemporaria() as p, self._ambiente_companion(p):
+            sumida = os.path.join(p, "sumida")
+            cadastro.definir_empresa_unica(emp_mod.Empresa(
+                cnpj=CNPJ_TESTE, nome="UNICA",
+                fontes_xml=[{"tipo": "pasta", "destino": sumida}]))
+            j = self.ed.JanelaPrincipal()
+            texto = j.tela_inicial.lbl_fontes.text()
+            self.assertIn(sumida, texto)
+            self.assertIn("não encontrada", texto)
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_contagem_de_xml_so_conta_a_empresa(self):
+        from sped_tables.aplicacao import leitura_xml
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.dominio.fontes_xml import FonteXml
+        from sped_tables.infra import cadastro
+        from tests.fabrica import CNPJ_TESTE, nfe_xml
+        with PastaTemporaria() as p, self._ambiente_companion(p):
+            pasta = os.path.join(p, "geral")
+            os.makedirs(pasta)
+            outras = ("99888777000166", "22333444000172")
+            for n, (emit, dest) in enumerate(
+                    [("11444777000161", CNPJ_TESTE)] * 2
+                    + [(outras[0], outras[1])] * 3, 1):
+                chave = "312608%s55001%09d1%08d8" % (emit, n, n)
+                with open(os.path.join(pasta, "%d.xml" % n), "w",
+                          encoding="utf-8") as fh:
+                    fh.write(nfe_xml(chave=chave, nnf=str(n),
+                                     emit=(emit, "E"), dest=(dest, "D")))
+            cadastro.definir_empresa_unica(emp_mod.Empresa(
+                cnpj=CNPJ_TESTE, nome="UNICA",
+                fontes_xml=[{"tipo": "pasta", "destino": pasta}]))
+            j = self.ed.JanelaPrincipal()
+            self.assertIn("ainda não lido", j.tela_inicial.lbl_fontes.text())
+            leitura_xml.ler_fontes([FonteXml("pasta", pasta)], CNPJ_TESTE)
+            j.tela_inicial.recarregar()
+            self.assertIn("2 documento(s) da empresa",
+                          j.tela_inicial.lbl_fontes.text())
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_abrir_ultimo_abre_o_mais_recente_do_acervo(self):
+        from tests.fabrica import CNPJ_TESTE
+        with PastaTemporaria() as p, self._ambiente_companion(p):
+            j = self._companion(p, CNPJ_TESTE)
+            self.assertTrue(j.abrir_caminho(contrib_basico().gravar(p)))
+            j.sessao.alterado = False
+            j.fechar_arquivo()
+            tela = j.tela_inicial
+            self.assertTrue(tela.b_ultimo.isEnabled())
+            tela.b_ultimo.click()
+            self.assertIsNotNone(j.doc)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_janela_nasce(self):
         j = self.ed.JanelaPrincipal()
         self.assertTrue(hasattr(j, "act_abrir_pva"))

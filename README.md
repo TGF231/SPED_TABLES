@@ -121,6 +121,11 @@ que aparece em duas, e — com o arquivo aberto — **só lê os XMLs da empresa
 do arquivo**, então uma pasta geral com os XMLs de todos os clientes serve.
 Uma fonte que não pôde ser lida não impede as outras; o aviso diz qual.
 
+No **Companion** o programa acompanha uma empresa só: a tela inicial guia
+o primeiro uso (cadastrar a empresa, dizer onde ficam os XMLs) e depois
+mostra a empresa, as fontes de XML com quantos documentos dela cada uma
+tem e os meses arquivados. SPED de outra empresa não abre.
+
 **Cadastro rápido:** *Empresas → Nova empresa…* preenche o cadastro pelo
 SPED (aberto ou escolhido), por um XML de nota da empresa ou pela consulta
 pública do CNPJ (BrasilAPI, com a Minha Receita de reserva — gratuitas,
