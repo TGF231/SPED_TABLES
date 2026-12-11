@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.1.0-dev.41] — 2026-12-11
+
+### Adicionado
+- **Três executáveis de modo fixo** (parte G do plano dos modos):
+  `SPED Tables Quick.exe` (27,0 MB), `SPED Tables Companion.exe` (30,5 MB)
+  e `SPED Tables Full.exe` (30,5 MB). O modo vai dentro
+  (`recursos/modo.json`, `config.modo_embutido`) e vence o gravado; a
+  variável `SPED_TABLES_MODO` ainda vence os dois. O Quick vai sem os
+  drivers do ERP e sem o OpenSSL (`ferramentas/modulos_por_modo.py`);
+  Companion e Full levam o `ssl`, que a consulta pública de CNPJ usa — até
+  a dev.40 ele saía de todos, e a consulta não funcionaria no executável.
+  `python ferramentas/gerar_executavel.py [--modo quick|companion|full|todos]`.
+- **Portátil ou instalado.** Sem `instalacao.json` ao lado, o executável é
+  portátil: os dados ficam na pasta `dados` ao lado dele (pasta que não
+  aceita gravação cai no `%APPDATA%`, com aviso; quem já tinha dados no
+  `%APPDATA%` continua neles). Instalado, vale a pasta que o instalador
+  gravou. *Modo de execução…* some no portátil e, no instalado, reabre o
+  instalador e fecha o programa.
+- **O instalador** (`instalador/`, `python ferramentas/gerar_instalador.py`
+  → `SPED Tables Instalador.exe`, 114,7 MB com os três executáveis dentro):
+  por usuário, sem administrador (`%LOCALAPPDATA%\Programs\SPED Tables`),
+  atalho na área de trabalho e entrada de desinstalação no `HKCU`. Páginas:
+  modo → pasta e atalho → (Companion) empresa e XMLs → (Full) organização
+  dos XMLs → resumo. As perguntas reusam o cadastro rápido, o editor das
+  fontes de XML e o painel de organização, e o que se responde é gravado
+  antes do primeiro uso; "depois" não grava nada. Copia tudo para
+  `.novo` e só então troca os arquivos, o `instalacao.json` por último:
+  falha no meio não deixa instalação pela metade. `--trocar-modo` troca o
+  executável mantendo os dados; `--desinstalar` pergunta se apaga os
+  dados (o padrão é manter).
+- Autoteste do executável: *modo de execução*, *HTTPS disponível* (sem
+  rede), *sqlite do índice de XMLs*, *leitura por fontes* (300 XMLs de duas
+  empresas, só os de uma entram) e, no Quick, assistente ausente e
+  ferramenta embutida na tela; os drivers do ERP são cobrados ausentes no
+  Quick e presentes nos outros.
+
 ## [1.1.0-dev.40] — 2026-12-11
 
 ### Adicionado

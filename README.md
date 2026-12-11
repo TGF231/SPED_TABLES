@@ -22,9 +22,24 @@ práticos. Nenhuma coluna aparece como "Campo NN".
 
 ## 1. Instalação
 
-Para usar, basta o **`SPED Tables.exe`**: um arquivo só, sem instalação. Na
-primeira execução ele cria a pasta de dados (ver 3A) e oferece o atalho na
-área de trabalho.
+Há um executável por modo de execução — **`SPED Tables Quick.exe`**,
+**`SPED Tables Companion.exe`** e **`SPED Tables Full.exe`** — e duas
+formas de usar:
+
+- **Portátil:** copie o executável do modo para uma pasta e abra. Os dados
+  ficam na pasta `dados` ao lado dele (se a pasta não aceitar gravação, ou
+  se você já usava o programa, em `%APPDATA%\SPED Tables`).
+- **Instalado:** rode o **`SPED Tables Instalador.exe`**. Ele pergunta o
+  modo, instala só para você (sem administrador) em
+  `%LOCALAPPDATA%\Programs\SPED Tables`, cria o atalho e já faz as
+  perguntas do primeiro uso — no Companion, a empresa e onde ficam os XMLs;
+  no Full, a organização dos XMLs (cada uma pode ficar para depois).
+  *Configurações → Modo de execução…* reabre o instalador para trocar de
+  modo, sem perder os dados; a desinstalação (em *Aplicativos* do Windows)
+  pergunta se apaga os dados — o padrão é manter.
+
+Para gerar: `python ferramentas/gerar_executavel.py` (os três) e
+`python ferramentas/gerar_instalador.py`.
 
 Para rodar do código-fonte, o projeto usa o Python fixado no
 `.python-version` (hoje 3.15.2), instalado pelo **pyenv** (pyenv-win), e um
@@ -1505,9 +1520,11 @@ completo do erro.
 ## 3A. Onde ficam os dados
 
 Rodando **do código-fonte**, cadastro, configurações e cópias dos SPED ficam
-na pasta do projeto. No **executável**, vão para `%APPDATA%\SPED Tables`: o
-pacote *onefile* é extraído numa pasta temporária que o Windows apaga ao sair,
-e gravar ao lado do programa perderia tudo a cada fechamento.
+na pasta do projeto. No **executável instalado**, vão para
+`%APPDATA%\SPED Tables` (a pasta que o instalador gravou em
+`instalacao.json`); no **portátil**, para a pasta `dados` ao lado do
+executável — ou para `%APPDATA%\SPED Tables`, se a pasta do executável não
+aceitar gravação ou se ali já estiverem os dados de antes.
 
 | Na pasta de dados | O que é |
 |---|---|

@@ -250,9 +250,13 @@ o SQL Server entra com a conta do Windows.
 ### 2.2 No executável
 
 ```bash
-python ferramentas/gerar_executavel.py
-"dist\SPED Tables.exe" --autoteste relatorio.json arquivo_real.txt
+python ferramentas/gerar_executavel.py          # os três modos
+"dist\SPED Tables Full.exe" --autoteste relatorio.json arquivo_real.txt
+python ferramentas/gerar_instalador.py
 ```
+
+Cada executável é de um modo (`--modo quick|companion|full` gera só um) e
+`build/manifesto_<modo>.txt` lista o que foi no pacote dele.
 
 O primeiro comando monta o ambiente mínimo do uv (`.venv-exe`, com
 `requirements-executavel.txt`), **compila a base de referência de `base/`**
@@ -273,8 +277,16 @@ de quem usa o programa. Cobre:
 - **base de referência** embutida: carrega, e cada leiaute traz a estrutura
   da versão mais recente e o guia prático (o relatório mostra a versão da
   base e de onde ela veio);
-- drivers dos bancos de ERP no pacote (`firebirdsql`, `pyodbc`; o
-  `pymysql` é opcional);
+- **modo de execução**: o embutido é o que vale, e se o executável está
+  portátil ou instalado;
+- drivers dos bancos de ERP: presentes no Companion e no Full, **ausentes**
+  no Quick (que roda sem eles);
+- **HTTPS disponível** (o `ssl` da consulta de CNPJ, sem rede): presente
+  no Companion e no Full, ausente no Quick; e o `sqlite` do índice de XMLs;
+- **leitura por fontes**: 300 XMLs de duas empresas numa pasta, só os de
+  uma entram;
+- no Quick, com um arquivo: janela sem assistente e ferramenta aberta
+  dentro da tela (sem janela solta);
 - leitura paralela de XMLs: 300 XMLs lidos por processos — o processo
   filho é o próprio executável, e sem o `freeze_support()` do lançador cada
   um abriria uma janela —, sem cair para threads e com o mesmo resultado da
@@ -288,6 +300,16 @@ de quem usa o programa. Cobre:
   programa e sem a moldura do Windows (o filtro nativo e o `ctypes`
   dele só se provam no executável);
 - com um arquivo: abrir, salvar e reabrir, com a cópia no acervo.
+
+**O instalador, numa pasta de teste** — nunca no `%LOCALAPPDATA%` nem no
+`%APPDATA%` de quem usa: rode `instalador.instalacao.instalar` com
+`destino` e `pasta_dados` numa pasta temporária e o atalho e o registro
+substituídos (`criar_atalho=`, `registrar=`), e confira: instalar o Quick
+(a pasta tem só o executável dele, `instalacao.json` e `instalador.exe`; o
+`--autoteste` do instalado diz *embutido quick, instalado*), trocar para o
+Full (sai o executável do Quick, os dados ficam) e desinstalar mantendo
+os dados. As páginas do instalador são exercitadas em
+`tests/test_instalador.py`.
 
 **Atualizar não apaga cadastro nem acervo:** rode o `--autoteste`, sem
 arquivo, com `SPED_TABLES_DADOS` apontando para uma pasta com cadastro,

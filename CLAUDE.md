@@ -1123,7 +1123,15 @@ preenchido.
 
 ## Gerar o executável
 
-`python ferramentas/gerar_executavel.py`: ambiente mínimo (`.venv-exe`, do
+`python ferramentas/gerar_executavel.py [--modo quick|companion|full|todos]`
+gera **um executável por modo** (`dist/SPED Tables <Modo>.exe`, o modo
+dentro em `recursos/modo.json`; o que cada um exclui está em
+`ferramentas/modulos_por_modo.py` — o Quick vai sem drivers de ERP e sem
+`ssl`). `python ferramentas/gerar_instalador.py` empacota os três no
+`SPED Tables Instalador.exe` (`instalador/`, fora do `sped_tables`, que
+nunca o importa). Sem `instalacao.json` ao lado o executável é portátil
+(dados na pasta `dados` ao lado); com ele, instalado
+(`dados.instalacao()`). Ambiente mínimo (`.venv-exe`, do
 Python do `.python-version`, com os pacotes pelo uv;
 `requirements-executavel.txt` com tudo fixado, inclusive as dependências
 do PyInstaller — o `uv pip sync` remove o que não está na lista),

@@ -71,7 +71,8 @@ class TestRegraDeDependencia(unittest.TestCase):
     def test_sped_tables_nunca_importa_o_consolidador(self):
         """O consolidador roda na máquina de quem compila e pode usar o
         `sped_tables`; o contrário prenderia o programa a uma ferramenta
-        que ele não leva (nem lê o PVA de quem o usa)."""
+        que ele não leva (nem lê o PVA de quem o usa). O mesmo vale para o
+        instalador, que monta as páginas com widgets do programa."""
         violacoes = []
         for raiz, _d, nomes in os.walk(PACOTE):
             for nome in nomes:
@@ -79,7 +80,7 @@ class TestRegraDeDependencia(unittest.TestCase):
                     continue
                 caminho = os.path.join(raiz, nome)
                 for linha, mod in _imports(caminho):
-                    if mod.split(".")[0] == "consolidador":
+                    if mod.split(".")[0] in ("consolidador", "instalador"):
                         violacoes.append("%s:%d importa %s" % (
                             os.path.relpath(caminho, RAIZ), linha, mod))
         self.assertEqual(violacoes, [])

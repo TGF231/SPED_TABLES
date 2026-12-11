@@ -1,0 +1,253 @@
+# -*- coding: utf-8 -*-
+"""O instalador: copia o executável do modo, grava `instalacao.json`, cria
+o atalho e a entrada de desinstalação — numa pasta temporária, com o
+atalho e o registro injetados (nunca o %LOCALAPPDATA% nem o registro de
+verdade)."""
+
+import json
+import os
+import unittest
+from unittest import mock
+
+from instalador import desinstalacao, instalacao
+from sped_tables.dominio import empresas as emp_mod
+from sped_tables.dominio import organizacao_xml as org_mod
+from tests.fabrica import CNPJ_TESTE, PastaTemporaria
+
+
+class _Base(unittest.TestCase):
+    def setUp(self):
+        self._tmp = PastaTemporaria()
+        self.p = self._tmp.__enter__()
+        self.addCleanup(self._tmp.__exit__, None, None, None)
+        self.pacote = os.path.join(self.p, "pacote")
+        os.makedirs(self.pacote)
+        self.payload = {}
+        for modo, nome in instalacao.NOMES.items():
+            cam = os.path.join(self.pacote, nome)
+            with open(cam, "wb") as fh:
+                fh.write(("executável %s" % modo).encode())
+            self.payload[modo] = cam
+        self.inst = os.path.join(self.pacote, "instalador.exe")
+        with open(self.inst, "wb") as fh:
+            fh.write(b"instalador")
+        self.destino = os.path.join(self.p, "Programs", "SPED Tables")
+        self.dados = os.path.join(self.p, "AppData", "SPED Tables")
+        self.atalhos, self.registros = [], []
+
+    def _instalar(self, modo, **k):
+        return instalacao.instalar(
+            modo, self.destino, self.payload, atalho=True,
+            pasta_dados=self.dados, instalador=self.inst,
+            criar_atalho=lambda alvo, nome: self.atalhos.append((alvo, nome)),
+            registrar=lambda valores: self.registros.append(valores), **k)
+
+    def _json(self):
+        with open(os.path.join(self.destino, instalacao.INSTALACAO),
+                  encoding="utf-8") as fh:
+            return json.load(fh)
+
+
+class TestInstalar(_Base):
+    def test_quick_instala_so_o_executavel_e_o_atalho(self):
+        r = self._instalar("quick")
+        self.assertEqual(sorted(os.listdir(self.destino)), sorted([
+            "SPED Tables Quick.exe", "instalacao.json", "instalador.exe"]))
+        self.assertEqual(self._json(), {
+            "modo": "quick", "pasta_dados": self.dados,
+            "instalador": "instalador.exe"})
+        self.assertEqual(self.atalhos, [(r.executavel, "SPED Tables")])
+        self.assertIn("--desinstalar", self.registros[0]["UninstallString"])
+
+    def test_trocar_modo_mantem_os_dados(self):
+        self._instalar("quick")
+        os.makedirs(self.dados)
+        with open(os.path.join(self.dados, "empresas.json"), "w") as fh:
+            fh.write("{}")
+        instalacao.trocar_modo("full", self.destino, self.payload,
+                               instalador=self.inst,
+                               criar_atalho=lambda a, n: None,
+                               registrar=lambda v: None)
+        self.assertEqual(sorted(os.listdir(self.destino)), sorted([
+            "SPED Tables Full.exe", "instalacao.json", "instalador.exe"]))
+        self.assertEqual(self._json()["modo"], "full")
+        self.assertEqual(self._json()["pasta_dados"], self.dados)
+        self.assertTrue(os.path.isfile(os.path.join(self.dados,
+                                                    "empresas.json")))
+
+    def test_instalar_de_novo_por_cima_atualiza_sem_perder_dados(self):
+        self._instalar("full")
+        os.makedirs(self.dados)
+        marca = os.path.join(self.dados, "configuracao.json")
+        with open(marca, "w") as fh:
+            fh.write('{"modo": "full"}')
+        with open(self.payload["full"], "wb") as fh:
+            fh.write(b"versao nova")
+        self._instalar("full")
+        with open(os.path.join(self.destino, "SPED Tables Full.exe"),
+                  "rb") as fh:
+            self.assertEqual(fh.read(), b"versao nova")
+        self.assertTrue(os.path.isfile(marca))
+
+    def test_falha_no_meio_nao_deixa_instalacao_pela_metade(self):
+        self._instalar("quick")
+        antes = {n: open(os.path.join(self.destino, n), "rb").read()
+                 for n in os.listdir(self.destino)}
+        original = instalacao._trocar
+
+        def falha(origem, destino):
+            if destino.endswith(".exe") and "Full" in destino:
+                raise PermissionError("arquivo em uso")
+            original(origem, destino)
+        with mock.patch.object(instalacao, "_trocar", falha), \
+                self.assertRaises(instalacao.InstalacaoFalhou):
+            instalacao.trocar_modo("full", self.destino, self.payload,
+                                   instalador=self.inst,
+                                   criar_atalho=lambda a, n: None,
+                                   registrar=lambda v: None, esperar=0)
+        depois = {n: open(os.path.join(self.destino, n), "rb").read()
+                  for n in os.listdir(self.destino)}
+        self.assertEqual(depois, antes)
+
+    def test_falha_na_copia_nao_toca_no_destino(self):
+        self._instalar("quick")
+        antes = sorted(os.listdir(self.destino))
+        with mock.patch.object(instalacao.shutil, "copyfile",
+                               side_effect=OSError("disco cheio")), \
+                self.assertRaises(instalacao.InstalacaoFalhou):
+            self._instalar("full")
+        self.assertEqual(sorted(os.listdir(self.destino)), antes)
+        self.assertEqual(self._json()["modo"], "quick")
+
+
+class TestDadosAntesDoPrimeiroUso(_Base):
+    def test_companion_agora_grava_empresa_e_fontes_antes_do_primeiro_uso(
+            self):
+        emp = emp_mod.Empresa(cnpj=CNPJ_TESTE, nome="UNICA")
+        emp.fontes_xml = [{"tipo": "pasta", "destino": r"C:\XML"}]
+        instalacao.preparar_dados(self.dados, "companion", empresa=emp)
+        with open(os.path.join(self.dados, "configuracao.json"),
+                  encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["companion_cnpj"], CNPJ_TESTE)
+        with open(os.path.join(self.dados, "empresas.json"),
+                  encoding="utf-8") as fh:
+            gravada = json.load(fh)
+        self.assertIn(CNPJ_TESTE, json.dumps(gravada))
+        self.assertIn("C:\\\\XML", json.dumps(gravada))
+
+    def test_companion_depois_deixa_pendente(self):
+        instalacao.preparar_dados(self.dados, "companion")
+        self.assertFalse(os.path.exists(os.path.join(self.dados,
+                                                     "empresas.json")))
+
+    def test_full_grava_a_organizacao(self):
+        org = org_mod.Organizacao(org_mod.APPDATA, r"C:\Entrada",
+                                  os.path.join(self.dados, "xmls"), 60)
+        instalacao.preparar_dados(self.dados, "full", organizacao=org)
+        with open(os.path.join(self.dados, "configuracao.json"),
+                  encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["organizacao_xml"]["pasta_entrada"],
+                             r"C:\Entrada")
+
+    def test_preparar_nao_vaza_a_pasta_de_dados(self):
+        antes = os.environ.get("SPED_TABLES_DADOS")
+        instalacao.preparar_dados(self.dados, "full")
+        self.assertEqual(os.environ.get("SPED_TABLES_DADOS"), antes)
+
+
+class TestDesinstalar(_Base):
+    def test_desinstalar_mantem_os_dados_por_padrao(self):
+        self._instalar("companion")
+        os.makedirs(self.dados)
+        open(os.path.join(self.dados, "empresas.json"), "w").close()
+        removidos = []
+        desinstalacao.desinstalar(
+            self.destino, remover_atalho=lambda nome: removidos.append(nome),
+            desregistrar=lambda: removidos.append("registro"))
+        self.assertFalse(os.path.exists(self.destino))
+        self.assertTrue(os.path.isfile(os.path.join(self.dados,
+                                                    "empresas.json")))
+        self.assertEqual(removidos, ["SPED Tables", "registro"])
+
+    def test_desinstalar_sem_manter_apaga_os_dados(self):
+        self._instalar("companion")
+        os.makedirs(self.dados)
+        desinstalacao.desinstalar(self.destino, manter_dados=False,
+                                  remover_atalho=lambda n: None,
+                                  desregistrar=lambda: None)
+        self.assertFalse(os.path.exists(self.dados))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestAssistente(_Base):
+    """As páginas, de ponta a ponta, sem tocar no Windows."""
+
+    @classmethod
+    def setUpClass(cls):
+        from tests.test_interface import _app
+        cls.app = _app()
+
+    def _assistente(self, modo):
+        from instalador.paginas import Assistente
+        self._p = [mock.patch.object(instalacao, "_criar_atalho",
+                                     lambda a, n: self.atalhos.append(a)),
+                   mock.patch.object(instalacao, "_registrar",
+                                     self.registros.append),
+                   mock.patch.object(instalacao, "dados_padrao",
+                                     lambda: self.dados),
+                   mock.patch.dict(os.environ,
+                                   {"SPED_TABLES_DADOS": self.dados})]
+        for p in self._p:
+            p.start()
+            self.addCleanup(p.stop)
+        a = Assistente(self.payload, self.destino)
+        self.addCleanup(a.deleteLater)
+        a.pagina_modo.botoes[modo].setChecked(True)
+        a.show()
+        return a
+
+    def test_quick_vai_da_pasta_ao_resumo_e_instala(self):
+        a = self._assistente("quick")
+        a.next()
+        a.next()
+        self.assertEqual(a.currentId(), 5)
+        with mock.patch.object(instalacao.sys, "executable", self.inst):
+            a.next()
+        self.assertEqual(a.currentId(), 6)
+        self.assertIn("SPED Tables Quick.exe", os.listdir(self.destino))
+        a.page(6).ck_abrir.setChecked(False)
+        a.accept()
+
+    def test_companion_agora_grava_a_empresa_ao_instalar(self):
+        from PyQt6.QtWidgets import QFileDialog
+        from tests.fabrica import contrib_basico
+        a = self._assistente("companion")
+        a.next()
+        a.next()
+        self.assertEqual(a.currentId(), 2)
+        sped = contrib_basico().gravar(self.p)
+        pag = a.pagina_empresa
+        pag.escolha.rb_agora.setChecked(True)
+        with mock.patch.object(QFileDialog, "getOpenFileName",
+                               staticmethod(lambda *x, **k: (sped, ""))):
+            pag.cadastro.do_sped()
+        a.next()
+        a.pagina_xmls.escolha.rb_agora.setChecked(True)
+        a.pagina_xmls.editor.mostrar(
+            [__import__("sped_tables.dominio.fontes_xml",
+                        fromlist=["FonteXml"]).FonteXml("pasta", r"C:\XML")])
+        a.next()
+        with mock.patch.object(instalacao.sys, "executable", self.inst):
+            a.next()
+        self.assertEqual(a.currentId(), 6)
+        with open(os.path.join(self.dados, "configuracao.json"),
+                  encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["companion_cnpj"], CNPJ_TESTE)
+        with open(os.path.join(self.dados, "empresas.json"),
+                  encoding="utf-8") as fh:
+            self.assertIn("C:\\\\XML", fh.read())
+        a.page(6).ck_abrir.setChecked(False)
+        a.accept()
