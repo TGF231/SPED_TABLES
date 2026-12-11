@@ -77,3 +77,115 @@ class TestModoGravado(_ModoLimpo):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDistribuicao(_ModoLimpo):
+    """Executável de modo fixo, portátil ou instalado (Parte G)."""
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+        from sped_tables.infra import dados
+        self.raiz = os.environ.pop("SPED_TABLES_DADOS")
+        self.exe_dir = os.path.join(self.raiz, "programa")
+        os.makedirs(self.exe_dir)
+        self.appdata = os.path.join(self.raiz, "appdata")
+        os.makedirs(self.appdata)
+        dados.limpar_cache()
+        self._p = [
+            mock.patch.object(dados, "empacotado", lambda: True),
+            mock.patch("sys.executable",
+                       os.path.join(self.exe_dir, "SPED Tables Full.exe")),
+            mock.patch.dict(os.environ, {"APPDATA": self.appdata}),
+        ]
+        for p in self._p:
+            p.start()
+        self.addCleanup(dados.limpar_cache)
+
+    def tearDown(self):
+        for p in reversed(self._p):
+            p.stop()
+        os.environ["SPED_TABLES_DADOS"] = self.raiz
+        super().tearDown()
+
+    def _instalacao(self, **valores):
+        import json
+        with open(os.path.join(self.exe_dir, "instalacao.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump(valores, fh)
+
+    def test_modo_embutido_vence_o_gravado_e_perde_para_a_variavel(self):
+        import json
+        import sys
+        from unittest import mock
+        meipass = os.path.join(self.raiz, "meipass")
+        os.makedirs(os.path.join(meipass, "recursos"))
+        with open(os.path.join(meipass, "recursos", "modo.json"), "w") as fh:
+            json.dump({"modo": "quick"}, fh)
+        with mock.patch.object(sys, "_MEIPASS", meipass, create=True):
+            config.definir_modo("full")
+            self.assertEqual(config.modo(), "quick")
+            os.environ["SPED_TABLES_MODO"] = "companion"
+            self.assertEqual(config.modo(), "companion")
+
+    def test_portatil_grava_ao_lado_do_executavel(self):
+        from sped_tables.infra import dados
+        self.assertTrue(dados.portatil())
+        self.assertEqual(dados.pasta_dados(),
+                         os.path.join(self.exe_dir, "dados"))
+        self.assertTrue(os.path.isdir(os.path.join(self.exe_dir, "dados")))
+
+    def test_portatil_sem_permissao_cai_no_appdata_e_avisa(self):
+        from unittest import mock
+        from sped_tables.infra import dados
+        avisos = []
+        with mock.patch.object(dados, "_pode_gravar", lambda pasta: False), \
+                mock.patch.object(dados, "avisar", avisos.append):
+            pasta = dados.pasta_dados()
+            dados.pasta_dados()
+        self.assertEqual(pasta, os.path.join(self.appdata, "SPED Tables"))
+        self.assertEqual(len(avisos), 1)
+        self.assertIn(self.exe_dir, avisos[0])
+
+    def test_portatil_continua_no_appdata_de_quem_ja_usava(self):
+        from sped_tables.infra import dados
+        antiga = os.path.join(self.appdata, "SPED Tables")
+        os.makedirs(antiga)
+        open(os.path.join(antiga, dados.MARCA_INSTALACAO), "w").close()
+        self.assertEqual(dados.pasta_dados(), antiga)
+
+    def test_instalado_usa_a_pasta_da_instalacao(self):
+        from sped_tables.infra import dados
+        destino = os.path.join(self.raiz, "dados_instalados")
+        self._instalacao(modo="full", pasta_dados=destino,
+                         instalador=os.path.join(self.exe_dir, "inst.exe"))
+        self.assertFalse(dados.portatil())
+        self.assertEqual(dados.instalacao()["modo"], "full")
+        self.assertEqual(dados.pasta_dados(), destino)
+
+    def test_acao_modo_some_no_portatil(self):
+        from sped_tables.interface import acoes
+        ids = {a.atributo for a in acoes.visiveis(modo=modos.FULL)}
+        self.assertNotIn("act_modo", ids)
+        self._instalacao(modo="full", pasta_dados=self.appdata,
+                         instalador="inst.exe")
+        from sped_tables.infra import dados
+        dados.limpar_cache()
+        ids = {a.atributo for a in acoes.visiveis(modo=modos.FULL)}
+        self.assertIn("act_modo", ids)
+
+
+class TestDriversSobDemanda(unittest.TestCase):
+    def test_drivers_de_erp_so_importam_ao_conectar(self):
+        import subprocess
+        import sys
+        codigo = ("import sys, sped_tables.interface.janela; "
+                  "print(','.join(m for m in ('firebirdsql', 'pyodbc', "
+                  "'pymysql', 'ssl') if m in sys.modules))")
+        amb = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+        saida = subprocess.run([sys.executable, "-c", codigo], env=amb,
+                               capture_output=True, text=True, timeout=120,
+                               cwd=os.path.dirname(os.path.dirname(
+                                   os.path.abspath(__file__))))
+        self.assertEqual(saida.returncode, 0, saida.stderr)
+        self.assertEqual(saida.stdout.strip(), "")

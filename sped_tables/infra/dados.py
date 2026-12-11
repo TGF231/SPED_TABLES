@@ -63,22 +63,105 @@ def recurso(nome):
     return os.path.join(base or RAIZ_PROJETO, nome)
 
 
+# ------------------------------------------------- portátil ou instalado
+INSTALACAO = "instalacao.json"
+PASTA_PORTATIL = "dados"
+_cache = {}
+
+
+def limpar_cache():
+    """Esquece a pasta decidida (testes; troca de instalação)."""
+    _cache.clear()
+
+
+def pasta_do_executavel():
+    return os.path.dirname(os.path.abspath(sys.executable))
+
+
+def instalacao():
+    """O `instalacao.json` que o instalador grava ao lado do executável
+    (`{"modo", "pasta_dados", "instalador"}`), ou None — do código-fonte,
+    ou executável portátil."""
+    if not empacotado():
+        return None
+    if "instalacao" not in _cache:
+        bruto = None
+        cam = os.path.join(pasta_do_executavel(), INSTALACAO)
+        try:
+            with open(cam, encoding="utf-8") as fh:
+                bruto = json.load(fh)
+        except (OSError, ValueError):
+            pass
+        if isinstance(bruto, dict) and bruto.get("instalador"):
+            bruto["instalador"] = os.path.join(pasta_do_executavel(),
+                                               bruto["instalador"])
+        _cache["instalacao"] = bruto if isinstance(bruto, dict) else None
+    return _cache["instalacao"]
+
+
+def portatil():
+    """Executável sem instalação: os dados vão ao lado dele."""
+    return empacotado() and instalacao() is None
+
+
+def _pasta_do_usuario():
+    if sys.platform == "win32":
+        raiz = os.environ.get("APPDATA") or os.path.expanduser("~")
+        return os.path.join(raiz, APP_NAME)
+    return os.path.join(os.path.expanduser("~"), ".sped_tables")
+
+
+def _pode_gravar(pasta):
+    try:
+        os.makedirs(pasta, exist_ok=True)
+        teste = os.path.join(pasta, ".teste_de_gravacao")
+        with open(teste, "w") as fh:
+            fh.write("ok")
+        os.remove(teste)
+        return True
+    except OSError:
+        return False
+
+
+def _pasta_portatil():
+    """Ao lado do executável — salvo quando a pasta do usuário já tem os
+    dados de quem usava o executável de antes (não somem ao trocar de
+    executável) ou quando a pasta do executável não aceita gravação
+    (`Arquivos de Programas`, pen drive protegido): aí a do usuário, com
+    aviso uma vez."""
+    if "portatil" not in _cache:
+        ao_lado = os.path.join(pasta_do_executavel(), PASTA_PORTATIL)
+        antiga = _pasta_do_usuario()
+        if not os.path.isdir(ao_lado) and os.path.isfile(
+                os.path.join(antiga, MARCA_INSTALACAO)):
+            _cache["portatil"] = antiga
+        elif _pode_gravar(ao_lado):
+            _cache["portatil"] = ao_lado
+        else:
+            _cache["portatil"] = antiga
+            avisar("A pasta do programa (%s) não aceita gravação: os dados "
+                   "ficam em %s." % (pasta_do_executavel(), antiga))
+    return _cache["portatil"]
+
+
 def pasta_dados(criar=True):
     """Pasta onde ficam cadastro, configurações e cópias dos SPED.
 
     `SPED_TABLES_DADOS` no ambiente tem precedência sobre tudo: é o que a
     suíte de testes usa para não gravar cadastro nem cópia de SPED na pasta
-    do projeto, e serve a quem quiser os dados num disco de rede.
+    do projeto, e serve a quem quiser os dados num disco de rede. Depois,
+    no executável instalado, a pasta que o instalador gravou (ou a do
+    usuário); no portátil, a pasta `dados` ao lado dele.
     """
     forcada = os.environ.get("SPED_TABLES_DADOS")
     if forcada:
         caminho = os.path.abspath(forcada)
     elif empacotado():
-        if sys.platform == "win32":
-            raiz = os.environ.get("APPDATA") or os.path.expanduser("~")
-            caminho = os.path.join(raiz, APP_NAME)
+        inst = instalacao()
+        if inst is None:
+            caminho = _pasta_portatil()
         else:
-            caminho = os.path.join(os.path.expanduser("~"), ".sped_tables")
+            caminho = inst.get("pasta_dados") or _pasta_do_usuario()
     else:
         caminho = RAIZ_PROJETO
     if criar:

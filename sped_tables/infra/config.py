@@ -24,6 +24,7 @@ Onde ficam o descritor e as tabelas dentro de cada PVA é assunto do
 consolidador (`consolidador.instalacao.SUBPASTAS`), que é quem os lê.
 """
 
+import json
 import os
 
 from sped_tables.infra import dados
@@ -69,13 +70,28 @@ def gravar(**valores):
 VARIAVEL_MODO = "SPED_TABLES_MODO"
 
 
+def modo_embutido():
+    """O modo que o gerador gravou dentro do executável de modo fixo
+    (`recursos/modo.json`); None do código-fonte."""
+    if not dados.empacotado():
+        return None
+    try:
+        with open(dados.recurso(os.path.join("recursos", "modo.json")),
+                  encoding="utf-8") as fh:
+            bruto = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return bruto.get("modo") if isinstance(bruto, dict) else None
+
+
 def modo():
-    """O modo de execução escolhido: a variável de ambiente
-    `SPED_TABLES_MODO` (testes e suporte) vale mais que o gravado; `None`
-    quando nenhum dos dois é um modo conhecido — a pessoa ainda não
+    """O modo de execução: a variável de ambiente `SPED_TABLES_MODO`
+    (testes e suporte), depois o modo embutido no executável, depois o
+    gravado; `None` quando nenhum é um modo conhecido — a pessoa ainda não
     escolheu, ou o arquivo tem lixo (que **não** é apagado)."""
     from sped_tables.dominio import modos
     for valor in ((os.environ.get(VARIAVEL_MODO) or "").strip().lower(),
+                  str(modo_embutido() or "").strip().lower(),
                   str(ler().get("modo") or "").strip().lower()):
         if valor in modos.MODOS:
             return valor

@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
 """Gera o executável a partir de um ambiente mínimo e confere.
 
-    python ferramentas/gerar_executavel.py [--recriar] [--sem-autoteste]
+    python ferramentas/gerar_executavel.py [--modo quick|companion|full|todos]
+                                           [--recriar] [--sem-autoteste]
+
+Um executável por modo de execução (`dist/SPED Tables Quick.exe`, `…
+Companion.exe`, `… Full.exe`), com o modo dentro; sem `--modo`, os três.
 
 1. cria (ou reaproveita) `.venv-exe` com o Python do `.python-version`
    (pyenv) e instala, com o uv, **só** `requirements-executavel.txt` — do
@@ -12,7 +16,7 @@
    estiver por acaso em `recursos/`;
 3. roda o PyInstaller com o `SPED Tables.spec`, que ainda tira do pacote as
    DLLs e os plugins do Qt que o programa não carrega
-   (`build/manifesto_executavel.txt` lista o que ficou e o que saiu);
+   (`build/manifesto_<modo>.txt` lista o que ficou e o que saiu);
 4. roda o `--autoteste` do executável numa pasta de dados temporária, sobre
    um SPED sintético — o pacote enxuto precisa continuar inteiro, inclusive
    a base de referência.
@@ -31,7 +35,12 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VENV = os.path.join(RAIZ, ".venv-exe")
 PYTHON = os.path.join(VENV, "Scripts", "python.exe")
 REQUISITOS = os.path.join(RAIZ, "requirements-executavel.txt")
-EXE = os.path.join(RAIZ, "dist", "SPED Tables.exe")
+sys.path.insert(0, os.path.join(RAIZ, "ferramentas"))
+import modulos_por_modo  # noqa: E402
+
+
+def exe(modo):
+    return os.path.join(RAIZ, "dist", modulos_por_modo.NOMES[modo] + ".exe")
 
 
 def _rodar(*cmd, **k):
@@ -127,13 +136,15 @@ def compilar_base():
           % (m["versao"], tamanho))
 
 
-def empacotar():
+def empacotar(modo):
     _rodar(PYTHON, "-m", "PyInstaller", "--noconfirm", "--clean",
-           "SPED Tables.spec")
-    print("executável: %.1f MB" % (os.path.getsize(EXE) / 1e6))
+           "SPED Tables.spec",
+           env=dict(os.environ, SPED_TABLES_MODO_BUILD=modo))
+    print("%s: %.1f MB" % (os.path.basename(exe(modo)),
+                           os.path.getsize(exe(modo)) / 1e6))
 
 
-def autoteste():
+def autoteste(modo):
     sys.path.insert(0, RAIZ)
     from tests.fabrica import contrib_basico
     pasta = tempfile.mkdtemp(prefix="sped_exe_")
@@ -144,7 +155,9 @@ def autoteste():
         # o pacote `tests` liga o Qt "offscreen" para a suíte; o executável
         # só leva o plugin do Windows, e com ele no ambiente nem abriria
         amb.pop("QT_QPA_PLATFORM", None)
-        subprocess.run([EXE, "--autoteste", rel, arq], env=amb, timeout=300)
+        amb.pop("SPED_TABLES_MODO", None)      # vale o modo embutido
+        subprocess.run([exe(modo), "--autoteste", rel, arq], env=amb,
+                       timeout=300)
         with open(rel, encoding="utf-8") as fh:
             saida = json.load(fh)
     finally:
@@ -153,13 +166,26 @@ def autoteste():
         print("  %s %s — %s" % ("ok   " if item["ok"] else "FALHA",
                                 item["nome"], str(item["detalhe"])[:100]))
     if not saida["passou"]:
-        raise SystemExit("O autoteste do executável falhou.")
-    print("autoteste: passou (versão %s)" % saida["versao"])
+        raise SystemExit("O autoteste do executável %s falhou." % modo)
+    print("autoteste %s: passou (versão %s)" % (modo, saida["versao"]))
+
+
+def _modos_pedidos(argv):
+    if "--modo" not in argv:
+        return modulos_por_modo.MODOS
+    pedido = argv[argv.index("--modo") + 1]
+    if pedido == "todos":
+        return modulos_por_modo.MODOS
+    if pedido not in modulos_por_modo.MODOS:
+        raise SystemExit("--modo deve ser quick, companion, full ou todos")
+    return (pedido,)
 
 
 if __name__ == "__main__":
+    pedidos = _modos_pedidos(sys.argv)
     ambiente("--recriar" in sys.argv)
     compilar_base()
-    empacotar()
-    if "--sem-autoteste" not in sys.argv:
-        autoteste()
+    for modo in pedidos:
+        empacotar(modo)
+        if "--sem-autoteste" not in sys.argv:
+            autoteste(modo)

@@ -2,6 +2,7 @@
 """Ações do menu: ferramentas que valem para os dois leiautes"""
 
 import os
+import subprocess
 from collections import Counter
 
 from PyQt6.QtCore import Qt
@@ -21,7 +22,7 @@ from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.aplicacao import montagem
 from sped_tables.aplicacao import organizacao_xml as org_xml
 from sped_tables.dominio.empresas import dados_do_arquivo
-from sped_tables.infra import assistente_estado, cadastro, config
+from sped_tables.infra import assistente_estado, cadastro, config, dados
 from sped_tables.infra import versoes
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.infra import memoria as memoria_infra
@@ -162,7 +163,20 @@ class ControladorGerais:
     def escolher_modo(self):
         """O modo de execução (Quick Support, Companion ou Full System).
         A escolha fica gravada e vale na próxima abertura do programa: a
-        janela não é remontada em voo."""
+        janela não é remontada em voo.
+
+        No executável instalado, quem troca é o instalador: ele troca o
+        executável e mantém os dados; o programa o abre e se fecha."""
+        inst = dados.instalacao()
+        if inst is not None:
+            try:
+                subprocess.Popen([inst["instalador"], "--trocar-modo"])
+            except (OSError, KeyError) as exc:
+                informar(self, "Modo de execução",
+                         "Não foi possível abrir o instalador: %s" % exc)
+                return
+            self.close()
+            return
         dlg = DialogoModo(atual=self.modo.id, parent=self)
 
         def aplicar():

@@ -645,6 +645,20 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_acao_modo_reabre_o_instalador_no_instalado(self):
+        from sped_tables.infra import dados
+        from sped_tables.interface.controladores import gerais
+        inst = {"modo": "full", "pasta_dados": "x",
+                "instalador": r"C:\Programas\SPED Tables\instalador.exe"}
+        j = self.ed.JanelaPrincipal()
+        j.show()
+        with mock.patch.object(dados, "instalacao", lambda: inst), \
+                mock.patch.object(gerais.subprocess, "Popen") as popen:
+            j.escolher_modo()
+        popen.assert_called_once_with([inst["instalador"], "--trocar-modo"])
+        self.assertFalse(j.isVisible())
+        self.assertEqual(self.erros, [], self._falhas())
+
     def _ambiente_companion(self, p):
         return mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p,
                                             "SPED_TABLES_MODO": "companion"})

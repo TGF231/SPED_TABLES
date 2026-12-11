@@ -35,6 +35,12 @@ _XML_MINIMO = ('<nfeProc><NFe><infNFe Id="NFe3126089999999900019965001'
                '</ide></infNFe></NFe></nfeProc>')
 
 
+_XML_EMPRESA = ('<nfeProc><NFe><infNFe Id="NFe312608%s55001%09d1%08d0">'
+                '<ide><mod>55</mod><serie>1</serie><nNF>1</nNF></ide>'
+                '<emit><CNPJ>%s</CNPJ><xNome>X</xNome></emit>'
+                '</infNFe></NFe></nfeProc>')
+
+
 class _Relatorio:
     def __init__(self):
         self.itens = []
@@ -192,9 +198,25 @@ def _conferir(app, rel, arquivo, dados, falhas):
             "; " + avisos_log[0] if avisos_log else "")
     rel.conferir("leitura paralela de XMLs", leitura_paralela)
 
+    from sped_tables.dominio import modos
+    from sped_tables.infra import config
+    embutido = config.modo_embutido()
+    quick = embutido == modos.QUICK
+
+    def modo():
+        # o executável de modo fixo tem o modo dentro; do código-fonte, não
+        atual = config.modo()
+        ok = (embutido is None or atual == embutido) and (
+            embutido is not None or not dados.empacotado())
+        return ok, "embutido %s, em uso %s, %s" % (
+            embutido, atual, "portátil" if dados.portatil() else
+            "instalado" if dados.instalacao() else "código-fonte")
+    rel.conferir("modo de execução", modo)
+
     def drivers_erp():
         # importados só dentro dos adaptadores: o PyInstaller os acha pela
-        # análise, e é aqui que se confere que vieram no pacote
+        # análise, e é aqui que se confere que vieram no pacote — e que o
+        # Quick Support, que não fala com o ERP, roda sem eles
         info, faltam = {}, []
         for nome in ("firebirdsql", "pyodbc", "pymysql"):
             try:
@@ -203,8 +225,51 @@ def _conferir(app, rel, arquivo, dados, falhas):
             except ImportError:
                 info[nome] = "ausente"
                 faltam.append(nome)
+        if quick:
+            return len(faltam) == 3, info
         return not faltam, info
     rel.conferir("drivers dos bancos de ERP", drivers_erp)
+
+    def https():
+        # a consulta pública de CNPJ (Companion e Full) precisa do ssl; o
+        # Quick vai sem ele. Sem rede: só o contexto.
+        try:
+            import ssl
+        except ImportError:
+            return quick, "ssl ausente"
+        if quick and dados.empacotado():
+            return False, "ssl presente no Quick Support"
+        ssl.create_default_context()
+        return True, ssl.OPENSSL_VERSION
+    rel.conferir("HTTPS disponível", https)
+
+    def sqlite():
+        # o índice dos XMLs (`indice_xml.db`) vive no sqlite da biblioteca
+        import _sqlite3
+        import sqlite3
+        return bool(_sqlite3), "sqlite %s" % sqlite3.sqlite_version
+    rel.conferir("sqlite do índice de XMLs", sqlite)
+
+    def leitura_por_fontes():
+        # pasta geral com XMLs de duas empresas: só os de uma entram, lidos
+        # em processos filhos
+        from sped_tables.aplicacao import leitura_xml
+        from sped_tables.dominio.fontes_xml import FonteXml
+        pasta = tempfile.mkdtemp(prefix="sped_tables_fontes_")
+        donos = ("11222333000181", "11444777000161")
+        try:
+            for i in range(300):
+                emit = donos[i % 2]
+                with open(os.path.join(pasta, "%04d.xml" % i), "w",
+                          encoding="utf-8") as fh:
+                    fh.write(_XML_EMPRESA % (emit, i + 1, i + 1, emit))
+            lote = leitura_xml.ler_fontes([FonteXml("pasta", pasta)],
+                                          donos[0])
+        finally:
+            shutil.rmtree(pasta, ignore_errors=True)
+        return len(lote.nfes) == 150, "%d de 300 XMLs da empresa" % len(
+            lote.nfes)
+    rel.conferir("leitura por fontes", leitura_por_fontes)
 
     def registro_de_falhas():
         try:
@@ -220,11 +285,30 @@ def _conferir(app, rel, arquivo, dados, falhas):
 
     def janela():
         from sped_tables.interface.janela import JanelaPrincipal
+        from sped_tables.interface.telas.assistente import PainelAssistente
         j = JanelaPrincipal()
         ok = not j.windowIcon().isNull()
+        detalhe = "ícone da janela %s" % ("ok" if ok else "vazio")
+        if quick and arquivo:
+            # Quick Support: sem assistente, e a ferramenta abre dentro da
+            # tela inicial (filha dela, sem barra própria)
+            from PyQt6.QtWidgets import QDialog
+
+            from sped_tables.interface.comum import abrir_janela
+            j.abrir_caminho(arquivo)
+            sem_assistente = not j.findChildren(PainelAssistente)
+            dlg = QDialog()
+            abrir_janela(j, dlg)
+            embutido_ok = not dlg.isWindow()
+            dlg.reject()
+            j.sessao.alterado = False
+            ok = ok and sem_assistente and embutido_ok
+            detalhe += "; assistente %s; painel %s" % (
+                "ausente" if sem_assistente else "presente",
+                "embutido" if embutido_ok else "solto")
         j.close()
         j.deleteLater()
-        return ok, "ícone da janela %s" % ("ok" if ok else "vazio")
+        return ok, detalhe
     rel.conferir("janela principal", janela)
 
     def subjanelas():

@@ -55,6 +55,8 @@ class Acao:
     # em que modos de execução ela existe (`dominio/modos.py`); o que não
     # vale para o modo some da barra e dos menus
     modos: tuple = (_modos.QUICK, _modos.COMPANION, _modos.FULL)
+    # some no executável portátil
+    so_instalado: bool = False
 
 
 # Até a 1.1.0-dev.11 havia três menus por leiaute e funções repetidas:
@@ -179,7 +181,7 @@ ACOES = (
     Acao("act_limpar_versoes", "Limpar versões antigas…", "limpar_versoes",
          SEMPRE, MENU_CONFIG),
     Acao("act_modo", "Modo de execução…", "escolher_modo", SEMPRE,
-         MENU_CONFIG),
+         MENU_CONFIG, so_instalado=True),
     Acao("act_organizacao_xml", "Organização dos XMLs…",
          "configurar_organizacao_xml", SEMPRE, MENU_CONFIG,
          modos=(_modos.FULL,)),
@@ -207,9 +209,14 @@ DEPOIS_DO_MENU = ("act_abrir_pva",)
 
 
 def visiveis(versao=None, modo=_modos.FULL):
-    """As ações da versão em curso no `modo`: numa release, só as prontas."""
+    """As ações da versão em curso no `modo`: numa release, só as prontas.
+    No executável portátil some a troca de modo (o modo é o do
+    executável; quem troca é o instalador)."""
     from sped_tables import version
-    do_modo = tuple(a for a in ACOES if modo in a.modos)
+    from sped_tables.infra import dados
+    portatil = dados.portatil()
+    do_modo = tuple(a for a in ACOES if modo in a.modos
+                    and not (portatil and a.so_instalado))
     if version.e_release(versao):
         return tuple(a for a in do_modo if a.pronta)
     return do_modo

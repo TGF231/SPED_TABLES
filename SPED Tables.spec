@@ -35,9 +35,15 @@ traz; `_desnecessario()` tira o que este programa não carrega:
 * dos plugins, ficam só `platforms/qwindows`, `styles/qmodernwindowsstyle`
   e `imageformats/qico` (o ícone `.ico`; PNG o Qt lê sem plugin);
 * as traduções do Qt em ~40 línguas: a pt-BR vai à parte, em `traducoes/`;
-* do Python, o que nenhum caminho do programa usa: `ssl` (e o `libssl`),
-  `_hashlib` (e o `libcrypto`: o SHA-1/SHA-256 do login do Firebird vem do
-  próprio Python), `lzma`, `bz2` e `zstd` (o XLSX é zip com deflate).
+* do Python, o que nenhum caminho do programa usa: `lzma`, `bz2` e `zstd`
+  (o XLSX é zip com deflate).
+
+**Um executável por modo** (Quick Support, Companion, Full System): o
+gerador passa o modo em `SPED_TABLES_MODO_BUILD`. O modo vai dentro, em
+`recursos/modo.json` (`config.modo_embutido`), e o que cada um deixa de
+fora está em `ferramentas/modulos_por_modo.py` — o Quick vai sem os
+drivers do ERP e sem o `ssl`/OpenSSL; Companion e Full levam o `ssl`, que a
+consulta pública de CNPJ usa. O `sqlite3` vai em todos (índice dos XMLs).
 
 O que saiu fica listado em `build/manifesto_executavel.txt`, com o tamanho,
 para conferir a cada versão; o `--autoteste` do executável confere que o
@@ -47,8 +53,20 @@ Gerar com:  python ferramentas/gerar_executavel.py
 """
 
 import os
+import sys
 
 import PyQt6
+
+sys.path.insert(0, os.path.join(SPECPATH, "ferramentas"))
+import modulos_por_modo  # noqa: E402
+
+MODO = os.environ.get("SPED_TABLES_MODO_BUILD", "full")
+if MODO not in modulos_por_modo.MODOS:
+    raise SystemExit("SPED_TABLES_MODO_BUILD inválido: %r" % MODO)
+_modo_json = os.path.join("build", "modo_%s" % MODO, "modo.json")
+os.makedirs(os.path.dirname(_modo_json), exist_ok=True)
+with open(_modo_json, "w", encoding="utf-8") as _fh:
+    _fh.write('{"modo": "%s"}\n' % MODO)
 
 # ------------------------------------------------- traduções do próprio Qt
 _traducoes_qt = os.path.join(os.path.dirname(PyQt6.__file__), "Qt6",
@@ -67,13 +85,15 @@ if not _qm:
 _recursos = [("icon.ico", "."),
              # a base de referência compilada (gerar_executavel.py a gera
              # de base/ antes do PyInstaller): leiautes, tabelas e guias
-             ("recursos/base_referencia.db", "recursos")]
+             ("recursos/base_referencia.db", "recursos"),
+             # o modo deste executável (`config.modo_embutido`)
+             (_modo_json, "recursos")]
 _opcionais = [("correlacoes_cfop.json", ".")]
 _recursos += [(o, d) for o, d in _opcionais if os.path.isfile(o)]
 
 # módulos do Python e do PyQt6 que o programa não importa em caminho nenhum
 _EXCLUIR = [
-    "ssl", "_ssl", "_hashlib", "lzma", "_lzma", "bz2", "_bz2",
+    "lzma", "_lzma", "bz2", "_bz2",
     "compression.zstd", "_zstd", "tkinter", "_tkinter", "unittest",
     "pydoc", "pydoc_data", "doctest", "lib2to3", "idlelib", "turtle",
     "turtledemo", "ensurepip", "venv", "curses", "_curses",
@@ -81,7 +101,7 @@ _EXCLUIR = [
     "PyQt6.QtOpenGL", "PyQt6.QtOpenGLWidgets", "PyQt6.QtPrintSupport",
     "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtMultimedia", "PyQt6.QtSql",
     "PyQt6.QtXml", "PyQt6.QtTest", "PyQt6.QtWebEngineCore",
-]
+] + modulos_por_modo.EXCLUIR[MODO]
 
 # Qt: DLLs que nenhum módulo usado carrega, e os plugins que ficam
 _QT_FORA = ("opengl32sw.dll", "d3dcompiler_47.dll", "qt6pdf", "qt6network",
@@ -90,7 +110,7 @@ _QT_FORA = ("opengl32sw.dll", "d3dcompiler_47.dll", "qt6pdf", "qt6network",
 _PLUGINS_FICAM = {"platforms/qwindows.dll",
                   "styles/qmodernwindowsstyle.dll",
                   "imageformats/qico.dll"}
-_PYTHON_FORA = ("libssl-", "libcrypto-")
+_PYTHON_FORA = tuple(modulos_por_modo.DLLS_FORA[MODO])
 
 
 def _desnecessario(destino):
@@ -102,7 +122,7 @@ def _desnecessario(destino):
         return d.split("/qt6/plugins/", 1)[1] not in _PLUGINS_FICAM
     if nome.startswith(_QT_FORA) or nome in _QT_FORA:
         return True
-    return nome.startswith(_PYTHON_FORA)
+    return bool(_PYTHON_FORA) and nome.startswith(_PYTHON_FORA)
 
 
 a = Analysis(
@@ -134,7 +154,7 @@ def _manifesto():
     linhas += ["%9.1f KB  %s" % (tam(t) / 1e3, t[0])
                for t in sorted(_fora, key=lambda t: -tam(t))]
     os.makedirs("build", exist_ok=True)
-    with open(os.path.join("build", "manifesto_executavel.txt"), "w",
+    with open(os.path.join("build", "manifesto_%s.txt" % MODO), "w",
               encoding="utf-8") as fh:
         fh.write("\n".join(linhas) + "\n")
 
@@ -148,7 +168,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='SPED Tables',
+    name=modulos_por_modo.NOMES[MODO],
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
