@@ -70,6 +70,9 @@ ACOES = (
          atalho="SaveAs"),
     Acao("act_fechar", "Fechar arquivo", "fechar_arquivo", ARQUIVO, BARRA,
          separador=True),
+    # Quick Support: da grade de registros de volta à tela das ferramentas
+    Acao("act_ferramentas", "Ferramentas na tela", "mostrar_ferramentas",
+         ARQUIVO, BARRA, modos=(_modos.QUICK,)),
     # Empresas fica na barra, não dentro do menu: é o cadastro que dá
     # sentido às rotinas e funciona sem nenhum arquivo aberto
     Acao("act_empresas", "Empresas", "mostrar_empresas", SEMPRE, BARRA,

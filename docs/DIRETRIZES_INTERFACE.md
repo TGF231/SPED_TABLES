@@ -266,6 +266,13 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
   subjanela se confundia com a janela de trás.
 - Ficam com a moldura do Windows: a espera com *Cancelar*
   (`QProgressDialog`) e os seletores de arquivo.
+- **No Quick Support não há subjanela de ferramenta.** A tela
+  (`telas/inicio_rapido.py`, `InicioRapido`) é o *anfitrião de
+  ferramentas* da janela: `abrir_janela` põe o diálogo como painel à
+  direita dos botões (cartão por etapa — Conferir, Corrigir, Recalcular,
+  Gerar —, botões saídos da tabela de ações) e `informar` escreve na área
+  de resultado embaixo, com os botões da etapa seguinte. Nenhum diálogo
+  muda para isso; pergunta modal continua modal.
 - Painel de resultado é **sumário**: uma linha por verificação, com
   quantos casos e o botão que corrige; a lista detalhada fica atrás de *Ver
   ocorrências*.

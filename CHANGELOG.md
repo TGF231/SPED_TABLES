@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.1.0-dev.37] — 2026-12-11
+
+### Adicionado
+- **Quick Support: as ferramentas em botões na tela** (parte C do plano
+  dos modos). Sem arquivo, a tela convida a abrir ou soltar um SPED. Com
+  arquivo, uma faixa com o leiaute, o período e a empresa do 0000
+  (*Salvar*, *Fechar*, *Ver registros*), um cartão por etapa — *Conferir*,
+  *Corrigir*, *Recalcular*, *Gerar* — com um botão por ferramenta que vale
+  para o leiaute aberto, e, ao lado, o painel onde a ferramenta abre.
+  **Nenhuma ferramenta vira janela:** o diálogo entra na tela
+  (`comum.abrir_janela` com anfitrião, `telas/inicio_rapido.py`) e o aviso
+  de resultado aparece embaixo, com o botão da etapa seguinte. *Ver
+  registros* mostra a grade; *Ferramentas na tela*, na barra, volta.
+- **Quick Support sem cadastro:** a empresa da sessão sai do arquivo
+  (`empresas.empresa_do_arquivo`: CNPJ, nome e UF do 0000, regime de
+  PIS/COFINS do 0110) e nunca vai para o `empresas.json`. Em *Empresa e
+  rotinas* o regime continua editável e vale enquanto o arquivo está
+  aberto; o botão *Gravar cadastro* e as fontes de XML não aparecem.
+
 ## [1.1.0-dev.36] — 2026-12-11
 
 ### Adicionado

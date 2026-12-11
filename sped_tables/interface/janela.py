@@ -122,6 +122,10 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         # blocos — ele não é um bloco do arquivo, é o cadastro.
         self.pilha = QStackedWidget()
         self.tela_inicial = inicio.criar(self.modo, self)
+        if hasattr(self.tela_inicial, "recebe"):
+            # Quick Support: as ferramentas abrem dentro da tela
+            self.anfitriao_de_ferramentas = self.tela_inicial
+        self._vendo_registros = False
         self.pilha.addWidget(self.tela_inicial)      # 0
         self.pilha.addWidget(self.tabs_topo)         # 1
         self.painel_empresas = PainelEmpresas(self)
@@ -133,12 +137,29 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         if not hasattr(self, "pilha"):
             return
         if self.doc is None:
+            self._vendo_registros = False
+            self.tela_inicial.recarregar()
+            self.pilha.setCurrentIndex(0)
+        elif not self.modo.tem_cadastro and not self._vendo_registros:
+            # Quick Support: com arquivo, a tela das ferramentas
             self.tela_inicial.recarregar()
             self.pilha.setCurrentIndex(0)
         else:
             self.pilha.setCurrentIndex(1)
         if hasattr(self, "act_empresas") and self.act_empresas.isChecked():
             self.act_empresas.setChecked(False)
+
+    def ver_registros(self):
+        """Quick Support: a grade de registros, no lugar das ferramentas."""
+        self._vendo_registros = True
+        self.mostrar_editor()
+
+    def mostrar_ferramentas(self):
+        """Quick Support: de volta à tela das ferramentas."""
+        self._vendo_registros = False
+        if self.doc is not None and hasattr(self, "pilha") \
+                and self.pilha.currentWidget() is not self.tela_inicial:
+            self.mostrar_editor()
 
     def dimensionar_para_a_tela(self):
         """Tamanho inicial conforme a resolução disponível.

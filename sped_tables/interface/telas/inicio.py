@@ -4,13 +4,15 @@
 `criar` é o único ponto em que a janela escolhe a tela: cada modo tem a sua
 (Quick Support, Companion, Full System) e todas respondem a `recarregar()`.
 Enquanto uma tela de modo não existe, o modo usa a do Full System — a de
-antes dos modos."""
+antes dos modos. A do Quick Support é também o anfitrião de ferramentas da
+janela (`comum.abrir_janela`)."""
 
 from sped_tables.dominio import modos
 from sped_tables.interface.telas.inicial import TelaInicial
+from sped_tables.interface.telas.inicio_rapido import InicioRapido
 
 CLASSES = {
-    modos.QUICK: TelaInicial,
+    modos.QUICK: InicioRapido,
     modos.COMPANION: TelaInicial,
     modos.FULL: TelaInicial,
 }

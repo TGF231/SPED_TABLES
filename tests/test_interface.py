@@ -459,6 +459,139 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    # ------------------------------------------ tela do Quick Support
+    def _botoes_esperados(self, j):
+        from sped_tables.interface import acoes
+        layout = j.doc.layout
+        menus = (acoes.MENU_CONFERIR, acoes.MENU_CORRIGIR,
+                 acoes.MENU_RECALCULAR, acoes.MENU_GERAR)
+        return {a.atributo for a in acoes.visiveis(modo="quick")
+                if a.onde in menus and acoes.aparece(a, layout)
+                and acoes.habilitada(a, layout, False)}
+
+    def test_quick_sem_arquivo_mostra_zona_de_abrir(self):
+        from sped_tables.interface.telas.inicio_rapido import InicioRapido
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self.ed.JanelaPrincipal()
+            tela = j.tela_inicial
+            self.assertIsInstance(tela, InicioRapido)
+            self.assertIs(j.pilha.currentWidget(), tela)
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_abrir)
+            self.assertTrue(tela.acceptDrops())
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_quick_com_arquivo_mostra_um_botao_por_acao_habilitada(self):
+        for montador in (icms_basico(), contrib_basico()):
+            with self.subTest(leiaute=montador.layout), \
+                    PastaTemporaria() as p, mock.patch.dict(
+                        os.environ, {"SPED_TABLES_DADOS": p,
+                                     "SPED_TABLES_MODO": "quick"}):
+                j = self._quick_com_arquivo(p, montador)
+                tela = j.tela_inicial
+                self.assertIs(j.pilha.currentWidget(), tela)
+                self.assertIs(tela.paginas.currentWidget(),
+                              tela.pag_arquivo)
+                self.assertEqual(set(tela.botoes), self._botoes_esperados(j))
+                self.assertNotIn("act_empresas", tela.botoes)
+                j.sessao.alterado = False
+                j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_clicar_no_botao_abre_a_ferramenta_na_propria_tela(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            janelas_antes = set(QApplication.topLevelWidgets())
+            j.tela_inicial.botoes["act_alterar_pis_cofins"].click()
+            dlg = j._janelas["DialogoAlterarPisCofins"]
+            self.assertFalse(dlg.isWindow())
+            self.assertIs(dlg.parent(), j.tela_inicial.area_painel)
+            self.assertIn("PIS/COFINS", j.tela_inicial.lbl_painel.text())
+            novas = {w for w in QApplication.topLevelWidgets()
+                     if w.isVisible()} - janelas_antes
+            self.assertEqual(novas, set())
+            dlg.reject()
+            self.assertIs(j.tela_inicial.area_painel.currentWidget(),
+                          j.tela_inicial.painel_vazio)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_ver_registros_alterna_e_volta(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            j.tela_inicial.b_registros.click()
+            self.assertIs(j.pilha.currentWidget(), j.tabs_topo)
+            self.assertTrue(j.act_ferramentas.isEnabled())
+            j.act_ferramentas.trigger()
+            self.assertIs(j.pilha.currentWidget(), j.tela_inicial)
+            # abrir uma ferramenta estando na grade volta para a tela
+            j.tela_inicial.b_registros.click()
+            j.act_alterar_pis_cofins.trigger()
+            self.assertIs(j.pilha.currentWidget(), j.tela_inicial)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_resultado_aparece_na_tela(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            j.act_alterar_pis_cofins.trigger()
+            dlg = j._janelas["DialogoAlterarPisCofins"]
+            dlg.cb_tipo.setCurrentIndex(1)
+            dlg.ed_notas.setText("1")
+            dlg.ed_cst_para.setText("70")
+            dlg.rb_base[2].setChecked(True)
+            dlg.accept()
+            tela = j.tela_inicial
+            self.assertFalse(tela.cx_resultado.isHidden())
+            self.assertIn("1 item(ns) alterado(s)",
+                          tela.lbl_resultado.text())
+            self.assertIn("Recalcular bloco M…",
+                          [b.text() for b in tela.botoes_resultado()])
+            self.assertNotIn("informar:Alterar PIS/COFINS", j._janelas)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_arquivo_fechado_com_painel_aberto_nao_quebra(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            j.act_alterar_pis_cofins.trigger()
+            dlg = j._janelas["DialogoAlterarPisCofins"]
+            j.sessao.alterado = False
+            self.assertTrue(j.fechar_arquivo())
+            self.assertNotIn("DialogoAlterarPisCofins", j._janelas)
+            self.assertIs(j.tela_inicial.paginas.currentWidget(),
+                          j.tela_inicial.pag_abrir)
+            self.assertTrue(j.tela_inicial.cx_resultado.isHidden())
+            del dlg
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_nenhum_cadastro_e_pedido_no_quick(self):
+        from sped_tables.interface.telas.empresas import PainelEmpresas
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            for atributo in j.tela_inicial.botoes:
+                self.assertNotIn(atributo, ("act_empresas",))
+            self.assertNotIsInstance(j.pilha.currentWidget(), PainelEmpresas)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_janela_nasce(self):
         j = self.ed.JanelaPrincipal()
         self.assertTrue(hasattr(j, "act_abrir_pva"))
@@ -1404,6 +1537,40 @@ class TestJanela(unittest.TestCase):
                 j.alterado = False
                 j.close()
 
+    def test_todas_as_acoes_no_quick(self):
+        """No Quick Support cada ação abre dentro da tela (anfitrião) e
+        roda sem exceção — e nada vai para o cadastro de empresas."""
+        for montador in (icms_basico(), contrib_basico()):
+            with self.subTest(layout=montador.layout), \
+                    PastaTemporaria() as p, mock.patch.dict(
+                        os.environ, {"SPED_TABLES_DADOS": p,
+                                     "SPED_TABLES_MODO": "quick"}):
+                del self.erros[:]
+                j = self.ed.JanelaPrincipal()
+                self.assertTrue(j.abrir_caminho(montador.gravar(p)))
+                _esperar()
+                acoes = sorted(n for n in vars(j)
+                               if n.startswith("act_")
+                               and n not in FORA_DO_TESTE + POR_ULTIMO)
+                acoes += [n for n in POR_ULTIMO if hasattr(j, n)]
+                disparadas = 0
+                for nome in acoes:
+                    acao = getattr(j, nome)
+                    if acao.isEnabled():
+                        acao.trigger()
+                        disparadas += 1
+                        _esperar(50)
+                    self.assertEqual(self.erros, [],
+                                     "%s:\n%s" % (nome, self._falhas()))
+                self.assertGreater(disparadas, 18)
+                self.assertFalse(os.path.exists(
+                    os.path.join(p, "empresas.json")))
+                for dlg in QApplication.topLevelWidgets():
+                    if dlg is not j:
+                        dlg.close()
+                j.alterado = False
+                j.close()
+
 
 @unittest.skipUnless(TEM_QT, "PyQt6 não instalado")
 class TestTabelaDeAcoes(unittest.TestCase):
@@ -1430,14 +1597,15 @@ class TestTabelaDeAcoes(unittest.TestCase):
         for menu in self.janela._menus.values():
             alcancaveis |= set(menu.actions())
         alcancaveis |= set(self.janela.toolbar.actions())
-        for a in self.acoes.ACOES:
+        # as ações do modo da janela (as de outro modo nem existem nela)
+        for a in self.acoes.visiveis(modo=self.janela.modo.id):
             if a.onde == self.acoes.OCULTA:
                 continue
             with self.subTest(acao=a.atributo):
                 self.assertIn(getattr(self.janela, a.atributo), alcancaveis)
 
     def test_sem_arquivo_so_o_que_nao_precisa_de_arquivo(self):
-        for a in self.acoes.ACOES:
+        for a in self.acoes.visiveis(modo=self.janela.modo.id):
             with self.subTest(acao=a.atributo):
                 self.assertEqual(getattr(self.janela, a.atributo).isEnabled(),
                                  a.quando == self.acoes.SEMPRE)
