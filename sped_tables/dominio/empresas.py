@@ -19,6 +19,7 @@ Sem dependência de GUI: a interface lê e grava por estas funções.
 
 from dataclasses import asdict, dataclass, field, fields
 
+from sped_tables.dominio import fontes_xml
 from sped_tables.dominio.sped_model import _fmt_aliq, so_digitos
 
 
@@ -164,6 +165,9 @@ class Empresa:
     cst_compra_st: str = "60"
     # ---- código de receita do ICMS a recolher (E116), da tabela da UF
     cod_rec_icms: str = ""
+    # ---- onde ficam os XMLs da empresa: `[{"tipo", "destino"}]`, ver
+    # `fontes_xml` (pastas e conexões do ERP, combináveis)
+    fontes_xml: list = field(default_factory=list)
 
     def __post_init__(self):
         """Normaliza as alíquotas na entrada — de qualquer origem: cadastro
@@ -183,6 +187,7 @@ class Empresa:
         compra_st = str(self.cst_compra_st or "").strip()
         self.cst_compra_st = compra_st.zfill(2)[-2:] if compra_st else ""
         self.converter_csosn = bool(self.converter_csosn)
+        self.fontes_xml = fontes_xml.validas(self.fontes_xml)
 
     def cst_do_csosn(self, csosn, cfop):
         """CST de 3 dígitos que a empresa escritura no lugar do `csosn`, ou
