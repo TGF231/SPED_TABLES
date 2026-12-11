@@ -313,6 +313,72 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_full_le_a_pasta_organizada_sem_perguntar(self):
+        from tests.fabrica import CNPJ_TESTE, nfe_xml
+        from sped_tables.dominio import organizacao_xml as org_mod
+        from sped_tables.infra import config
+        from sped_tables.interface import comum
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "full"}):
+            raiz = os.path.join(p, "xmls")
+            pasta = os.path.join(raiz, CNPJ_TESTE, "2026-08")
+            os.makedirs(pasta)
+            with open(os.path.join(pasta, "1.xml"), "w",
+                      encoding="utf-8") as fh:
+                fh.write(nfe_xml())
+            config.definir_organizacao_xml(org_mod.Organizacao(
+                org_mod.APPDATA, os.path.join(p, "entrada"), raiz, 60))
+            j = self._arquivo_com_fontes(p, [])
+            with mock.patch.object(
+                    QFileDialog, "getExistingDirectory",
+                    staticmethod(lambda *a, **k: self.fail("perguntou"))):
+                lote = comum.ler_pasta_xml(j, "XMLs", "Pasta")
+            self.assertEqual(len(lote.nfes), 1)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_full_mostra_xmls_de_entrada_e_organiza(self):
+        from tests.fabrica import CNPJ_TESTE, nfe_xml
+        from sped_tables.dominio import organizacao_xml as org_mod
+        from sped_tables.infra import cadastro, config
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.interface.controladores import gerais
+        avisos = []
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "full"}):
+            entrada = os.path.join(p, "entrada")
+            os.makedirs(entrada)
+            with open(os.path.join(entrada, "1.xml"), "w",
+                      encoding="utf-8") as fh:
+                fh.write(nfe_xml())
+            cadastro.salvar_empresas(
+                {CNPJ_TESTE: emp_mod.Empresa(cnpj=CNPJ_TESTE)})
+            config.definir_organizacao_xml(org_mod.Organizacao(
+                org_mod.APPDATA, entrada, os.path.join(p, "xmls"), 60))
+            j = self.ed.JanelaPrincipal()
+            self.assertIn("1 XML", j.tela_inicial.lbl_entrada.text())
+            with mock.patch.object(gerais, "informar",
+                                   lambda *a, **k: avisos.append(a[2])):
+                j.organizar_xmls()
+                _esperar()
+            self.assertEqual(os.listdir(entrada), [])
+            self.assertIn("1 XML(s) organizado(s)", avisos[0])
+            self.assertIn("0 XML", j.tela_inicial.lbl_entrada.text())
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_quick_e_companion_nao_mostram_xmls_de_entrada(self):
+        for modo in ("quick", "companion"):
+            with self.subTest(modo=modo), PastaTemporaria() as p:
+                j = self._janela_no_modo(modo, p)
+                self.assertIsNone(getattr(j.tela_inicial, "lbl_entrada",
+                                          None))
+                self.assertFalse(hasattr(j, "act_organizar_xmls"))
+                j.close()
+
     def test_janela_nasce(self):
         j = self.ed.JanelaPrincipal()
         self.assertTrue(hasattr(j, "act_abrir_pva"))
@@ -1403,6 +1469,36 @@ class TestEditorFontes(unittest.TestCase):
                                staticmethod(lambda *a, **k: 0)) as _m:
             ed.adicionar_conexao()
         self.assertEqual(ed.fontes(), [])
+
+
+class TestPainelOrganizacao(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = _app()
+
+    def test_painel_de_organizacao_avisa_abaixo_de_5_anos(self):
+        from sped_tables.dominio import organizacao_xml as org_mod
+        from sped_tables.interface.dialogos.organizacao_xml import (
+            PainelOrganizacao)
+        with PastaTemporaria() as p, \
+                mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p}):
+            painel = PainelOrganizacao()
+            self.assertIsNone(painel.organizacao())     # sem pasta
+            painel.mostrar(org_mod.Organizacao(
+                org_mod.NA_ENTRADA, r"C:\Entrada", r"C:\Entrada", 60))
+            self.assertTrue(painel.lbl_aviso.isHidden())
+            painel.sp_meses.setValue(24)
+            self.assertFalse(painel.lbl_aviso.isHidden())
+            self.assertIn("5 anos", painel.lbl_aviso.text())
+            org = painel.organizacao()
+            self.assertEqual((org.estrategia, org.raiz, org.retencao_meses),
+                             (org_mod.NA_ENTRADA, r"C:\Entrada", 24))
+            painel.rb_appdata.setChecked(True)
+            painel.ck_nunca.setChecked(True)
+            org = painel.organizacao()
+            self.assertEqual(org.raiz, os.path.join(p, "xmls"))
+            self.assertIsNone(org.retencao_meses)
+            self.assertTrue(painel.lbl_aviso.isHidden())
 
 
 class TestInicializacao(unittest.TestCase):

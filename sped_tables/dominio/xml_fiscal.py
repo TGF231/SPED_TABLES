@@ -780,3 +780,31 @@ def ler_arquivos_da_empresa(itens):
             continue
         saida.append(ler_bruto_da_empresa(bruto, caminho, cnpj, da_empresa))
     return saida
+
+
+_DATA_EMISSAO = re.compile(r"<(?:\w+:)?d(?:hEmi|Emi)>\s*(\d{4})-(\d{2})")
+
+
+def sondar_arquivos(caminhos):
+    """`[(Sonda ou None, mês AAAA-MM da emissão ou '')]` de cada caminho —
+    o que a organização dos XMLs precisa, sem ler o XML inteiro. Unidade
+    de trabalho da leitura em paralelo: erro de leitura vira `(None, '')`."""
+    saida = []
+    for caminho in caminhos:
+        try:
+            with open(caminho, "rb") as fh:
+                bruto = fh.read(JANELA_SONDA)
+        except OSError:
+            saida.append((None, ""))
+            continue
+        sonda = sondar(bruto)
+        mes = ""
+        if sonda is not None:
+            chave = sonda.chave or ""
+            if re.fullmatch(r"\d{44}", chave):
+                mes = "20%s-%s" % (chave[2:4], chave[4:6])
+            else:
+                m = _DATA_EMISSAO.search(bruto.decode("latin-1"))
+                mes = "%s-%s" % m.groups() if m else ""
+        saida.append((sonda, mes))
+    return saida

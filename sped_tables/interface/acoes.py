@@ -177,6 +177,11 @@ ACOES = (
          SEMPRE, MENU_CONFIG),
     Acao("act_modo", "Modo de execução…", "escolher_modo", SEMPRE,
          MENU_CONFIG),
+    Acao("act_organizacao_xml", "Organização dos XMLs…",
+         "configurar_organizacao_xml", SEMPRE, MENU_CONFIG,
+         modos=(_modos.FULL,)),
+    Acao("act_organizar_xmls", "Organizar XMLs de entrada",
+         "organizar_xmls", SEMPRE, MENU_GERAR, modos=(_modos.FULL,)),
 
     # ---- barra, depois de Ferramentas: o fim do caminho
     Acao("act_abrir_pva", "Abrir no PVA", "abrir_no_pva", COM_PVA, BARRA),

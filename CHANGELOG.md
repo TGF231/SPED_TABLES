@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0-dev.36] — 2026-12-11
+
+### Adicionado
+- **Organização dos XMLs no Full System** (parte H do plano dos modos).
+  *Configurações → Organização dos XMLs…* aponta a **pasta de entrada**
+  onde os XMLs chegam soltos, a estratégia — organizar na própria pasta ou
+  recortar para a pasta `xmls` dos dados do programa — e o prazo de guarda
+  (em meses, ou nunca; abaixo de 5 anos aparece um aviso). *Gerar →
+  Organizar XMLs de entrada* (e o cartão **XMLs de entrada** da tela
+  inicial, com quantos esperam) os separa em `<CNPJ>/<AAAA-MM>/`, pelo mês
+  da emissão (`dominio/organizacao_xml.py`, `aplicacao/organizacao_xml.py`).
+  - Nota entre duas empresas cadastradas vai para as duas; de empresa não
+    cadastrada, para `_sem_empresa/`; XML que não se reconhece fica na
+    entrada e é listado.
+  - **Mover nunca perde arquivo:** copia, confere tamanho e SHA-256 e só
+    então apaga a origem. Mesmo nome com o mesmo conteúdo apaga a cópia
+    repetida; com conteúdo diferente, guarda os dois e aponta.
+  - **Apagar pelo prazo nunca é silencioso:** a lista do que sairia
+    aparece antes e só sai com confirmação, e só da parte organizada.
+- No Full System com a organização ligada, a leitura de XMLs do arquivo
+  aberto usa a pasta organizada da empresa sem perguntar — só ela é aberta.
+
 ## [1.1.0-dev.35] — 2026-12-11
 
 ### Adicionado

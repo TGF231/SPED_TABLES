@@ -116,6 +116,14 @@ que aparece em duas, e — com o arquivo aberto — **só lê os XMLs da empresa
 do arquivo**, então uma pasta geral com os XMLs de todos os clientes serve.
 Uma fonte que não pôde ser lida não impede as outras; o aviso diz qual.
 
+No **Full System**, *Configurações → Organização dos XMLs…* aponta a pasta
+onde os XMLs de todos os clientes chegam soltos. *Organizar XMLs de
+entrada* (ou o cartão **XMLs de entrada** da tela inicial) os separa por
+CNPJ e mês da emissão — na própria pasta ou na pasta de dados do programa —
+e, ao abrir o SPED de uma empresa, só a pasta dela é lida. O prazo de
+guarda é livre (com aviso abaixo de 5 anos), e nada é apagado sem a lista
+e a confirmação.
+
 ## 3. Como usar
 
 O topo da janela tem dois modos: **📋 Modo Tabela** (edição mestre-detalhe por

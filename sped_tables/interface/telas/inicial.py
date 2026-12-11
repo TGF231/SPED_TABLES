@@ -10,7 +10,9 @@ from PyQt6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from sped_tables.infra import cadastro
+from sped_tables.aplicacao import organizacao_xml as org_xml
+from sped_tables.dominio import modos
+from sped_tables.infra import cadastro, config
 from sped_tables.dominio import empresas as emp_mod
 from sped_tables.infra import arquivos as arq_mod
 from sped_tables.interface import tema_tokens as megui
@@ -128,6 +130,28 @@ class TelaInicial(QWidget):
         vp.addWidget(self.lbl_pend, 1)
         base.addWidget(quadro, 2)
 
+        # XMLs de entrada: só no Full System, que organiza por empresa
+        self.lbl_entrada = None
+        modo = getattr(self.janela, "modo", None)
+        if modo is not None and modo.id == modos.FULL:
+            quadro = cartao()
+            vx = QVBoxLayout(quadro)
+            vx.addWidget(self._subtitulo("XMLs de entrada"))
+            self.lbl_entrada = QLabel("")
+            self.lbl_entrada.setWordWrap(True)
+            vx.addWidget(self.lbl_entrada, 1)
+            linha = QHBoxLayout()
+            self.b_organizar = QPushButton("Organizar agora")
+            self.b_organizar.clicked.connect(
+                lambda: self.janela.organizar_xmls())
+            linha.addWidget(self.b_organizar)
+            b = QPushButton("Configurar…")
+            b.clicked.connect(lambda: self.janela.configurar_organizacao_xml())
+            linha.addWidget(b)
+            linha.addStretch(1)
+            vx.addLayout(linha)
+            base.addWidget(quadro, 1)
+
         quadro = cartao()
         va = QVBoxLayout(quadro)
         va.addWidget(self._subtitulo("Atalhos"))
@@ -186,6 +210,22 @@ class TelaInicial(QWidget):
         definir_papel(self.numeros["pendencias"][1],
                       "aviso" if n_pend else "dica")
         self._montar_pendencias(pend)
+        self._montar_entrada()
+
+    def _montar_entrada(self):
+        if self.lbl_entrada is None:
+            return
+        org = config.organizacao_xml()
+        if org is None:
+            self.lbl_entrada.setText(
+                "Aponte a pasta onde os XMLs chegam: o programa os separa "
+                "por empresa e mês, e cada apuração lê só os da empresa.")
+            self.b_organizar.setEnabled(False)
+            return
+        n = org_xml.esperando(org)
+        self.lbl_entrada.setText("%d XML(s) esperando em %s"
+                                 % (n, org.pasta_entrada))
+        self.b_organizar.setEnabled(bool(n))
 
     def _montar_recentes(self):
         """Um cartão por arquivo recente, com o botão de abrir; o último é

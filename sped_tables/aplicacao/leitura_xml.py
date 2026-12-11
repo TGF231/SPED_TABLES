@@ -87,6 +87,17 @@ def ler_fontes(fontes, cnpj, periodo=None, progresso=None, cancelar=None,
     return lote
 
 
+def fontes_organizadas(org, cnpj):
+    """No Full System com a organização ligada, a pasta já organizada da
+    empresa (`<raiz>/<CNPJ>`) — vazio sem organização ou sem a pasta."""
+    if org is None:
+        return []
+    import os
+    from sped_tables.dominio.fontes_xml import FonteXml
+    pasta = os.path.join(org.raiz, cnpj)
+    return [FonteXml("pasta", pasta)] if os.path.isdir(pasta) else []
+
+
 def descrever(fontes, lote):
     """O que a tela mostra do lote lido por fontes: de onde, quantos
     documentos, quantos repetidos, quantos de outras empresas e quantas

@@ -18,9 +18,11 @@ from sped_tables.dominio import revisao as rev
 from sped_tables.dominio import validacao
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.aplicacao import montagem
+from sped_tables.aplicacao import organizacao_xml as org_xml
 from sped_tables.dominio.empresas import dados_do_arquivo
 from sped_tables.infra import assistente_estado, cadastro, config
 from sped_tables.infra import versoes
+from sped_tables.infra.paralelo import Cancelado
 from sped_tables.infra import memoria as memoria_infra
 from sped_tables.interface.comum import (abrir_janela, calcular,
                                          em_segundo_plano, informar,
@@ -28,6 +30,8 @@ from sped_tables.interface.comum import (abrir_janela, calcular,
                                          lista_de_mudancas,
                                          ler_pasta_xml)
 from sped_tables.interface.dialogos.modo import DialogoModo
+from sped_tables.interface.dialogos.organizacao_xml import (
+    DialogoOrganizacao)
 from sped_tables.interface.dialogos.base_referencia import (
     DialogoBaseReferencia)
 from sped_tables.interface.dialogos.cadastro import (
@@ -173,6 +177,67 @@ class ControladorGerais:
                      "O modo %s foi gravado. Feche e abra o programa para "
                      "ele valer." % modos.por_id(novo).rotulo)
         abrir_janela(self, dlg, ao_aceitar=aplicar)
+
+    def configurar_organizacao_xml(self):
+        """Pasta de entrada, estratégia e prazo da organização dos XMLs
+        (Full System)."""
+        dlg = DialogoOrganizacao(config.organizacao_xml(), self)
+
+        def aplicar():
+            try:
+                config.definir_organizacao_xml(dlg.painel.organizacao())
+            except OSError as exc:
+                informar(self, "Organização dos XMLs",
+                         "Não foi possível gravar: %s" % exc)
+                return
+            self._recarregar_inicial()
+            informar(self, "Organização dos XMLs", "Organização gravada.",
+                     proximos=(("Organizar agora", self.organizar_xmls),))
+        abrir_janela(self, dlg, ao_aceitar=aplicar)
+
+    def organizar_xmls(self):
+        """Organiza a pasta de entrada por CNPJ e mês e, havendo XMLs além
+        do prazo de guarda, mostra a lista e pede confirmação para apagar."""
+        org = config.organizacao_xml()
+        if org is None:
+            self.configurar_organizacao_xml()
+            return
+        cnpjs = set(cadastro.carregar_empresas())
+        titulo = "Organizar XMLs"
+        try:
+            rel = em_segundo_plano(
+                self, titulo, "Organizando os XMLs…",
+                lambda prog, canc: org_xml.organizar(org, cnpjs, prog, canc))
+        except Cancelado:
+            self._recarregar_inicial()
+            return
+        except OSError as exc:
+            informar(self, titulo, "Não foi possível organizar: %s" % exc)
+            return
+        texto = rel.texto()
+        vencidos = org_xml.previa_retencao(org)
+        if vencidos:
+            exemplos = "\n".join("• " + os.path.relpath(c, org.raiz)
+                                  for c in vencidos[:10])
+            mais = ("\n• … e mais %d" % (len(vencidos) - 10)
+                    if len(vencidos) > 10 else "")
+            resp = QMessageBox.question(
+                self, titulo,
+                "%d XML(s) passaram do prazo de guarda (%d meses):\n\n%s%s"
+                "\n\nApagar esses arquivos? Não há como desfazer."
+                % (len(vencidos), org.retencao_meses, exemplos, mais),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if resp == QMessageBox.StandardButton.Yes:
+                texto += "\n\n%d XML(s) fora do prazo apagado(s)." % (
+                    org_xml.aplicar_retencao(org, vencidos))
+        self._recarregar_inicial()
+        informar(self, titulo, texto)
+
+    def _recarregar_inicial(self):
+        tela = getattr(self, "tela_inicial", None)
+        if tela is not None:
+            tela.recarregar()
 
     def mostrar_base_referencia(self):
         """A base de referência em uso (versão, data, origem, impressão

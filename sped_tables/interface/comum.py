@@ -12,10 +12,10 @@ from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QLabel,
 
 from sped_tables.aplicacao import erp as caso_erp
 from sped_tables.aplicacao import leitura_xml
-from sped_tables.dominio import fontes_xml
+from sped_tables.dominio import fontes_xml, modos
 from sped_tables.dominio.fontes_xml import FonteXml
 from sped_tables.dominio.sped_model import EntradaInvalida
-from sped_tables.infra import cadastro, dados
+from sped_tables.infra import cadastro, config, dados
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.infra import exportacao
 from sped_tables.version import APP_NAME
@@ -161,7 +161,7 @@ def ler_pasta_xml(pai, titulo, pergunta, reler=False):
     doc = getattr(pai, "doc", None)
     cfg = caso_erp.carregar() if doc is not None else None
     cnpj = caso_erp.cnpj(doc) if doc is not None else ""
-    fontes = [] if reler else _fontes_da_empresa(cnpj)
+    fontes = [] if reler else _fontes_da_empresa(cnpj, pai)
     if not fontes:
         conexoes = (caso_erp.conexoes_da_empresa(cfg, cnpj, "xmls")
                     if cfg is not None else [])
@@ -211,13 +211,21 @@ def ler_pasta_xml(pai, titulo, pergunta, reler=False):
     return lote
 
 
-def _fontes_da_empresa(cnpj):
-    """As fontes de XML que o cadastro da empresa guarda (vazio sem
-    cadastro ou sem fontes)."""
+def _fontes_da_empresa(cnpj, pai=None):
+    """As fontes de XML da empresa: no Full System com a organização
+    ligada, a pasta organizada dela; depois as do cadastro (vazio sem
+    nenhuma)."""
     if not cnpj:
         return []
+    fontes = []
+    modo = getattr(pai, "modo", None)
+    if modo is not None and modo.id == modos.FULL:
+        fontes += leitura_xml.fontes_organizadas(config.organizacao_xml(),
+                                                 cnpj)
     emp = cadastro.carregar_empresas().get(cnpj)
-    return fontes_xml.de_lista(emp.fontes_xml) if emp is not None else []
+    if emp is not None:
+        fontes += emp.fontes_xml
+    return fontes_xml.de_lista(fontes)
 
 
 def _status(pai, texto):

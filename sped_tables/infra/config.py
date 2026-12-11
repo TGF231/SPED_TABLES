@@ -90,6 +90,28 @@ def definir_modo(id_):
     gravar(modo=id_)
 
 
+def organizacao_xml():
+    """A organização dos XMLs do Full System (`organizacao_xml.Organizacao`)
+    gravada, ou None se não há (ou o gravado está incompleto)."""
+    from sped_tables.dominio import organizacao_xml as org_mod
+    bruto = ler().get("organizacao_xml")
+    if not isinstance(bruto, dict):
+        return None
+    meses = bruto.get("retencao_meses")
+    if bruto.get("estrategia") not in org_mod.ESTRATEGIAS \
+            or not bruto.get("pasta_entrada") or not bruto.get("raiz") \
+            or not (meses is None or isinstance(meses, int) and meses > 0):
+        return None
+    return org_mod.Organizacao(bruto["estrategia"], bruto["pasta_entrada"],
+                               bruto["raiz"], meses)
+
+
+def definir_organizacao_xml(org):
+    gravar(organizacao_xml={
+        "estrategia": org.estrategia, "pasta_entrada": org.pasta_entrada,
+        "raiz": org.raiz, "retencao_meses": org.retencao_meses})
+
+
 # ------------------------------------------------------------------- PVA
 def _tem_pva(raiz):
     return any(os.path.isdir(os.path.join(raiz, c["pasta"]))
