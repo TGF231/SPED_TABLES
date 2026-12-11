@@ -592,6 +592,59 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    # ---------------------------------------------------- Companion
+    def _companion(self, p, cnpj=None):
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.infra import cadastro
+        if cnpj:
+            cadastro.definir_empresa_unica(emp_mod.Empresa(cnpj=cnpj,
+                                                           nome="UNICA"))
+        return self.ed.JanelaPrincipal()
+
+    def test_companion_recusa_sped_de_outro_cnpj(self):
+        from sped_tables.interface.controladores import arquivo
+        avisos = []
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "companion"}), \
+                mock.patch.object(arquivo, "informar",
+                                  lambda *a, **k: avisos.append(a[2])):
+            j = self._companion(p, "00000000000191")
+            self.assertFalse(j.abrir_caminho(contrib_basico().gravar(p)))
+            self.assertIsNone(j.doc)
+            self.assertIn("11.222.333/0001-81", avisos[0])
+            self.assertIn("00.000.000/0001-91", avisos[0])
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_companion_aceita_o_sped_da_empresa(self):
+        from tests.fabrica import CNPJ_TESTE
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "companion"}):
+            j = self._companion(p, CNPJ_TESTE)
+            self.assertTrue(j.abrir_caminho(contrib_basico().gravar(p)))
+            self.assertIsNotNone(j.doc)
+            self.assertEqual(j._empresa_da_sessao().nome, "UNICA")
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_companion_sem_empresa_abre_e_oferece_o_cadastro(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "companion"}):
+            j = self._companion(p)
+            self.assertTrue(j.abrir_caminho(contrib_basico().gravar(p)))
+            _esperar()
+            self.assertIsNotNone(j.doc)
+            dlg = j._janelas.get("DialogoCadastroRapido")
+            self.assertIsNotNone(dlg)
+            self.assertIs(dlg.doc, j.doc)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_janela_nasce(self):
         j = self.ed.JanelaPrincipal()
         self.assertTrue(hasattr(j, "act_abrir_pva"))

@@ -186,6 +186,28 @@ class Sessao:
             return None, "Não foi possível arquivar a cópia interna: %s" % exc
 
 
+def cnpj_do_caminho(caminho, linhas=64):
+    """O CNPJ do 0000 lido das primeiras linhas do arquivo, sem carregá-lo
+    inteiro ('' se não achar) — o Companion confere a empresa **antes** de
+    abrir. O CNPJ é o primeiro campo de 14 dígitos válido do 0000 (a
+    posição muda de um leiaute para o outro)."""
+    from sped_tables.dominio import empresas
+    try:
+        with open(caminho, "rb") as fh:
+            for _n, bruto in zip(range(linhas), fh):
+                linha = bruto.decode("latin-1").strip()
+                if not linha.startswith("|0000|"):
+                    continue
+                for campo in linha.split("|")[2:]:
+                    if len(campo) == 14 and campo.isdigit() \
+                            and empresas.cnpj_valido(campo):
+                        return campo
+                return ""
+    except OSError:
+        pass
+    return ""
+
+
 def comparar_versoes(cnpj, layout, periodo, a, b):
     """O que mudou da versão `a` para a `b` do período."""
     caminhos = []

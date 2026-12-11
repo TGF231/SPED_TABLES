@@ -57,6 +57,25 @@ def salvar_empresas(mapa, caminho=None):
 
 
 # ------------------------------------------------------ correlações CFOP
+# ---------------------------------------------- Companion: uma empresa só
+def empresa_unica():
+    """A empresa do Companion: a do `companion_cnpj` da configuração, se
+    ela ainda está no cadastro (apagada, é como se não houvesse)."""
+    from sped_tables.infra import config
+    cnpj = str(config.ler().get("companion_cnpj") or "")
+    return carregar_empresas().get(cnpj) if cnpj else None
+
+
+def definir_empresa_unica(empresa):
+    """Grava a empresa no cadastro e a marca como a do Companion. Trocar
+    de empresa é decisão da pessoa: quem pergunta é a interface."""
+    from sped_tables.infra import config
+    mapa = carregar_empresas()
+    mapa[empresa.cnpj] = empresa
+    salvar_empresas(mapa)
+    config.gravar(companion_cnpj=empresa.cnpj)
+
+
 def caminho_correlacoes(caminho=None):
     return caminho or dados.caminho(ARQUIVO_CORRELACOES)
 

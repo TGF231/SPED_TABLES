@@ -14,6 +14,10 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.aplicacao import envio_pva
+from sped_tables.aplicacao import sessao as sessao_mod
+from sped_tables.dominio import empresas as emp_mod
+from sped_tables.dominio import modos
+from sped_tables.infra import cadastro
 from sped_tables.dominio.sped_model import LinhasInvalidas
 from sped_tables.version import APP_NAME
 from sped_tables.version import __version__
@@ -111,7 +115,23 @@ class ControladorArquivo:
         arrastar e soltar).
 
         Com o arquivo aberto alterado, pergunta antes: abrir outro por cima
-        descartava as alterações sem aviso."""
+        descartava as alterações sem aviso.
+
+        No Companion, SPED de outra empresa **não abre** (o aviso diz os
+        dois CNPJ); sem empresa cadastrada, abre e oferece o cadastro
+        rápido já com ele."""
+        unica = None
+        if self.modo.id == modos.COMPANION:
+            unica = cadastro.empresa_unica()
+            cnpj = sessao_mod.cnpj_do_caminho(caminho)
+            if unica is not None and cnpj and cnpj != unica.cnpj:
+                informar(self, "Abrir arquivo",
+                         "Este arquivo é do CNPJ %s, e o programa acompanha "
+                         "a empresa %s (%s). Ele não foi aberto.\n\nPara "
+                         "trocar de empresa, reabra o instalador."
+                         % (emp_mod.formatar_cnpj(cnpj), unica.nome,
+                            emp_mod.formatar_cnpj(unica.cnpj)))
+                return False
         nome = os.path.basename(self.caminho or "") or "o arquivo aberto"
         if not self._resolver_alteracoes(
                 "Abrir arquivo",
@@ -125,7 +145,25 @@ class ControladorArquivo:
                                  "Não foi possível ler o arquivo:\n%s" % e)
             return False
         self._carregado(resultado)
+        if self.modo.id == modos.COMPANION and unica is None:
+            self._oferecer_cadastro_companion()
         return True
+
+    def _oferecer_cadastro_companion(self):
+        """Companion sem empresa: o cadastro rápido com o SPED aberto; o
+        que for gravado vira a empresa do programa."""
+        from sped_tables.interface.comum import abrir_janela
+        from sped_tables.interface.dialogos.cadastro_rapido import (
+            DialogoCadastroRapido)
+        dlg = DialogoCadastroRapido(self, doc=self.doc)
+
+        def aplicar():
+            if dlg.empresa is not None:
+                cadastro.definir_empresa_unica(dlg.empresa)
+                tela = getattr(self, "tela_inicial", None)
+                if tela is not None:
+                    tela.recarregar()
+        abrir_janela(self, dlg, ao_aceitar=aplicar)
 
     def _carregado(self, resultado):
         """Depois de abrir: abas, ações, título e o diagnóstico automático."""

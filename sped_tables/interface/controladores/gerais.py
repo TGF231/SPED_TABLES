@@ -194,6 +194,10 @@ class ControladorGerais:
                 self._empresa_quick = (
                     self.doc, emp_mod.empresa_do_arquivo(self.doc))
             return self._empresa_quick[1]
+        if self.modo.id == modos.COMPANION:
+            unica = cadastro.empresa_unica()
+            if unica is not None:
+                return unica
         emp, _ja = emp_mod.obter_ou_criar(cadastro.carregar_empresas(),
                                           self.doc)
         return emp
