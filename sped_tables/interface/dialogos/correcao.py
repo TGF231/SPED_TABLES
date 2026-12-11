@@ -34,7 +34,8 @@ class DialogoAlterarPisCofins(QDialog):
     TIPOS = [("Saídas", "saidas"), ("Entradas", "entradas"),
              ("Entradas e saídas", "todos")]
     BASES = [("Manter a base", "manter"),
-             ("Gerar pela operação (valor do item − desconto)", "gerar"),
+             ("Gerar pela operação (valor do item − desconto − ICMS)",
+              "gerar"),
              ("Zerar base e valor (CST sem contribuição ou sem crédito)",
               "zerar")]
 

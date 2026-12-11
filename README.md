@@ -365,8 +365,9 @@ os totais dos **C100**. Substitui o antigo *Trocar alíquotas*.
   filtra.
 - **Alterações:** novo CST (vale para PIS e COFINS), nova alíquota de PIS e de
   COFINS. Campo em branco não muda.
-- **Base de cálculo:** manter; gerar pela operação (`VL_ITEM − VL_DESC` no
-  C170, `VL_OPR − VL_DESC` no C175); ou zerar (base e valor zerados e a
+- **Base de cálculo:** manter; gerar pela operação (`VL_ITEM − VL_DESC −
+  VL_ICMS` no C170 — o ICMS não compõe a base —, `VL_OPR − VL_DESC` no C175,
+  que não traz o ICMS); ou zerar (base e valor zerados e a
   alíquota em branco, salvo se uma nova for informada) — para CST sem
   contribuição ou sem crédito.
 
@@ -1320,7 +1321,7 @@ As rotinas desta versão:
 | Crédito em CFOP que não dá direito | CST de crédito em CFOP fora da tabela 4.3.7 do PVA | Sim — troca o CST e zera o crédito |
 | CSOSN do Simples no CST do ICMS (os dois leiautes) | Entradas com CSOSN no `CST_ICMS` (C170 e, no ICMS/IPI, C190) | Sim, pelo cadastro — o C190 acompanha, e dois que passem a ter a mesma chave são somados |
 | Natureza da receita fora da tabela do CST | M410/M810 com código que não existe na tabela do CST do M400/M800 | Bebida fria vendida por empresa de **comércio** com CST 06 → **918** (Lei 13.097/2015), somando na linha que já existir; o resto é apontado para conferir o CST no ERP/PDV |
-| CST de PIS/COFINS em branco (entradas) | C170 de entrada sem `CST_PIS`/`CST_COFINS` | Sim — pelo regime, CFOP e NCM: cumulativo → CST sem crédito do cadastro; não-cumulativo → 73 (NCM monofásico/alíquota zero), CST sem crédito (CFOP fora da 4.3.7) ou 50 com base `VL_ITEM − VL_DESC` e a alíquota de crédito; dois regimes só aponta |
+| CST de PIS/COFINS em branco (entradas) | C170 de entrada sem `CST_PIS`/`CST_COFINS` | Sim — pelo regime, CFOP e NCM: cumulativo → CST sem crédito do cadastro; não-cumulativo → 73 (NCM monofásico/alíquota zero), CST sem crédito (CFOP fora da 4.3.7) ou 50 com base `VL_ITEM − VL_DESC − VL_ICMS` e a alíquota de crédito; dois regimes só aponta |
 | Código de receita em branco | E116 (ICMS) e M205/M605 (PIS/COFINS) sem `COD_REC` | Sim — E116 pelo cadastro; M205/M605 pelo campo do M200/M600 (08: 6912-01/5856-01; 12: 8109-02/2172-01) |
 
 **Toda rotina roda primeiro em conferência.** O relatório é navegável (duplo

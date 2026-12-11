@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.0-dev.33] — 2026-12-11
+
+### Corrigido
+- **A base de PIS/COFINS gerada pela operação desconta o ICMS** do item:
+  `VL_ITEM − VL_DESC − VL_ICMS` no C170 (o C175 não traz o ICMS e continua
+  `VL_OPR − VL_DESC`). Vale para o *Alterar CST e alíquotas de PIS/COFINS*
+  (base "gerar") e para a rotina *CST de PIS/COFINS em branco (entradas)*,
+  que agora usam a mesma função (`base_pis_cofins_da_operacao`).
+
 ## [1.1.0-dev.32] — 2026-12-11
 
 ### Alterado

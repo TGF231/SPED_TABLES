@@ -3339,8 +3339,7 @@ class SpedDocument:
             aliq={"PIS": (de_pis, aliq_pis), "COFINS": (de_cofins, aliq_cofins)})
 
     # base de cálculo na alteração de PIS/COFINS: mantém a que está, refaz
-    # pela operação (VL_ITEM − VL_DESC no C170, VL_OPR − VL_DESC no C175) ou
-    # zera (CST sem contribuição ou sem crédito)
+    # pela operação (`base_pis_cofins_da_operacao`) ou zera (CST sem contribuição ou sem crédito)
     BASES_PIS_COFINS = ("manter", "gerar", "zerar")
 
     def alvos_pis_cofins(self, escopo="todos", notas=None, modelos=None,
@@ -3431,7 +3430,8 @@ class SpedDocument:
                 if para_cst:
                     r.set_valor(i_cst, para_cst)
                 if base == "gerar":
-                    r.set_valor(i_bc, _fmt_val(self._base_da_operacao(r)))
+                    r.set_valor(i_bc, _fmt_val(
+                        self.base_pis_cofins_da_operacao(r)))
                 elif base == "zerar":
                     r.set_valor(i_bc, _fmt_val(0))
                 if para is not None:
@@ -3452,11 +3452,16 @@ class SpedDocument:
         return {"itens": n, "c100": len(c100s),
                 "vl_pis": tot[0], "vl_cofins": tot[1]}
 
-    def _base_da_operacao(self, r):
-        """Base de PIS/COFINS refeita pela operação do item."""
+    def base_pis_cofins_da_operacao(self, r):
+        """Base de PIS/COFINS refeita pela operação do item: valor menos o
+        desconto e menos o ICMS próprio, que não compõe a base (`VL_ITEM −
+        VL_DESC − VL_ICMS` no C170; `VL_OPR − VL_DESC` no C175, que não traz
+        o ICMS). Nunca negativa."""
         campo = "VL_ITEM" if r.reg == "C170" else "VL_OPR"
-        return round(_to_num(r.valor(self._ix(r.reg, campo)))
-                     - _to_num(r.valor(self._ix(r.reg, "VL_DESC"))), 2)
+        base = (_to_num(r.valor(self._ix(r.reg, campo)))
+                - _to_num(r.valor(self._ix(r.reg, "VL_DESC")))
+                - _to_num(r.valor(self._ix(r.reg, "VL_ICMS"))))
+        return max(round(base, 2), 0.0)
 
     def _totais_pis_cofins_c100(self, c100s):
         """Refaz VL_PIS/VL_COFINS de cada C100 pela soma dos filhos e devolve

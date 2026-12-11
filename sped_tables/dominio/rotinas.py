@@ -783,15 +783,14 @@ def verificar_cst_pis_vazio(doc, empresa, data_ref=None):
 
 def corrigir_cst_pis_vazio(doc, empresa, ocorrencias):
     """Preenche o CST e acerta base, alíquota e valor de acordo com ele: no
-    CST de crédito, base = VL_ITEM − VL_DESC com a alíquota de crédito do
+    CST de crédito, base pela operação (VL_ITEM − VL_DESC − VL_ICMS,
+    `base_pis_cofins_da_operacao`) com a alíquota de crédito do
     cadastro; nos outros, base e valor zerados e alíquota em branco. Só mexe
     em CST que continua vazio (o arquivo pode ter mudado desde a verificação).
     """
     por_uid = {r.uid: r for r in doc.registros}
     alvos = [(o, por_uid.get(o.uid)) for o in ocorrencias if o.esperado]
     alvos = [(o, r) for o, r in alvos if r is not None]
-    i_vl = doc._ix("C170", "VL_ITEM")
-    i_desc = doc._ix("C170", "VL_DESC")
     doc._exigir_numeros([r for _o, r in alvos])
     # sem alíquota de crédito no cadastro, a do não-cumulativo
     aliq = {"PIS": getattr(empresa, "aliq_pis_credito", "") or "1,65",
@@ -804,9 +803,7 @@ def corrigir_cst_pis_vazio(doc, empresa, ocorrencias):
         credito = o.esperado in CST_ENTRADA_COM_CREDITO
         r.set_valor(i_cst, o.esperado)
         if credito:
-            base = round(_to_num(r.valor(i_vl) if i_vl is not None else 0)
-                         - _to_num(r.valor(i_desc) if i_desc is not None
-                                   else 0), 2)
+            base = doc.base_pis_cofins_da_operacao(r)
             a = _to_num(aliq[o.tributo])
             valores = ((i_bc, _fmt_val(base)), (i_aliq, _fmt_aliq(a)),
                        (i_v, _fmt_val(round(base * a / 100.0, 2))))

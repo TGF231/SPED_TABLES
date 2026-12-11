@@ -180,6 +180,7 @@ class TestCstPisVazio(unittest.TestCase):
         for campo in ("CST_PIS", "CST_COFINS"):
             entrada[nomes.index(campo)] = ""
         entrada[nomes.index("VL_DESC")] = "10,00"
+        entrada[nomes.index("VL_ICMS")] = "18,00"
         return _doc(m)
 
     def _entrada(self, doc):
@@ -213,10 +214,10 @@ class TestCstPisVazio(unittest.TestCase):
         referencias.definir(_Fonte(cfops={"1102"}))
         doc = self._doc()
         self._corrigir(doc, self._empresa("nao_cumulativo"))
-        # base = VL_ITEM 100,00 − VL_DESC 10,00
+        # base = VL_ITEM 100,00 − VL_DESC 10,00 − VL_ICMS 18,00
         self.assertEqual(self._campos(doc, "CST_PIS", "VL_BC_PIS", "ALIQ_PIS",
                                       "VL_PIS", "CST_COFINS", "VL_COFINS"),
-                         ("50", "90,00", "1,65", "1,49", "50", "6,84"))
+                         ("50", "72,00", "1,65", "1,19", "50", "5,47"))
 
     def test_nao_cumulativo_cfop_sem_credito(self):
         referencias.definir(_Fonte(cfops={"1403"}))

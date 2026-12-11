@@ -294,10 +294,12 @@ class TestAlterarPisCofins(unittest.TestCase):
         _c, entrada = self._item(doc, "1")
         entrada.set_valor(doc._ix("C170", "VL_BC_PIS"), "0,00")
         entrada.set_valor(doc._ix("C170", "VL_DESC"), "10,00")
+        entrada.set_valor(doc._ix("C170", "VL_ICMS"), "18,00")
         doc.alterar_pis_cofins(escopo="entradas", cst="50", base="gerar")
+        # VL_ITEM 100,00 − VL_DESC 10,00 − VL_ICMS 18,00
         self.assertEqual(self._campos(doc, entrada, "VL_BC_PIS", "VL_PIS",
                                       "VL_BC_COFINS", "VL_COFINS"),
-                         ("90,00", "1,49", "90,00", "6,84"))
+                         ("72,00", "1,19", "72,00", "5,47"))
 
     def test_zerar_base_tira_a_aliquota(self):
         doc = self._doc()
