@@ -1989,6 +1989,80 @@ class TestAnfitriao(unittest.TestCase):
         dlg.close()
 
 
+class TestTelaAcervo(unittest.TestCase):
+    """A lista de SPEDs do Full System."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = _app()
+
+    def setUp(self):
+        self._tmp = PastaTemporaria()
+        self.p = self._tmp.__enter__()
+        self._amb = mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": self.p})
+        self._amb.start()
+
+    def tearDown(self):
+        self._amb.stop()
+        self._tmp.__exit__(None, None, None)
+
+    def _arquivar(self, montador):
+        from sped_tables.dominio.sped_model import SpedDocument
+        from sped_tables.infra import arquivos
+        doc = SpedDocument.carregar(montador.gravar(self.p))
+        return arquivos.arquivar(doc)
+
+    def _tela(self):
+        from sped_tables.interface.telas.acervo import TelaAcervo
+        janela = mock.Mock()
+        tela = TelaAcervo(janela)
+        self.addCleanup(tela.deleteLater)
+        tela.recarregar()
+        return tela, janela
+
+    def _textos(self, tela, col=0):
+        return [tela.tabela.item(n, col).text()
+                for n in range(tela.tabela.rowCount())]
+
+    def test_tela_acervo_ordena_e_filtra(self):
+        from PyQt6.QtCore import Qt
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.infra import cadastro
+        self._arquivar(icms_basico())
+        self._arquivar(contrib_basico())
+        cadastro.salvar_empresas({"00000000000191": emp_mod.Empresa(
+            cnpj="00000000000191", nome="AAA SEM ARQUIVO")})
+        tela, _ = self._tela()
+        self.assertEqual(self._textos(tela),
+                         ["AAA SEM ARQUIVO", "EMPRESA TESTE LTDA"])
+        self.assertIn("v1", tela.tabela.item(1, 3).text())
+        self.assertIn("v1", tela.tabela.item(1, 4).text())
+        self.assertEqual(tela.totais["empresas"].text(), "2")
+        self.assertEqual(tela.totais["pendentes"].text(), "1")
+        tela.tabela.sortItems(0, Qt.SortOrder.DescendingOrder)
+        self.assertEqual(self._textos(tela)[0], "EMPRESA TESTE LTDA")
+        self.assertEqual(tela.linha_da_tabela(0).nome, "EMPRESA TESTE LTDA")
+        tela.ed_busca.setText("00.000.000")
+        self.assertEqual(self._textos(tela), ["AAA SEM ARQUIVO"])
+        tela.ed_busca.setText("")
+        tela.cb_situacao.setCurrentIndex(
+            tela.cb_situacao.findData("nao_validado"))
+        self.assertEqual(self._textos(tela), ["EMPRESA TESTE LTDA"])
+        tela.cb_situacao.setCurrentIndex(
+            tela.cb_situacao.findData("validado"))
+        self.assertEqual(self._textos(tela), [])
+
+    def test_duplo_clique_abre_o_arquivo(self):
+        self._arquivar(icms_basico())
+        e = self._arquivar(contrib_basico())
+        tela, janela = self._tela()
+        tela.tabela.cellDoubleClicked.emit(0, 4)
+        janela.abrir_caminho.assert_called_once()
+        caminho = janela.abrir_caminho.call_args[0][0]
+        self.assertIn("CONTRIB", caminho)
+        self.assertNotIn("ICMS", e["arquivo"])
+
+
 class TestCadastroRapido(unittest.TestCase):
     """Cadastro de empresa pelo SPED, por um XML ou pela consulta pública
     do CNPJ: os atalhos só preenchem o formulário; grava o botão."""

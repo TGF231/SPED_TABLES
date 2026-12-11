@@ -320,6 +320,9 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             app.setStyleSheet(tema.folha_estilo())
         self._sincronizar_rotulo_tema()
         ajustes().setValue("tema_escuro", tema.e_escuro())
+        tela = getattr(self, "tela_inicial", None)
+        if tela is not None and hasattr(tela, "acervo"):
+            tela.acervo.recarregar()     # cores gravadas nos itens
         if self.doc is not None:
             bloco = self.tabs_bloco.currentIndex()
             self._montar_abas()

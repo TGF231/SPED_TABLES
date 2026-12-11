@@ -6,7 +6,7 @@ import os
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+    QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QVBoxLayout, QWidget,
 )
 
@@ -18,7 +18,8 @@ from sped_tables.infra import arquivos as arq_mod
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.version import APP_NAME
 from sped_tables.interface.comum import (cartao, cartao_de_numero,
-                                         definir_papel, informar)
+                                         definir_papel)
+from sped_tables.interface.telas.acervo import TelaAcervo
 
 LEIAUTES = {"ICMS": "EFD ICMS/IPI", "CONTRIB": "EFD Contribuições"}
 E = megui.ESPACO
@@ -44,13 +45,12 @@ class TelaInicial(QWidget):
     o cadastro de empresas — para responder três perguntas de quem chega:
     *em que eu estava?*, *o que falta?* e *o que dá para fazer agora?*
 
-    É um painel, não uma planilha: os números do acervo em cartões, os
-    arquivos recentes em cartões com o botão de abrir, e cada empresa num
-    cartão com uma ficha por mês — a planilha fica para a edição dos
-    registros.
+    Os números do acervo e os arquivos recentes em cartões; os SPEDs de
+    todas as empresas numa lista empresa × período (`TelaAcervo`), com a
+    situação de cada leiaute, busca e filtros — com muitas empresas, as
+    fichas por mês de antes não cabiam.
     """
 
-    MESES = 8
     RECENTES = 4
 
     def __init__(self, janela, parent=None):
@@ -105,18 +105,10 @@ class TelaInicial(QWidget):
         self.faixa_recentes.setSpacing(E["3"])
         raiz.addLayout(self.faixa_recentes)
 
-        # ----------------------------------------- períodos por empresa
-        raiz.addWidget(self._subtitulo("Períodos por empresa"))
-        legenda = QLabel(
-            "Cada ficha é um mês; clique para abrir.   "
-            "●● ICMS/IPI e Contribuições   ● um dos dois   "
-            "— nada arquivado aqui (não significa não entregue)")
-        legenda.setProperty("role", "dica")
-        legenda.setWordWrap(True)
-        raiz.addWidget(legenda)
-        self.grade_empresas = QVBoxLayout()
-        self.grade_empresas.setSpacing(E["2"])
-        raiz.addLayout(self.grade_empresas)
+        # ------------------------------------------- SPEDs do acervo
+        raiz.addWidget(self._subtitulo("SPEDs por empresa e período"))
+        self.acervo = TelaAcervo(self.janela)
+        raiz.addWidget(self.acervo)
 
         # ------------------------------------------- pendências e atalhos
         base = QHBoxLayout()
@@ -181,9 +173,7 @@ class TelaInicial(QWidget):
     def recarregar(self):
         """Relê histórico e cadastro. Chamado ao voltar para esta tela."""
         cadastradas = cadastro.carregar_empresas()
-        extras = {c: e.nome for c, e in cadastradas.items()}
-        self._montar_empresas(
-            arq_mod.cobertura(self.MESES, empresas_extras=extras))
+        self.acervo.recarregar()
 
         self._recentes = arq_mod.historico()
         atual = self._recentes[0] if self._recentes else None
@@ -258,55 +248,6 @@ class TelaInicial(QWidget):
         self.lbl_solte.setWordWrap(True)
         self.faixa_recentes.addWidget(self.lbl_solte, 1)
 
-    def _montar_empresas(self, dados):
-        """Um cartão por empresa, com uma ficha por mês."""
-        _esvaziar(self.grade_empresas)
-        self._matriz = dados["empresas"]
-        self._periodos = dados["periodos"]
-        self.fichas = {}                  # (linha, coluna) -> botão do mês
-        if not self._matriz:
-            vazio = QLabel("Nenhuma empresa ainda: abra um arquivo SPED ou "
-                           "cadastre uma empresa.")
-            vazio.setProperty("role", "dica")
-            self.grade_empresas.addWidget(vazio)
-            return
-        for i, emp in enumerate(self._matriz):
-            quadro = cartao()
-            linha = QGridLayout(quadro)
-            linha.setHorizontalSpacing(E["1"])
-            nome = QLabel("<b>%s</b>" % (emp["nome"] or
-                                         emp_mod.formatar_cnpj(emp["cnpj"])))
-            nome.setToolTip(emp_mod.formatar_cnpj(emp["cnpj"]))
-            nome.setMinimumWidth(megui.LAYOUT["aba"]["max"])
-            linha.addWidget(nome, 0, 0)
-            linha.setColumnStretch(0, 1)
-            for j, cel in enumerate(emp["celulas"], start=1):
-                marca, estado, dica = self._marca(cel)
-                ficha = QPushButton("%s %s" % (
-                    arq_mod.formatar_periodo(self._periodos[j - 1]), marca))
-                ficha.setProperty("role", "mes")
-                ficha.setProperty("estado", estado)
-                ficha.setToolTip(dica)
-                ficha.setFlat(True)
-                ficha.clicked.connect(
-                    lambda _c=False, a=i, b=j: self._abrir_celula(a, b))
-                linha.addWidget(ficha, 0, j)
-                self.fichas[(i, j)] = ficha
-            self.grade_empresas.addWidget(quadro)
-
-    @staticmethod
-    def _marca(cel):
-        """`(marca, estado, dica)` do mês: o estado vai na cor da ficha, e
-        também na marca e na dica — nunca só na cor."""
-        if cel["icms"] and cel["contrib"]:
-            return ("●●", "completo",
-                    "ICMS/IPI e PIS/COFINS arquivados")
-        if cel["icms"]:
-            return "●", "icms", "só o EFD ICMS/IPI está arquivado"
-        if cel["contrib"]:
-            return "●", "contrib", "só o EFD Contribuições está arquivado"
-        return "—", "vazio", "nada arquivado aqui neste período"
-
     def _montar_pendencias(self, pend):
         partes = []
         for cnpj, nome in pend["sem_cadastro"]:
@@ -333,22 +274,6 @@ class TelaInicial(QWidget):
             h = self._recentes[0]
             if h.get("existe"):
                 self.janela.abrir_caminho(h["caminho"])
-
-    def _abrir_celula(self, linha, coluna):
-        if coluna == 0 or not getattr(self, "_matriz", None):
-            return
-        emp = self._matriz[linha]
-        periodo = self._periodos[coluna - 1]
-        for h in arq_mod.historico(emp["cnpj"]):
-            if h["periodo"] == periodo and h.get("existe"):
-                self.janela.abrir_caminho(h["caminho"])
-                return
-        informar(
-            self, "Período não arquivado",
-            "Não há cópia de %s para %s neste sistema.\n\nIsso não significa "
-            "que o arquivo não foi entregue — apenas que ele nunca foi aberto "
-            "aqui." % (arq_mod.formatar_periodo(periodo),
-                       emp["nome"] or emp["cnpj"]))
 
     # -------------------------------------------------- arrastar e soltar
     def dragEnterEvent(self, evento):

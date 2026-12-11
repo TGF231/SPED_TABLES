@@ -121,6 +121,11 @@ que aparece em duas, e — com o arquivo aberto — **só lê os XMLs da empresa
 do arquivo**, então uma pasta geral com os XMLs de todos os clientes serve.
 Uma fonte que não pôde ser lida não impede as outras; o aviso diz qual.
 
+No **Full System**, a tela inicial lista os SPEDs de todas as empresas
+por período, com a versão, se está validada no PVA e se foi alterada
+depois; dá para ordenar, buscar por nome ou CNPJ e filtrar por situação e
+período. Duplo clique abre o arquivo.
+
 No **Companion** o programa acompanha uma empresa só: a tela inicial guia
 o primeiro uso (cadastrar a empresa, dizer onde ficam os XMLs) e depois
 mostra a empresa, as fontes de XML com quantos documentos dela cada uma

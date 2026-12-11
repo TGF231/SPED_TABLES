@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.1.0-dev.40] — 2026-12-11
+
+### Adicionado
+- **Full System: lista de SPEDs com status e filtros** (parte F do plano
+  dos modos). Na tela inicial, as fichas por mês de cada empresa deram
+  lugar a uma tabela empresa × período (`telas/acervo.py`, linhas montadas
+  por `dominio/painel_acervo.py`): para cada leiaute, a versão, se está
+  **validada** no PVA, se foi **alterada depois de validar** e quantas
+  alterações tem; e quando foi atualizada. Ordenável pelo cabeçalho, com
+  busca por nome ou CNPJ (com ou sem pontuação), filtro de situação
+  (validadas, não validadas, alteradas depois, só ICMS/IPI, só
+  Contribuições) e de período, e cartões com os totais do que está na
+  lista. Duplo clique abre o arquivo — na coluna de um leiaute, o dele.
+  Empresa cadastrada sem arquivo continua aparecendo.
+- **Resumo das versões em um arquivo** (`arquivos/resumo.json`,
+  `versoes.resumo_do_acervo`): cada gravação da lista de um período o
+  atualiza, e a tela lê um arquivo só em vez de um por período. Acervo de
+  antes dele é resumido uma vez, na primeira leitura.
+
 ## [1.1.0-dev.39] — 2026-12-11
 
 ### Adicionado

@@ -32,6 +32,7 @@ from sped_tables.infra import dados
 
 PASTA = "arquivos"
 LISTA = "versoes.json"
+RESUMO = "resumo.json"
 
 ORIGENS = {
     "importacao": "importado",
@@ -80,6 +81,68 @@ def _ler(cnpj, layout, periodo):
 
 def _gravar(cnpj, layout, periodo, lista):
     dados.gravar_json(_caminho_lista(cnpj, layout, periodo), lista)
+    _atualizar_resumo(cnpj, layout, periodo, lista)
+
+
+# ------------------------------------------------- resumo de todo o acervo
+def _situacao(lista):
+    """O que a lista de um período diz em uma linha: quantas versões, se a
+    mais recente está validada, as alterações dela, quando nasceu e se
+    houve versão validada **antes** dela (alterado depois de validar)."""
+    if not lista:
+        return None
+    ultima = lista[-1]
+    validada = bool(ultima.get("validada_em"))
+    return {
+        "versoes": len(lista),
+        "validada": validada,
+        "alteracoes": int(ultima.get("n_alteracoes") or 0),
+        "ultima": ultima.get("criada_em") or "",
+        "alterado_depois": not validada and any(
+            v.get("validada_em") for v in lista[:-1]),
+    }
+
+
+def _caminho_resumo():
+    return os.path.join(raiz(), RESUMO)
+
+
+def _atualizar_resumo(cnpj, layout, periodo, lista):
+    caminho_resumo = _caminho_resumo()
+    if not os.path.isfile(caminho_resumo):
+        return               # nasce inteiro no próximo `resumo_do_acervo`
+    resumo = dados.ler_json_do_usuario(caminho_resumo, dict) or {}
+    resumo["|".join((cnpj, layout, periodo))] = _situacao(lista)
+    dados.gravar_json(caminho_resumo, resumo)
+
+
+def resumo_do_acervo():
+    """`{(cnpj, layout, periodo): situação}` de todos os períodos, de **um**
+    arquivo (`arquivos/resumo.json`), que cada gravação de lista atualiza.
+    Faltando (acervo de antes do resumo), é montado uma vez percorrendo as
+    listas e gravado."""
+    caminho_resumo = _caminho_resumo()
+    bruto = (dados.ler_json_do_usuario(caminho_resumo, dict)
+             if os.path.isfile(caminho_resumo) else None)
+    if bruto is None:
+        bruto = {}
+        base = raiz()
+        empresas = os.scandir(base) if os.path.isdir(base) else ()
+        for emp in empresas:
+            if not emp.is_dir():
+                continue
+            for per in os.scandir(emp.path):
+                layout, _, periodo = per.name.partition("_")
+                lista_cam = os.path.join(per.path, LISTA)
+                if per.is_dir() and os.path.isfile(lista_cam):
+                    situacao = _situacao(dados.ler_json_do_usuario(
+                        lista_cam, list) or [])
+                    if situacao:
+                        bruto["|".join((emp.name, layout, periodo))] = \
+                            situacao
+        if os.path.isdir(base):
+            dados.gravar_json(caminho_resumo, bruto)
+    return {tuple(chave.split("|")): v for chave, v in bruto.items() if v}
 
 
 def listar(cnpj, layout, periodo):
