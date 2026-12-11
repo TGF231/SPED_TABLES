@@ -22,9 +22,14 @@ Não depende de PyQt nem de sped_model (apenas da biblioteca padrão).
 import os
 import re
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 
 
 # ---------------------------------------------------------------- utilidades
+def _digitos(s):
+    return "".join(c for c in str(s or "") if c.isdigit())
+
+
 def _strip_ns(texto):
     """Remove namespaces e prefixos para simplificar as buscas."""
     texto = re.sub(r'\sxmlns(:\w+)?="[^"]+"', "", texto)
@@ -450,6 +455,9 @@ class Lote:
         # ERP exporta da entrada como ele a escriturou (o fornecedor no
         # `dest`). Só serve a conferências que casam pelo conteúdo.
         self.sem_chave = []
+        # documentos de outras empresas que a leitura por empresa deixou de
+        # fora (`aplicacao.leitura_xml.ler_fontes`) — contados, não lidos
+        self.ignorados_por_empresa = 0
 
     @property
     def documentos(self):
@@ -502,6 +510,7 @@ def montar_lote(lidos):
     marca o documento. Serve à pasta e ao banco do ERP."""
     lote = Lote()
     vistos = {}
+    sem_chave = set()
     for nome, doc, erro in lidos:
         if erro:
             lote.erros.append((nome, erro))
@@ -514,6 +523,17 @@ def montar_lote(lidos):
             continue
         if not doc.chave:
             if isinstance(doc, NFe):
+                # a mesma entrada exportada duas vezes (pasta e banco do
+                # ERP) não tem chave para casar: vale emitente + série +
+                # número + valor
+                ident = (_digitos(doc.emit.documento if doc.emit else ""),
+                         (doc.serie or "").strip(), (doc.nnf or "").strip(),
+                         round(doc.vnf or 0.0, 2))
+                if ident in sem_chave:
+                    lote.repetidos.append((nome, "sem chave: %s/%s"
+                                           % (ident[1], ident[2])))
+                    continue
+                sem_chave.add(ident)
                 lote.sem_chave.append(doc)
             else:
                 lote.erros.append((nome, "documento sem chave de acesso"))
@@ -543,6 +563,14 @@ def nfes_de(lidos):
     return nfes, erros
 
 
+def lidos_da_pasta(pasta, recursivo=True, ler=ler_arquivos):
+    """`[(nome relativo à pasta, documento ou None, erro ou None)]` — o que
+    `montar_lote` recebe — dos XMLs da pasta, na ordem."""
+    caminhos = listar_xmls(pasta, recursivo)
+    return [(os.path.relpath(cam, pasta), doc, erro)
+            for cam, (doc, erro) in zip(caminhos, ler(caminhos))]
+
+
 def ler_pasta_fiscal(pasta, recursivo=True, ler=ler_arquivos):
     """Lê NF-e, NFC-e, CT-e e eventos de uma pasta (e subpastas).
 
@@ -553,9 +581,7 @@ def ler_pasta_fiscal(pasta, recursivo=True, ler=ler_arquivos):
     `ler` lê a lista de caminhos (`ler_arquivos`, ou ela repartida entre
     processos — `aplicacao.leitura_xml`).
     """
-    caminhos = listar_xmls(pasta, recursivo)
-    return montar_lote((os.path.relpath(cam, pasta), doc, erro)
-                       for cam, (doc, erro) in zip(caminhos, ler(caminhos)))
+    return montar_lote(lidos_da_pasta(pasta, recursivo, ler))
 
 
 def ler_pasta(pasta, ler=ler_arquivos):
@@ -606,3 +632,151 @@ def vincular(esquerda, fn_esq, direita, fn_dir):
             so_esq.append(e)
     so_dir = [d for d in direita if fn_dir(d) not in usados]
     return pares, so_esq, so_dir
+
+
+# --------------------------------------------------- leitura por empresa
+# Numa pasta geral (os XMLs de todas as empresas do escritório), ler tudo
+# para descobrir de quem é cada documento custa a análise do XML inteiro,
+# com os itens. A sonda olha só o começo do arquivo — onde ficam emitente,
+# destinatário e as partes do CT-e — e decide sem montar a árvore. Quando
+# não consegue decidir (formato inesperado, arquivo truncado, UTF-16), ela
+# devolve None e o documento é lido inteiro: nada é descartado às cegas.
+
+JANELA_SONDA = 16384
+
+
+@dataclass(frozen=True)
+class Sonda:
+    tipo: str              # "nfe" | "cte" | "evento"
+    chave: str
+    cnpjs: frozenset       # CNPJ/CPF das partes (no evento, do autor)
+
+
+def _re_tag(tag):
+    return r"<(?:\w+:)?%s\b" % tag
+
+
+def _bloco(texto, tag):
+    """O conteúdo do primeiro `<tag>…</tag>`, '' se a tag não existe e None
+    se ela abre e não fecha dentro da janela."""
+    m = re.search(_re_tag(tag) + r"[^>]*>", texto)
+    if m is None:
+        return ""
+    fim = re.search(r"</(?:\w+:)?%s>" % tag, texto[m.end():])
+    if fim is None:
+        return None
+    return texto[m.end():m.end() + fim.start()]
+
+
+def _documento_da_parte(bloco):
+    m = re.search(r"<(?:\w+:)?(?:CNPJ|CPF)>\s*(\d{11,14})\s*<", bloco or "")
+    return m.group(1) if m else ""
+
+
+def sondar(bruto):
+    """A `Sonda` do XML pelos primeiros `JANELA_SONDA` bytes, ou None
+    quando não dá para concluir sem ler o arquivo inteiro."""
+    if bruto[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return None
+    texto = bruto[:JANELA_SONDA].decode("latin-1")
+    if "\x00" in texto:
+        return None
+    if re.search(_re_tag("infEvento"), texto):
+        m = re.search(r"<(?:\w+:)?ch(?:NFe|CTe)>\s*(\d{44})", texto)
+        if m is None:
+            return None
+        return Sonda("evento", m.group(1), frozenset(
+            re.findall(r"<(?:\w+:)?(?:CNPJ|CPF)>\s*(\d{11,14})", texto)))
+    if re.search(_re_tag("infCte"), texto):
+        if not re.search(_re_tag("vPrest"), texto):
+            return None                     # as partes não couberam
+        m = re.search(r'Id="CTe(\d{44})"', texto)
+        docs = set()
+        for tag in ("emit", "rem", "exped", "receb", "dest", "toma4"):
+            bloco = _bloco(texto, tag)
+            if bloco is None:
+                return None
+            docs.add(_documento_da_parte(bloco))
+        return Sonda("cte", m.group(1) if m else "",
+                     frozenset(d for d in docs if d))
+    if re.search(_re_tag("infNFe"), texto):
+        m = re.search(r'Id="NFe(\d{44})?"', texto)
+        emit = _bloco(texto, "emit")
+        if not emit:
+            return None
+        dest = _bloco(texto, "dest")
+        if dest is None:
+            return None
+        if dest == "" and not re.search(_re_tag("det"), texto):
+            return None                     # sem dest, ou ele ficou além
+        docs = {_documento_da_parte(emit), _documento_da_parte(dest)}
+        return Sonda("nfe", (m.group(1) or "") if m else "",
+                     frozenset(d for d in docs if d))
+    return None
+
+
+def cnpjs_do_documento(doc):
+    """CNPJ/CPF das partes de um documento já lido (o que a sonda daria)."""
+    if isinstance(doc, NFe):
+        partes = (doc.emit, doc.dest)
+    elif isinstance(doc, CTe):
+        partes = (doc.emit, doc.rem, doc.exped, doc.receb, doc.dest,
+                  doc.toma)
+    else:
+        return frozenset()
+    return frozenset(_digitos(p.documento) for p in partes
+                     if p is not None and _digitos(p.documento))
+
+
+def tipo_do_documento(doc):
+    return ("evento" if isinstance(doc, Evento) else
+            "cte" if isinstance(doc, CTe) else
+            "nfe" if isinstance(doc, NFe) else None)
+
+
+def ler_bruto_da_empresa(bruto, nome, cnpj, da_empresa=False):
+    """`(documento, erro, tipo, cnpjs, fora)` de um XML em memória.
+
+    Documento de outra empresa (`cnpj` fora das partes) volta com `fora`
+    e **sem ter sido lido**, quando a sonda decide; quando ela não decide,
+    o XML é lido inteiro e a decisão sai do documento. Evento é sempre
+    lido (é pequeno, e o cancelamento da nota do fornecedor é dele).
+    `da_empresa=True` (o índice já sabe que é dela) pula a sonda."""
+    if da_empresa:
+        try:
+            doc = _documento(_raiz_de_bytes(bruto), nome)
+        except Exception as exc:                            # noqa: BLE001
+            return None, "não foi possível ler: %s" % exc, None, None, False
+        return doc, None, tipo_do_documento(doc), None, False
+    sonda = sondar(bruto)
+    if sonda is not None and sonda.tipo != "evento" \
+            and cnpj not in sonda.cnpjs:
+        return None, None, sonda.tipo, sonda.cnpjs, True
+    try:
+        doc = _documento(_raiz_de_bytes(bruto), nome)
+    except Exception as exc:                                # noqa: BLE001
+        return None, "não foi possível ler: %s" % exc, None, None, False
+    if sonda is not None:
+        return doc, None, sonda.tipo, sonda.cnpjs, False
+    tipo = tipo_do_documento(doc)
+    if tipo in ("nfe", "cte"):
+        cnpjs = cnpjs_do_documento(doc)
+        return doc, None, tipo, cnpjs, cnpj not in cnpjs
+    return doc, None, tipo, None, False
+
+
+def ler_arquivos_da_empresa(itens):
+    """`ler_bruto_da_empresa` para `[(caminho, cnpj, da_empresa)]`: a
+    unidade de trabalho da leitura em paralelo (função de módulo, erro como
+    texto)."""
+    saida = []
+    for caminho, cnpj, da_empresa in itens:
+        try:
+            with open(caminho, "rb") as fh:
+                bruto = fh.read()
+        except OSError as exc:
+            saida.append((None, "não foi possível ler: %s" % exc, None,
+                          None, False))
+            continue
+        saida.append(ler_bruto_da_empresa(bruto, caminho, cnpj, da_empresa))
+    return saida

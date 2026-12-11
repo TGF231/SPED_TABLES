@@ -104,13 +104,35 @@ def xmls(cfg, conexao, dt_ini, dt_fin, progresso=None, cancelar=None):
     `dt_fin` (DDMMAAAA) — o mesmo que a leitura de uma pasta devolve, lido
     em paralelo. O conteúdo pode vir como texto, bytes, gzip, zlib ou
     base64."""
+    return xf.montar_lote(lidos_do_erp(cfg, conexao, dt_ini, dt_fin,
+                                       progresso, cancelar))
+
+
+def lidos_do_erp(cfg, conexao, dt_ini, dt_fin, progresso=None,
+                 cancelar=None, cnpj=None, contagem=None):
+    """`[(nome, documento, erro)]` dos XMLs do banco no período — o que
+    `xml_fiscal.montar_lote` recebe. Com `cnpj`, o XML de outra empresa
+    nem é lido: sai da lista e conta em `contagem["fora"]`."""
     linhas = ler(cfg, conexao, "xmls", _data(dt_ini), _data(dt_fin),
                  cancelar)
-    itens = [(_nome(ln, n), ln.get("xml")) for n, ln in enumerate(linhas, 1)]
-    lidos = paralelo.em_lotes(erp.ler_xmls, itens, progresso=progresso,
-                              cancelar=cancelar)
-    return xf.montar_lote((nome, doc, erro)
-                          for (nome, _x), (doc, erro) in zip(itens, lidos))
+    nomes = [_nome(ln, n) for n, ln in enumerate(linhas, 1)]
+    if cnpj is None:
+        itens = [(nome, ln.get("xml")) for nome, ln in zip(nomes, linhas)]
+        lidos = paralelo.em_lotes(erp.ler_xmls, itens, progresso=progresso,
+                                  cancelar=cancelar)
+        return [(nome, doc, erro)
+                for nome, (doc, erro) in zip(nomes, lidos)]
+    itens = [(nome, ln.get("xml"), cnpj) for nome, ln in zip(nomes, linhas)]
+    lidos = paralelo.em_lotes(erp.ler_xmls_da_empresa, itens,
+                              progresso=progresso, cancelar=cancelar)
+    saida = []
+    for nome, (doc, erro, _tipo, _cnpjs, fora) in zip(nomes, lidos):
+        if fora:
+            if contagem is not None:
+                contagem["fora"] = contagem.get("fora", 0) + 1
+            continue
+        saida.append((nome, doc, erro))
+    return saida
 
 
 def _nome(ln, n):

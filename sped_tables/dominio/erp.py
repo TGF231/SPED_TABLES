@@ -508,6 +508,22 @@ def conteudo_xml(v):
     return None
 
 
+def ler_xmls_da_empresa(itens):
+    """`xml_fiscal.ler_bruto_da_empresa` para `[(nome, conteúdo como o
+    banco guardou, cnpj)]`: o XML de outra empresa volta marcado e sem
+    ter sido lido. Unidade de trabalho da leitura em paralelo."""
+    saida = []
+    for nome, bruto, cnpj in itens:
+        xml = conteudo_xml(bruto)
+        if xml is None:
+            saida.append((None, "o conteúdo do banco não é XML (nem "
+                                "compactado, nem em base64)",
+                          None, None, False))
+        else:
+            saida.append(xml_fiscal.ler_bruto_da_empresa(xml, nome, cnpj))
+    return saida
+
+
 def ler_xmls(itens):
     """`[(documento, erro)]` de `[(nome, conteúdo como o banco guardou)]`
     — a unidade de trabalho da leitura em paralelo (`infra/paralelo.py`):
