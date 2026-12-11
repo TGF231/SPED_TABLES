@@ -263,14 +263,22 @@ def abrir_janela(pai, dlg, ao_aceitar=None, chave=None):
     janela por `chave` (o nome da classe, por padrão): abrir de novo fecha a
     anterior, que mostraria um resultado velho. A referência fica guardada na
     janela principal; sem ela o diálogo seria coletado (CLAUDE.md, "Ao
-    adicionar ações")."""
+    adicionar ações").
+
+    **Com anfitrião** (`anfitriao_de(pai)`, o Quick Support), o diálogo não
+    vira janela: o anfitrião o põe dentro da tela (`mostrar(dlg, chave)`),
+    e aceitar ou cancelar o tira de lá. O resto — a referência por chave e
+    o `ao_aceitar` — é igual."""
     dlg.setModal(False)
     dlg.setWindowModality(Qt.WindowModality.NonModal)
-    dlg.setWindowFlags(Qt.WindowType.Window
-                       | Qt.WindowType.WindowTitleHint
-                       | Qt.WindowType.WindowSystemMenuHint
-                       | Qt.WindowType.WindowMinMaxButtonsHint
-                       | Qt.WindowType.WindowCloseButtonHint)
+    anfitriao = anfitriao_de(pai)
+    hospedado = anfitriao is not None and anfitriao.recebe(dlg)
+    if not hospedado:
+        dlg.setWindowFlags(Qt.WindowType.Window
+                           | Qt.WindowType.WindowTitleHint
+                           | Qt.WindowType.WindowSystemMenuHint
+                           | Qt.WindowType.WindowMinMaxButtonsHint
+                           | Qt.WindowType.WindowCloseButtonHint)
     chave = chave or type(dlg).__name__
     if pai is not None:
         abertas = getattr(pai, "_janelas", None)
@@ -279,7 +287,12 @@ def abrir_janela(pai, dlg, ao_aceitar=None, chave=None):
             setattr(pai, "_janelas", abertas)
         anterior = abertas.get(chave)
         if anterior is not None and anterior is not dlg:
-            anterior.close()
+            # painel dentro da tela (não visível como janela) não recebe o
+            # close() como recusa: é preciso recusar para ele sair
+            if anterior.isWindow():
+                anterior.close()
+            else:
+                anterior.reject()
         abertas[chave] = dlg
 
         def esquecer(_codigo=0):
@@ -292,10 +305,28 @@ def abrir_janela(pai, dlg, ao_aceitar=None, chave=None):
                              if dlg in _SEM_PAI else None)
     if ao_aceitar is not None:
         dlg.accepted.connect(ao_aceitar)
+    if hospedado:
+        anfitriao.mostrar(dlg, chave)
+        dlg.show()
+        return dlg
     dlg.show()
     dlg.raise_()
     dlg.activateWindow()
     return dlg
+
+
+def anfitriao_de(widget):
+    """O anfitrião de ferramentas (`anfitriao_de_ferramentas`) do widget ou
+    de um dos pais dele — quem informa é muitas vezes o diálogo da própria
+    ferramenta, já posto dentro da tela. None sem anfitrião (janelas
+    soltas, como sempre)."""
+    while widget is not None:
+        anfitriao = getattr(widget, "anfitriao_de_ferramentas", None)
+        if anfitriao is not None:
+            return anfitriao
+        widget = widget.parentWidget() if hasattr(widget, "parentWidget") \
+            else None
+    return None
 
 
 def cartao(pai=None):
@@ -361,7 +392,14 @@ def informar(pai, titulo, texto, proximos=()):
 
     `proximos` são `(rótulo, função)` da etapa seguinte — "Recalcular bloco
     M" depois de trocar alíquotas, por exemplo: um botão no próprio aviso,
-    em vez de mandar a pessoa procurar a função no menu."""
+    em vez de mandar a pessoa procurar a função no menu.
+
+    Com anfitrião (o Quick Support), o aviso vai para a área de resultado
+    da tela, sem caixa nenhuma."""
+    anfitriao = anfitriao_de(pai)
+    if anfitriao is not None:
+        anfitriao.resultado(titulo, texto, proximos)
+        return None
     caixa = QMessageBox(QMessageBox.Icon.Information, titulo, texto,
                         QMessageBox.StandardButton.Ok, pai)
     caixa.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)

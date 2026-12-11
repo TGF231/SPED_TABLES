@@ -1581,6 +1581,104 @@ class TestPainelOrganizacao(unittest.TestCase):
             self.assertTrue(painel.lbl_aviso.isHidden())
 
 
+class TestAnfitriao(unittest.TestCase):
+    """`abrir_janela` e `informar` com um anfitrião de ferramentas: o
+    diálogo vira painel dentro da tela, e o aviso, a área de resultado."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = _app()
+
+    def _pai(self, com_anfitriao=True):
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtWidgets import QStackedWidget, QWidget
+
+        class Anfitriao:
+            def __init__(self):
+                self.area = QStackedWidget(pai)
+                self.resultados = []
+
+            def recebe(self, dlg):
+                return True
+
+            def mostrar(self, dlg, chave):
+                dlg.setParent(self.area, Qt.WindowType.Widget)
+                self.area.addWidget(dlg)
+                self.area.setCurrentWidget(dlg)
+                dlg.finished.connect(lambda _c=0: self.area.removeWidget(dlg))
+
+            def resultado(self, titulo, texto, proximos):
+                self.resultados.append((titulo, texto, list(proximos)))
+
+        pai = QWidget()
+        self.addCleanup(pai.deleteLater)
+        if com_anfitriao:
+            pai.anfitriao_de_ferramentas = Anfitriao()
+        return pai
+
+    def test_sem_anfitriao_abre_janela_solta_como_antes(self):
+        from PyQt6.QtWidgets import QDialog
+        from sped_tables.interface.comum import abrir_janela
+        pai = self._pai(False)
+        dlg = abrir_janela(pai, QDialog(pai))
+        self.assertTrue(dlg.isWindow())
+        self.assertIs(pai._janelas["QDialog"], dlg)
+        dlg.close()
+
+    def test_com_anfitriao_o_dialogo_vira_filho_e_nao_janela(self):
+        from PyQt6.QtWidgets import QDialog
+        from sped_tables.interface.comum import abrir_janela
+        pai = self._pai()
+        dlg = abrir_janela(pai, QDialog(pai))
+        self.assertFalse(dlg.isWindow())
+        self.assertIs(dlg.parent(), pai.anfitriao_de_ferramentas.area)
+        self.assertIs(pai._janelas["QDialog"], dlg)
+
+    def test_aceitar_chama_ao_aceitar_e_fecha_o_painel(self):
+        from PyQt6.QtWidgets import QDialog
+        from sped_tables.interface.comum import abrir_janela
+        pai = self._pai()
+        chamado = []
+        dlg = abrir_janela(pai, QDialog(pai),
+                           ao_aceitar=lambda: chamado.append(1))
+        dlg.accept()
+        self.assertEqual(chamado, [1])
+        self.assertEqual(pai.anfitriao_de_ferramentas.area.count(), 0)
+        self.assertNotIn("QDialog", pai._janelas)
+
+    def test_reabrir_a_mesma_chave_troca_o_painel(self):
+        from PyQt6.QtWidgets import QDialog
+        from sped_tables.interface.comum import abrir_janela
+        pai = self._pai()
+        primeiro = abrir_janela(pai, QDialog(pai))
+        segundo = abrir_janela(pai, QDialog(pai))
+        area = pai.anfitriao_de_ferramentas.area
+        self.assertEqual(area.count(), 1)
+        self.assertIs(area.currentWidget(), segundo)
+        self.assertIsNot(primeiro, segundo)
+
+    def test_informar_vai_para_a_area_de_resultado(self):
+        from PyQt6.QtWidgets import QDialog
+        from sped_tables.interface.comum import abrir_janela, informar
+        pai = self._pai()
+        dlg = abrir_janela(pai, QDialog(pai))
+        # quem informa é muitas vezes o próprio diálogo da ferramenta: o
+        # anfitrião é achado subindo pelos pais
+        informar(dlg, "Feito", "3 registros", proximos=(("Mais", print),))
+        self.assertEqual(pai.anfitriao_de_ferramentas.resultados,
+                         [("Feito", "3 registros", [("Mais", print)])])
+        self.assertNotIn("informar:Feito", pai._janelas)
+
+    def test_anfitriao_que_recusa_deixa_a_janela_solta(self):
+        from PyQt6.QtWidgets import QDialog
+        from sped_tables.interface.comum import abrir_janela
+        pai = self._pai()
+        pai.anfitriao_de_ferramentas.recebe = lambda dlg: False
+        dlg = abrir_janela(pai, QDialog(pai))
+        self.assertTrue(dlg.isWindow())
+        dlg.close()
+
+
 class TestInicializacao(unittest.TestCase):
     """`main()` inteiro, em subprocesso: tradução, tema, fallback, janela e
     abertura pela linha de comando — até o laço de eventos e de volta."""
