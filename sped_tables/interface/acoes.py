@@ -109,8 +109,8 @@ ACOES = (
     Acao("act_credito_st", "Zerar ICMS próprio das compras com ST "
          "(1403/2403, CST x10/x70)…", "zerar_credito_icms_st", ICMS,
          MENU_CORRIGIR),
-    Acao("act_trocar_aliquotas", "Trocar alíquotas PIS/COFINS…",
-         "trocar_aliquotas", CONTRIB, MENU_CORRIGIR, separador=True),
+    Acao("act_alterar_pis_cofins", "Alterar CST e alíquotas de PIS/COFINS…",
+         "alterar_pis_cofins", CONTRIB, MENU_CORRIGIR, separador=True),
     Acao("act_cod_gen", "Preencher COD_GEN pelo NCM (0200)…",
          "preencher_cod_gen", ICMS, MENU_CORRIGIR, separador=True),
     Acao("act_cod_cta", "Preencher conta contábil (COD_CTA)…",

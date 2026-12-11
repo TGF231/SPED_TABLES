@@ -545,6 +545,34 @@ class TestJanela(unittest.TestCase):
             referencias.definir(antes)
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_alterar_pis_cofins_pela_acao(self):
+        """A ação abre o diálogo, a prévia conta os itens do filtro e
+        aceitar grava; alíquota ilegível trava o botão."""
+        with PastaTemporaria() as p:
+            j = self.ed.JanelaPrincipal()
+            self.assertTrue(j.abrir_caminho(contrib_basico().gravar(p)))
+            _esperar()
+            j.act_alterar_pis_cofins.trigger()
+            dlg = j._janelas["DialogoAlterarPisCofins"]
+            self.assertFalse(dlg.b_ok.isEnabled())       # nada a alterar
+            dlg.ed_pis_para.setText("abc")
+            self.assertFalse(dlg.b_ok.isEnabled())
+            dlg.cb_tipo.setCurrentIndex(1)               # entradas
+            dlg.ed_notas.setText("1")
+            dlg.ed_cst_para.setText("70")
+            dlg.ed_pis_para.setText("")
+            dlg.rb_base[2].setChecked(True)              # zerar
+            self.assertIn("1 item(ns) em 1 documento", dlg.lbl_previa.text())
+            with mock.patch("sped_tables.interface.controladores."
+                            "contribuicoes.informar"):
+                dlg.accept()
+            c170 = next(r for r in j.doc.registros if r.reg == "C170")
+            self.assertEqual(c170.valor(j.doc._ix("C170", "CST_PIS")), "70")
+            self.assertTrue(j.alterado)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_diagnostico_mostra_a_versao_do_leiaute_da_base(self):
         """A base entrega a versão do leiaute que valeu para o arquivo: o
         texto de origem do Diagnóstico a mostra (sem ela saía "versão ?")."""

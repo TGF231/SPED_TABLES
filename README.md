@@ -352,23 +352,26 @@ função casa **item XML ↔ C170** pela chave **mod + série + nNF + nItem** (�
 para conferir entradas modelo 55, em que o código do produto muda entre a saída
 do fornecedor e a entrada do comprador, mas a ordem do item se mantém).
 
-### Trocar alíquotas de PIS/COFINS
+### Alterar CST e alíquotas de PIS/COFINS
 
-**Ferramentas → Corrigir → Trocar alíquotas PIS/COFINS…** substitui as
-alíquotas de PIS e/ou COFINS e recalcula **VL_PIS** e **VL_COFINS** (base ×
-alíquota ÷ 100), atualizando os totais dos **C100**. Um seletor de **escopo**
-define onde aplicar:
+**Ferramentas → Corrigir → Alterar CST e alíquotas de PIS/COFINS…** (EFD
+Contribuições) troca o CST e as alíquotas de PIS/COFINS dos itens (C170 e, nas
+saídas, C175), decide a base de cálculo e recalcula **VL_PIS**, **VL_COFINS** e
+os totais dos **C100**. Substitui o antigo *Trocar alíquotas*.
 
-- **Saídas — débito (C175 + C170 de saída):** recalcula as vendas consolidadas
-  (C175) e também os itens de documentos de saída detalhados (C170);
-- **Entradas — crédito (C170):** os itens dos documentos de entrada (C100 com
-  IND_OPER=0), cujo crédito é apurado pela **alíquota do comprador**;
-- **Todos os itens (C170 e C175):** qualquer registro, independentemente de
-  entrada/saída — útil para corrigir alíquotas preenchidas erradas.
+- **Filtros:** tipo do documento (saídas, entradas ou os dois), notas
+  (`NUM_DOC`, separadas por vírgula — `0123` e `123` são a mesma), modelo
+  (ex.: `55`), CST atual e alíquota atual de PIS/COFINS. Campo em branco não
+  filtra.
+- **Alterações:** novo CST (vale para PIS e COFINS), nova alíquota de PIS e de
+  COFINS. Campo em branco não muda.
+- **Base de cálculo:** manter; gerar pela operação (`VL_ITEM − VL_DESC` no
+  C170, `VL_OPR − VL_DESC` no C175); ou zerar (base e valor zerados e a
+  alíquota em branco, salvo se uma nova for informada) — para CST sem
+  contribuição ou sem crédito.
 
-Há ainda o filtro opcional **“Trocar apenas onde a alíquota atual for”**: com ele
-marcado, só os registros cuja alíquota atual seja exatamente o valor informado
-são corrigidos, deixando os demais intactos.
+A janela mostra antes quantos itens e documentos serão alterados. Depois,
+o aviso oferece *Recalcular bloco M*, porque a apuração continua a de antes.
 
 ### Datas e extemporâneos pelos XMLs
 

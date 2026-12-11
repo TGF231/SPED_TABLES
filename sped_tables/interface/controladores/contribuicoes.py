@@ -10,7 +10,7 @@ from sped_tables.interface.comum import (_br, abrir_janela, calcular,
 from sped_tables.interface.dialogos.cadastro import DialogoEmpresa
 from sped_tables.interface.dialogos.conferencia import DialogoDiscrepanciasC175
 from sped_tables.interface.dialogos.correcao import (
-    DialogoTrocarAliquotas, DialogoVerificarCST,
+    DialogoAlterarPisCofins, DialogoVerificarCST,
 )
 
 
@@ -257,61 +257,40 @@ class ControladorContribuicoes:
         self._dlg_cst = abrir_janela(self, DialogoVerificarCST(
             self.doc, self._data_fin_doc(), self))
 
-    def trocar_aliquotas(self):
-        """Troca alíquotas de PIS/COFINS (saídas C175 / entradas C170) e
-        recalcula os valores."""
+    def alterar_pis_cofins(self):
+        """CST, alíquota e base de PIS/COFINS dos itens filtrados (tipo do
+        documento, notas, modelo, CST e alíquota atuais)."""
         if not self.doc or self.doc.layout != "CONTRIB":
-            informar(
-                self, "Trocar alíquotas",
-                "Esta ferramenta aplica-se ao EFD Contribuições (registros "
-                "C175 de saída e C170 de entrada).")
             return
-        dlg = DialogoTrocarAliquotas(self.doc, self)
+        dlg = DialogoAlterarPisCofins(self.doc, self)
         doc = self.doc
 
         def aplicar():
             if self.doc is not doc:
                 return
-            aliq_pis, aliq_cofins, apenas_trib, escopo, de_pis, de_cof = \
-                dlg.valores()
-            if aliq_pis is None and aliq_cofins is None:
+            try:
+                v = dlg.valores()
+            except ValueError:
                 return
-            ok, res = calcular(
-                self, "Trocar alíquotas", doc.trocar_aliquotas_pis_cofins,
-                aliq_pis=aliq_pis, aliq_cofins=aliq_cofins,
-                apenas_tributados=apenas_trib, escopo=escopo,
-                de_pis=de_pis, de_cofins=de_cof)
-            if not ok:
-                return
-            if res.get("sem_alvo"):
-                alvo = "C175/C170 de saída" if escopo == "saidas" else \
-                    ("C170 de entrada" if escopo == "entradas" else "C170/C175")
-                informar(
-                    self, "Trocar alíquotas",
-                    "Nenhum registro %s foi encontrado neste arquivo." % alvo)
+            ok, res = calcular(self, "Alterar PIS/COFINS",
+                               doc.alterar_pis_cofins, **v)
+            if not ok or res.get("sem_alvo"):
+                if ok:
+                    informar(self, "Alterar PIS/COFINS",
+                             "Nenhum item passa nos filtros.")
                 return
             self._marcar_alterado()
             self._montar_abas()
-            rot_escopo = {"saidas": "saídas (C175 + C170)",
-                          "entradas": "entradas (C170)",
-                          "todos": "todos os itens (C170 e C175)"}[escopo]
-            partes = []
-            if aliq_pis is not None:
-                partes.append("PIS → %s%%" % ("%.4f" % aliq_pis).rstrip("0")
-                              .rstrip("."))
-            if aliq_cofins is not None:
-                partes.append("COFINS → %s%%" % ("%.4f" % aliq_cofins)
-                              .rstrip("0").rstrip("."))
             self.statusBar().showMessage(
-                "Alíquotas atualizadas em %s (%s): %d registros, %d C100."
-                % (rot_escopo, ", ".join(partes), res["itens"], res["c100"]))
+                "PIS/COFINS alterados: %d item(ns), %d C100."
+                % (res["itens"], res["c100"]))
             informar(
-                self, "Trocar alíquotas",
-                "Escopo: %s\n%s\n\n%d registro(s) recalculado(s) em %d "
-                "documento(s) C100.\nNovos totais no escopo: VL_PIS = %s, "
-                "VL_COFINS = %s\n\nA apuração (bloco M) ainda é a de antes."
-                % (rot_escopo, ", ".join(partes), res["itens"], res["c100"],
-                   _br(res["vl_pis"]), _br(res["vl_cofins"])),
+                self, "Alterar PIS/COFINS",
+                "%d item(ns) alterado(s) em %d documento(s) C100.\n"
+                "Totais desses documentos: VL_PIS = %s, VL_COFINS = %s\n\n"
+                "A apuração (bloco M) ainda é a de antes."
+                % (res["itens"], res["c100"], _br(res["vl_pis"]),
+                   _br(res["vl_cofins"])),
                 proximos=(("Recalcular bloco M…", self.recalcular_bloco_m),))
         abrir_janela(self, dlg, ao_aceitar=aplicar)
 

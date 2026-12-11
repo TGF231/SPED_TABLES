@@ -998,7 +998,7 @@ def gerar_contrib(memoria, lote, periodo, correlacoes=None, excluir=(),
 
 def _aliquota_do_regime(doc, memoria, res):
     """Troca, nas saídas, a alíquota que veio do XML pela do regime — pela
-    mesma função do botão *Trocar alíquotas*. Só onde o XML trouxe outra."""
+    mesma função do botão *Alterar CST e alíquotas de PIS/COFINS*. Só onde o XML trouxe outra."""
     regime = memoria.get("aliquotas_saida", {}).get("01")
     if not regime:
         res.apontar("alíquota do regime", "C175", "",

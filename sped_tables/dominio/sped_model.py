@@ -96,6 +96,13 @@ def _casa_float(valor, conjunto):
     return any(abs(valor - c) < 1e-6 for c in conjunto)
 
 
+def _so_numero(s):
+    """Número do documento para comparar: só os dígitos, sem zeros à
+    esquerda (`000123` e `123` são a mesma nota)."""
+    d = "".join(c for c in str(s or "") if c.isdigit())
+    return d.lstrip("0") or ("0" if d else "")
+
+
 def _fmt_aliq_pct(s):
     """Formata no padrão SPED uma alíquota vinda do XML (aceita '1.65' ou
     '1,65'); '' para vazio."""
@@ -3322,89 +3329,159 @@ class SpedDocument:
         """Substitui as alíquotas de PIS e/ou COFINS e recalcula VL_PIS /
         VL_COFINS (base × alíquota / 100), atualizando os totais dos C100.
 
-        `escopo` define onde aplicar: 'saidas' → C175 + C170 de saída (débito);
-        'entradas' → C170 de entrada (crédito); 'ambos'/'todos' → todos os C170
-        e C175. `aliq_pis` e `aliq_cofins` são percentuais (ex.: 1.65); None
-        mantém o tributo inalterado. Com `apenas_tributados=True`, só mexe onde
-        há base ou alíquota positiva.
-
-        `de_pis` / `de_cofins`, se informados, restringem a troca aos registros
-        cuja alíquota **atual** seja exatamente aquele valor — útil para corrigir
-        apenas uma alíquota preenchida errada, sem tocar nas demais.
+        É `alterar_pis_cofins` só com a troca de alíquota — o que a geração
+        pelos XMLs e o roteiro de validação usam. `escopo`: 'saidas',
+        'entradas' ou 'ambos'/'todos'; `de_pis`/`de_cofins` restringem aos
+        registros com aquela alíquota atual.
         """
-        # C170 e C175 têm os campos de PIS/COFINS em posições diferentes
-        idx = {}
-        for tipo in ("C170", "C175"):
-            idx[tipo] = (self._ix(tipo, "VL_BC_PIS"),
-                         self._ix(tipo, "ALIQ_PIS"), self._ix(tipo, "VL_PIS"),
-                         self._ix(tipo, "VL_BC_COFINS"),
-                         self._ix(tipo, "ALIQ_COFINS"),
-                         self._ix(tipo, "VL_COFINS"))
-        alvos = self._registros_aliq_escopo(escopo)
+        return self.alterar_pis_cofins(
+            escopo=escopo, apenas_tributados=apenas_tributados,
+            aliq={"PIS": (de_pis, aliq_pis), "COFINS": (de_cofins, aliq_cofins)})
+
+    # base de cálculo na alteração de PIS/COFINS: mantém a que está, refaz
+    # pela operação (VL_ITEM − VL_DESC no C170, VL_OPR − VL_DESC no C175) ou
+    # zera (CST sem contribuição ou sem crédito)
+    BASES_PIS_COFINS = ("manter", "gerar", "zerar")
+
+    def alvos_pis_cofins(self, escopo="todos", notas=None, modelos=None,
+                         cst=None, aliq=None, apenas_tributados=False):
+        """`[(registro, {"PIS"|"COFINS"})]` que a alteração de PIS/COFINS
+        tocaria — a prévia e a gravação usam a mesma escolha.
+
+        Filtros: `escopo` ('saidas', 'entradas', 'todos'), `notas` (NUM_DOC do
+        C100 pai, comparado como número), `modelos` (COD_MOD), `cst` (o CST
+        atual, por tributo) e `aliq` (`{tributo: (de, para)}`: com `de`, só a
+        alíquota atual igual a ela). O tributo sem `para` em `aliq` e sem
+        troca de CST não entra — a não ser que a base mude (quem chama passa
+        `tributos`)."""
+        i_num = self._ix("C100", "NUM_DOC")
+        i_mod = self._ix("C100", "COD_MOD")
+        notas = {_so_numero(n) for n in (notas or ()) if _so_numero(n)}
+        modelos = {str(m).strip() for m in (modelos or ()) if str(m).strip()}
+        aliq = aliq or {}
+        cst = (cst or "").strip()
+        saida = []
+        for r in self._registros_aliq_escopo(escopo):
+            pai = r.pai
+            if notas or modelos:
+                if pai is None or pai.reg != "C100":
+                    continue
+                if notas and _so_numero(pai.valor(i_num)) not in notas:
+                    continue
+                if modelos and (pai.valor(i_mod) or "").strip() not in modelos:
+                    continue
+            tributos = set()
+            for trib in ("PIS", "COFINS"):
+                i_cst = self._ix(r.reg, "CST_" + trib)
+                i_bc = self._ix(r.reg, "VL_BC_" + trib)
+                i_al = self._ix(r.reg, "ALIQ_" + trib)
+                if i_cst is None or i_al is None:
+                    continue
+                if cst and (r.valor(i_cst) or "").strip() != cst:
+                    continue
+                al = _to_num(r.valor(i_al))
+                de = (aliq.get(trib) or (None, None))[0]
+                if de is not None and abs(al - de) > 1e-9:
+                    continue
+                if apenas_tributados and al <= 0 \
+                        and _to_num(r.valor(i_bc)) <= 0:
+                    continue
+                tributos.add(trib)
+            if tributos:
+                saida.append((r, tributos))
+        return saida
+
+    def alterar_pis_cofins(self, escopo="todos", notas=None, modelos=None,
+                           cst=None, para_cst=None, aliq=None, base="manter",
+                           apenas_tributados=False):
+        """Altera CST, alíquota e base de PIS/COFINS dos C170/C175 que passam
+        nos filtros (`alvos_pis_cofins`) e recalcula o valor (base ×
+        alíquota / 100) e os totais VL_PIS/VL_COFINS dos C100.
+
+        `para_cst` troca o CST dos dois tributos; `aliq` é `{tributo: (de,
+        para)}` em percentual (None mantém); `base` é um de
+        `BASES_PIS_COFINS`. Com a base zerada a alíquota fica em branco,
+        salvo se uma nova foi pedida. Devolve `{"itens", "c100", "vl_pis",
+        "vl_cofins"}` (e `sem_alvo` quando nada passa no filtro)."""
+        if base not in self.BASES_PIS_COFINS:
+            raise ValueError("base desconhecida: %r" % (base,))
+        aliq = aliq or {}
+        para_cst = (para_cst or "").strip()
+        alvos = self.alvos_pis_cofins(escopo, notas, modelos, cst, aliq,
+                                      apenas_tributados)
         if not alvos:
-            return {"itens": 0, "c100": 0, "sem_alvo": True}
-        # os totais dos C100 dos itens também são refeitos
-        pais = {id(r.pai): r.pai for r in alvos
+            return {"itens": 0, "c100": 0, "vl_pis": 0.0, "vl_cofins": 0.0,
+                    "sem_alvo": True}
+        pais = {id(r.pai): r.pai for r, _t in alvos
                 if r.pai is not None and r.pai.reg == "C100"}
-        self._exigir_numeros(list(alvos) + list(pais.values()))
+        self._exigir_numeros([r for r, _t in alvos] + list(pais.values()))
 
         n = 0
-        c100s = set()
-        for r in alvos:
-            i_bcp, i_ap, i_vp, i_bcc, i_ac, i_vc = idx[r.reg]
-            if i_ap is None or i_ac is None:
-                continue
+        c100s = []
+        for r, tributos in alvos:
             mudou = False
-            if aliq_pis is not None:
-                bc = _to_num(r.valor(i_bcp))
-                al = _to_num(r.valor(i_ap))
-                ok = (not apenas_tributados) or bc > 0 or al > 0
-                if de_pis is not None:
-                    ok = ok and abs(al - de_pis) < 1e-9
-                if ok:
-                    r.set_valor(i_ap, _fmt_aliq(aliq_pis))
-                    r.set_valor(i_vp, _fmt_val(round(bc * aliq_pis / 100, 2)))
-                    mudou = True
-            if aliq_cofins is not None:
-                bc = _to_num(r.valor(i_bcc))
-                al = _to_num(r.valor(i_ac))
-                ok = (not apenas_tributados) or bc > 0 or al > 0
-                if de_cofins is not None:
-                    ok = ok and abs(al - de_cofins) < 1e-9
-                if ok:
-                    r.set_valor(i_ac, _fmt_aliq(aliq_cofins))
-                    r.set_valor(i_vc, _fmt_val(round(bc * aliq_cofins / 100, 2)))
-                    mudou = True
+            for trib in sorted(tributos):
+                para = (aliq.get(trib) or (None, None))[1]
+                if not para_cst and para is None and base == "manter":
+                    continue
+                i_cst = self._ix(r.reg, "CST_" + trib)
+                i_bc = self._ix(r.reg, "VL_BC_" + trib)
+                i_al = self._ix(r.reg, "ALIQ_" + trib)
+                i_vl = self._ix(r.reg, "VL_" + trib)
+                if para_cst:
+                    r.set_valor(i_cst, para_cst)
+                if base == "gerar":
+                    r.set_valor(i_bc, _fmt_val(self._base_da_operacao(r)))
+                elif base == "zerar":
+                    r.set_valor(i_bc, _fmt_val(0))
+                if para is not None:
+                    r.set_valor(i_al, _fmt_aliq(para))
+                elif base == "zerar":
+                    r.set_valor(i_al, "")
+                bc = _to_num(r.valor(i_bc))
+                al = _to_num(r.valor(i_al))
+                if i_vl is not None:
+                    r.set_valor(i_vl, _fmt_val(round(bc * al / 100, 2)))
+                mudou = True
             if mudou:
                 n += 1
-                if r.pai is not None:
-                    c100s.add(r.pai)
+                if r.pai is not None and r.pai.reg == "C100" \
+                        and r.pai not in c100s:
+                    c100s.append(r.pai)
+        tot = self._totais_pis_cofins_c100(c100s)
+        return {"itens": n, "c100": len(c100s),
+                "vl_pis": tot[0], "vl_cofins": tot[1]}
 
+    def _base_da_operacao(self, r):
+        """Base de PIS/COFINS refeita pela operação do item."""
+        campo = "VL_ITEM" if r.reg == "C170" else "VL_OPR"
+        return round(_to_num(r.valor(self._ix(r.reg, campo)))
+                     - _to_num(r.valor(self._ix(r.reg, "VL_DESC"))), 2)
+
+    def _totais_pis_cofins_c100(self, c100s):
+        """Refaz VL_PIS/VL_COFINS de cada C100 pela soma dos filhos e devolve
+        `(total PIS, total COFINS)` dos documentos tocados."""
         icp = self._ix("C100", "VL_PIS")
         icc = self._ix("C100", "VL_COFINS")
         tot_pis = tot_cof = 0.0
         for c100 in c100s:
-            sp = sc = 0.0
             # documento consolidado (C175) soma só o C175: os C170 que
             # convivem com ele são os fictícios da validação por XML, e
             # somar os dois dobrava o VL_PIS/VL_COFINS do C100
             fonte = ("C175" if any(f.reg == "C175" for f in c100.filhos)
                      else "C170")
+            sp = sc = 0.0
             for f in c100.filhos:
                 if f.reg == fonte:
-                    _, _, fvp, _, _, fvc = idx[f.reg]
-                    if fvp is not None:
-                        sp += _to_num(f.valor(fvp))
-                    if fvc is not None:
-                        sc += _to_num(f.valor(fvc))
+                    sp += _to_num(f.valor(self._ix(fonte, "VL_PIS")))
+                    sc += _to_num(f.valor(self._ix(fonte, "VL_COFINS")))
             tot_pis += sp
             tot_cof += sc
             if icp is not None:
                 c100.set_valor(icp, _fmt_val(sp))
             if icc is not None:
                 c100.set_valor(icc, _fmt_val(sc))
-        return {"itens": n, "c100": len(c100s),
-                "vl_pis": tot_pis, "vl_cofins": tot_cof}
+        return tot_pis, tot_cof
 
     def alterar_datas_c100(self, campo_filtro="DT_E_S", data_ini=None,
                            data_fim=None, modelos=None, tipo="T",

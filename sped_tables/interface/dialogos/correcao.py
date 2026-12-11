@@ -7,8 +7,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
     QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
-    QVBoxLayout,
+    QLineEdit, QMessageBox, QPushButton, QRadioButton, QTableWidget,
+    QTableWidgetItem, QVBoxLayout,
 )
 
 from sped_tables.interface.comum import linhas_da_tabela
@@ -19,116 +19,172 @@ from sped_tables.dominio import rotinas
 from sped_tables.dominio import ncm
 from sped_tables.dominio import referencias
 from sped_tables.interface.comum import _br, calcular
-from sped_tables.interface.comum import definir_papel, informar
+from sped_tables.interface.comum import campo, definir_papel, informar
 
 
 # ---------------------------------------------------------------------------
-# Diálogo: trocar alíquotas de PIS/COFINS (C175) e recalcular
+# Diálogo: alterar CST, alíquota e base de PIS/COFINS (C170/C175)
 # ---------------------------------------------------------------------------
-class DialogoTrocarAliquotas(QDialog):
-    """Pede as novas alíquotas de PIS/COFINS e recalcula (saídas/entradas)."""
+class DialogoAlterarPisCofins(QDialog):
+    """Troca CST e alíquotas de PIS/COFINS e decide a base, nos itens que
+    passam nos filtros (tipo do documento, notas, modelo, CST e alíquota
+    atuais). A prévia diz quantos itens serão alterados; o cálculo é
+    `SpedDocument.alterar_pis_cofins`. Substitui o *Trocar alíquotas*."""
 
-    ESCOPOS = [("Saídas — débito (C175 + C170 de saída)", "saidas"),
-               ("Entradas — crédito (C170)", "entradas"),
-               ("Todos os itens (C170 e C175)", "todos")]
+    TIPOS = [("Saídas", "saidas"), ("Entradas", "entradas"),
+             ("Entradas e saídas", "todos")]
+    BASES = [("Manter a base", "manter"),
+             ("Gerar pela operação (valor do item − desconto)", "gerar"),
+             ("Zerar base e valor (CST sem contribuição ou sem crédito)",
+              "zerar")]
 
     def __init__(self, doc, parent=None):
         super().__init__(parent)
         self.doc = doc
-        self.setWindowTitle("Trocar alíquotas de PIS/COFINS")
-        self.resize(480, 360)
+        self.setWindowTitle("Alterar CST e alíquotas de PIS/COFINS")
+        self.resize(560, 0)
         lay = QVBoxLayout(self)
-
-        info = QLabel(
-            "Define novas alíquotas de PIS e COFINS e recalcula VL_PIS e "
-            "VL_COFINS (base × alíquota), atualizando os totais dos C100. O "
-            "escopo escolhe onde aplicar: saídas (C175 e C170 de saída), "
-            "entradas (C170) ou todos os itens.")
+        info = QLabel("Altera os itens do EFD Contribuições (C170 e, nas "
+                      "saídas, C175) e recalcula VL_PIS, VL_COFINS e os "
+                      "totais dos C100. Campo em branco não muda nem filtra.")
         info.setWordWrap(True)
         lay.addWidget(info)
 
-        form = QFormLayout()
-        self.combo_escopo = QComboBox()
-        for rotulo, _ in self.ESCOPOS:
-            self.combo_escopo.addItem(rotulo)
-        self.combo_escopo.currentIndexChanged.connect(self._atualizar_sugestao)
-        form.addRow("Aplicar em:", self.combo_escopo)
+        # ---- filtros
+        self.cb_tipo = QComboBox()
+        for rotulo, _ in self.TIPOS:
+            self.cb_tipo.addItem(rotulo)
+        self.ed_notas = QLineEdit()
+        self.ed_notas.setPlaceholderText("ex.: 123, 456, 789")
+        self.ed_modelos = QLineEdit()
+        self.ed_modelos.setPlaceholderText("ex.: 55")
+        self.ed_cst_de = QLineEdit()
+        self.ed_pis_de = QLineEdit()
+        self.ed_cof_de = QLineEdit()
+        lay.addWidget(self._secao("Filtros", (
+            ((0, 0, 1, 2), "Tipo do documento", self.cb_tipo),
+            ((0, 2, 1, 2), "Modelo", self.ed_modelos),
+            ((1, 0, 1, 4), "Notas (NUM_DOC)", self.ed_notas),
+            ((2, 0, 1, 2), "CST atual", self.ed_cst_de),
+            ((2, 2, 1, 1), "PIS atual", self.ed_pis_de),
+            ((2, 3, 1, 1), "COFINS atual", self.ed_cof_de))))
 
-        self.sp_pis = QDoubleSpinBox()
-        self.sp_pis.setDecimals(4)
-        self.sp_pis.setRange(0, 100)
-        self.sp_pis.setSuffix(" %")
-        self.sp_cof = QDoubleSpinBox()
-        self.sp_cof.setDecimals(4)
-        self.sp_cof.setRange(0, 100)
-        self.sp_cof.setSuffix(" %")
-        self.chk_pis = QCheckBox("Alterar PIS")
-        self.chk_pis.setChecked(True)
-        self.chk_cof = QCheckBox("Alterar COFINS")
-        self.chk_cof.setChecked(True)
-        self.chk_pis.toggled.connect(self.sp_pis.setEnabled)
-        self.chk_cof.toggled.connect(self.sp_cof.setEnabled)
-        form.addRow(self.chk_pis, self.sp_pis)
-        form.addRow(self.chk_cof, self.sp_cof)
-        lay.addLayout(form)
+        # ---- alterações
+        self.ed_cst_para = QLineEdit()
+        self.ed_pis_para = QLineEdit()
+        self.ed_cof_para = QLineEdit()
+        alt = self._secao("Alterações", (
+            ((0, 0, 1, 2), "Novo CST (PIS e COFINS)", self.ed_cst_para),
+            ((0, 2, 1, 1), "Nova alíquota PIS", self.ed_pis_para),
+            ((0, 3, 1, 1), "Nova alíquota COFINS", self.ed_cof_para)))
+        grade = alt.layout()
+        rotulo = QLabel("Base de cálculo")
+        rotulo.setProperty("role", "rotuloCampo")
+        grade.addWidget(rotulo, 1, 0, 1, 4)
+        self.rb_base = []
+        for i, (texto, _) in enumerate(self.BASES):
+            rb = QRadioButton(texto)
+            rb.setChecked(i == 0)
+            rb.toggled.connect(self._previa)
+            grade.addWidget(rb, 2 + i, 0, 1, 4)
+            self.rb_base.append(rb)
+        lay.addWidget(alt)
 
-        self.chk_trib = QCheckBox(
-            "Somente registros tributados (base ou alíquota > 0)")
-        self.chk_trib.setChecked(True)
-        lay.addWidget(self.chk_trib)
-
-        # filtro opcional: só corrigir onde a alíquota ATUAL for exatamente X
-        self.chk_de = QCheckBox(
-            "Trocar apenas onde a alíquota atual for:")
-        lay.addWidget(self.chk_de)
-        form_de = QFormLayout()
-        self.sp_de_pis = QDoubleSpinBox()
-        self.sp_de_pis.setDecimals(4)
-        self.sp_de_pis.setRange(0, 100)
-        self.sp_de_pis.setSuffix(" %")
-        self.sp_de_cof = QDoubleSpinBox()
-        self.sp_de_cof.setDecimals(4)
-        self.sp_de_cof.setRange(0, 100)
-        self.sp_de_cof.setSuffix(" %")
-        self.sp_de_pis.setEnabled(False)
-        self.sp_de_cof.setEnabled(False)
-        self.chk_de.toggled.connect(self.sp_de_pis.setEnabled)
-        self.chk_de.toggled.connect(self.sp_de_cof.setEnabled)
-        form_de.addRow("PIS atual =", self.sp_de_pis)
-        form_de.addRow("COFINS atual =", self.sp_de_cof)
-        lay.addLayout(form_de)
+        self.lbl_previa = QLabel("")
+        self.lbl_previa.setWordWrap(True)
+        lay.addWidget(self.lbl_previa)
 
         botoes = QHBoxLayout()
         botoes.addStretch(1)
-        b_ok = QPushButton("Aplicar e recalcular")
-        b_ok.clicked.connect(self.accept)
+        self.b_ok = QPushButton("Aplicar e recalcular")
+        self.b_ok.setProperty("role", "accent")
+        self.b_ok.clicked.connect(self.accept)
         b_cancel = QPushButton("Cancelar")
         b_cancel.clicked.connect(self.reject)
-        botoes.addWidget(b_ok)
+        botoes.addWidget(self.b_ok)
         botoes.addWidget(b_cancel)
         lay.addLayout(botoes)
 
-        self._atualizar_sugestao()
+        self.cb_tipo.currentIndexChanged.connect(self._previa)
+        for ed in (self.ed_notas, self.ed_modelos, self.ed_cst_de,
+                   self.ed_pis_de, self.ed_cof_de, self.ed_cst_para,
+                   self.ed_pis_para, self.ed_cof_para):
+            ed.textChanged.connect(self._previa)
+        self._previa()
 
-    def _atualizar_sugestao(self):
-        """Pré-preenche com a alíquota predominante do escopo selecionado."""
-        escopo = self.ESCOPOS[self.combo_escopo.currentIndex()][1]
-        base = "entradas" if escopo == "entradas" else "saidas"
-        ap = self.doc.aliquota_predominante("ALIQ_PIS", base) or 1.65
-        ac = self.doc.aliquota_predominante("ALIQ_COFINS", base) or 7.6
-        self.sp_pis.setValue(ap)
-        self.sp_cof.setValue(ac)
+    @staticmethod
+    def _secao(titulo, campos):
+        caixa = QGroupBox(titulo)
+        grade = QGridLayout(caixa)
+        for coluna in range(4):
+            grade.setColumnStretch(coluna, 1)
+        for posicao, rotulo, widget in campos:
+            grade.addWidget(campo(rotulo, widget), *posicao)
+        return caixa
+
+    @staticmethod
+    def _lista(texto):
+        return [p.strip() for p in texto.replace(";", ",").split(",")
+                if p.strip()]
+
+    @staticmethod
+    def _aliquota(ed):
+        """Percentual do campo, None em branco; levanta ValueError."""
+        texto = ed.text().strip()
+        if not texto:
+            return None
+        valor = float(texto.replace("%", "").replace(",", ".").strip())
+        if not 0 <= valor <= 100:
+            raise ValueError
+        return valor
 
     def valores(self):
-        """(aliq_pis, aliq_cofins, apenas_trib, escopo, de_pis, de_cofins)."""
-        ap = self.sp_pis.value() if self.chk_pis.isChecked() else None
-        ac = self.sp_cof.value() if self.chk_cof.isChecked() else None
-        escopo = self.ESCOPOS[self.combo_escopo.currentIndex()][1]
-        de_pis = de_cof = None
-        if self.chk_de.isChecked():
-            de_pis = self.sp_de_pis.value()
-            de_cof = self.sp_de_cof.value()
-        return ap, ac, self.chk_trib.isChecked(), escopo, de_pis, de_cof
+        """Os argumentos de `SpedDocument.alterar_pis_cofins`; levanta
+        ValueError com o nome do campo de alíquota ilegível."""
+        aliq = {}
+        for trib, de, para in (("PIS", self.ed_pis_de, self.ed_pis_para),
+                               ("COFINS", self.ed_cof_de, self.ed_cof_para)):
+            vals = []
+            for ed, nome in ((de, "%s atual" % trib),
+                             (para, "nova alíquota %s" % trib)):
+                try:
+                    vals.append(self._aliquota(ed))
+                except ValueError:
+                    raise ValueError(nome) from None
+            aliq[trib] = tuple(vals)
+        base = next(v for rb, (_t, v) in zip(self.rb_base, self.BASES)
+                    if rb.isChecked())
+        return {"escopo": self.TIPOS[self.cb_tipo.currentIndex()][1],
+                "notas": self._lista(self.ed_notas.text()),
+                "modelos": self._lista(self.ed_modelos.text()),
+                "cst": self.ed_cst_de.text().strip(),
+                "para_cst": self.ed_cst_para.text().strip(),
+                "aliq": aliq, "base": base}
+
+    def _previa(self):
+        try:
+            v = self.valores()
+        except ValueError as exc:
+            self.lbl_previa.setText("Alíquota ilegível em %s." % exc)
+            definir_papel(self.lbl_previa, "erro")
+            self.b_ok.setEnabled(False)
+            return
+        muda = (v["para_cst"] or v["base"] != "manter"
+                or any(p is not None for _d, p in v["aliq"].values()))
+        alvos = self.doc.alvos_pis_cofins(
+            v["escopo"], v["notas"], v["modelos"], v["cst"], v["aliq"])
+        docs = {id(r.pai) for r, _t in alvos if r.pai is not None}
+        if not muda:
+            texto, papel = "Informe o que alterar.", "dica"
+        elif not alvos:
+            texto, papel = "Nenhum item passa nos filtros.", "aviso"
+        else:
+            texto = "%d item(ns) em %d documento(s) serão alterados." % (
+                len(alvos), len(docs))
+            papel = "ok"
+        self.lbl_previa.setText(texto)
+        definir_papel(self.lbl_previa, papel)
+        self.b_ok.setEnabled(bool(muda and alvos))
 
 
 # ---------------------------------------------------------------------------

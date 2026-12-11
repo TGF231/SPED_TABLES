@@ -259,6 +259,74 @@ class TestAlterarDatas(Base):
         self.assertEqual(c100.valor(doc._ix("C100", "DT_E_S")), "06082026")
 
 
+class TestAlterarPisCofins(unittest.TestCase):
+    """CST, alíquota e base de PIS/COFINS com filtros (contrib_basico: nota 1
+    de entrada R$ 100 CST 50; nota 2 de saída R$ 300 CST 01; modelo 55)."""
+
+    def _doc(self):
+        return _doc(contrib_basico())
+
+    def _item(self, doc, num):
+        i = doc._ix("C100", "NUM_DOC")
+        c100 = next(r for r in doc.registros
+                    if r.reg == "C100" and r.valor(i) == num)
+        return c100, next(f for f in c100.filhos if f.reg == "C170")
+
+    def _campos(self, doc, r, *nomes):
+        return tuple(r.valor(doc._ix(r.reg, n)) for n in nomes)
+
+    def test_filtra_pela_nota_e_troca_cst_e_aliquota(self):
+        doc = self._doc()
+        res = doc.alterar_pis_cofins(
+            escopo="todos", notas=["0002"], modelos=["55"], para_cst="06",
+            aliq={"PIS": (None, 0.0), "COFINS": (None, 0.0)})
+        self.assertEqual((res["itens"], res["c100"]), (1, 1))
+        c100, saida = self._item(doc, "2")
+        self.assertEqual(self._campos(doc, saida, "CST_PIS", "ALIQ_PIS",
+                                      "VL_PIS", "CST_COFINS", "VL_COFINS"),
+                         ("06", "0", "0,00", "06", "0,00"))
+        self.assertEqual(c100.valor(doc._ix("C100", "VL_PIS")), "0,00")
+        _c, entrada = self._item(doc, "1")          # fora do filtro
+        self.assertEqual(self._campos(doc, entrada, "CST_PIS"), ("50",))
+
+    def test_gerar_base_pela_operacao(self):
+        doc = self._doc()
+        _c, entrada = self._item(doc, "1")
+        entrada.set_valor(doc._ix("C170", "VL_BC_PIS"), "0,00")
+        entrada.set_valor(doc._ix("C170", "VL_DESC"), "10,00")
+        doc.alterar_pis_cofins(escopo="entradas", cst="50", base="gerar")
+        self.assertEqual(self._campos(doc, entrada, "VL_BC_PIS", "VL_PIS",
+                                      "VL_BC_COFINS", "VL_COFINS"),
+                         ("90,00", "1,49", "90,00", "6,84"))
+
+    def test_zerar_base_tira_a_aliquota(self):
+        doc = self._doc()
+        doc.alterar_pis_cofins(escopo="entradas", para_cst="70",
+                               base="zerar")
+        _c, entrada = self._item(doc, "1")
+        self.assertEqual(self._campos(doc, entrada, "CST_PIS", "VL_BC_PIS",
+                                      "ALIQ_PIS", "VL_PIS"),
+                         ("70", "0,00", "", "0,00"))
+
+    def test_filtro_de_cst_e_aliquota_atual(self):
+        doc = self._doc()
+        self.assertEqual(doc.alvos_pis_cofins("todos", cst="99"), [])
+        alvos = doc.alvos_pis_cofins(
+            "todos", aliq={"PIS": (1.65, None), "COFINS": (9.0, None)})
+        self.assertEqual({t for _r, ts in alvos for t in ts}, {"PIS"})
+        self.assertTrue(doc.alterar_pis_cofins(
+            escopo="saidas", notas=["999"], para_cst="06")["sem_alvo"])
+
+    def test_trocar_aliquotas_continua_igual(self):
+        doc = self._doc()
+        res = doc.trocar_aliquotas_pis_cofins(aliq_pis=0.65,
+                                              aliq_cofins=3.0)
+        self.assertEqual(res["itens"], 1)
+        _c, saida = self._item(doc, "2")
+        self.assertEqual(self._campos(doc, saida, "ALIQ_PIS", "VL_PIS"),
+                         ("0,65", "1,95"))
+
+
 class TestCadeiaIcms(Base):
     """O recálculo de ICMS refaz C190 e totais **só** de quem mudou."""
 

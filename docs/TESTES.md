@@ -221,7 +221,7 @@ Os fluxos cobertos:
 
 - [ ] Recalcular C190 (um documento e em massa) → importar e validar no PVA
 - [ ] Recalcular ICMS dos itens → PVA
-- [ ] Trocar alíquotas de PIS/COFINS + recalcular bloco M → PVA
+- [ ] Alterar CST e alíquotas de PIS/COFINS + recalcular bloco M → PVA
 - [ ] Rotinas por regime (aplicar a correção) + bloco M → PVA
 - [ ] Validar e regenerar C175 (NFC-e 65) → PVA
 - [ ] Importar inventário (bloco H) → PVA

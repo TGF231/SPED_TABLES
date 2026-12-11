@@ -96,7 +96,7 @@ exemplo). O item 4 (executável) é comum a todas e está na seção 4.2.
 | | Inventário do bloco H (importar, comparar, atualizar 0200) | ✔ | ✔ 11.585 itens | ✔ na cadeia, abaixo do teto |
 | | Preencher COD_GEN | ✔ | ✔ | ✔ |
 | Contribuições | Recalcular bloco M (apuração e crédito) | ✔ | ✔ | ✔ |
-| | Trocar alíquotas de PIS/COFINS | ✔ | ✔ | ✔ |
+| | Alterar CST e alíquotas de PIS/COFINS | ✔ | ✔ | ✔ |
 | | NFC-e 65: importar XMLs, validar e regenerar C175; no ICMS/IPI, C170 fictícios para refazer o C190 | ✔ | ✔ 205 documentos; ICMS/IPI: 318 NFC-e, C190 idêntico salvo o VL_RED_BC | **pendente** — `pronta=False` |
 | | CST por NCM (verificar e corrigir) | ✔ | ✔ 79 casos | ✔ com o erro injetado no arquivo real: 34 → 0 |
 | | Empresas e rotinas por regime | ✔ | ✔ verificação; correção por controle | ✔ |

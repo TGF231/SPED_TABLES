@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0-dev.32] — 2026-12-11
+
+### Alterado
+- **Alterar CST e alíquotas de PIS/COFINS** (EFD Contribuições, *Corrigir*)
+  substitui o *Trocar alíquotas*. Filtra por tipo do documento (entradas,
+  saídas ou os dois), notas, modelo, CST atual e alíquota atual; troca o CST
+  (PIS e COFINS), as alíquotas e decide a base: manter, gerar pela operação
+  (`VL_ITEM − VL_DESC` / `VL_OPR − VL_DESC`) ou zerar. A janela mostra antes
+  quantos itens serão alterados. O cálculo é um só
+  (`SpedDocument.alterar_pis_cofins`): a troca de alíquotas da geração pelos
+  XMLs passou a ser um caso dele.
+
 ## [1.1.0-dev.31] — 2026-11-16
 
 ### Alterado
