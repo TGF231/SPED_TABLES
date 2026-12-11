@@ -42,6 +42,30 @@
 8. **Lista de SPEDs do Full é uma tabela** (empresa × período, filtros e totais), não mais uma ficha por empresa; as fichas ficam no Companion, que tem uma empresa só.
 9. **Consulta pública: BrasilAPI** (`https://brasilapi.com.br/api/cnpj/v1/<14 dígitos>`, gratuita e sem chave). Campos confirmados: `razao_social`, `uf`, `cnae_fiscal`; **o campo de optante pelo Simples não foi confirmado** — a Tarefa 10 grava uma resposta real como fixture e só então mapeia o regime; sem ele o regime fica no padrão e a pessoa escolhe.
 
+## Revisão de 11/12/2026 — distribuição (pedido da pessoa, depois da Parte A)
+
+**Pedido:** quatro executáveis — **três portáteis**, cada um de **modo fixo**, e **um instalador**. A instalação de cada modo leva **só os módulos daquele modo**. Instalador:
+- **Quick:** só grava o executável do Quick Support na pasta de instalação e cria o atalho na área de trabalho;
+- **Companion:** pergunta o cadastro da empresa (*agora*, preenchendo tudo, ou *depois*) e a importação de XMLs (*agora*: apontar pastas ou configurar a sincronia com o ERP; ou *depois*);
+- **Full:** pergunta a **pasta de entrada** dos XMLs soltos, a **organização** (subpastas por documento da empresa dentro da própria pasta de entrada, **ou** recortar para uma pasta interna na AppData e organizar lá) e **por quanto tempo** os XMLs ficam guardados.
+- O modo continua trocável em *Configurações* depois de instalado.
+
+**Respostas da pessoa (11/12):**
+1. Instalador **próprio, em PyQt** (não Inno Setup).
+2. Trocar o modo depois de instalado **reabre o instalador** no modo escolhido; ele troca o executável e mantém os dados. Os portáteis são de modo fixo, sem a opção.
+3. Portáteis guardam os dados **numa pasta `dados` ao lado do executável**; sem permissão de gravar ali, caem no `%APPDATA%` e avisam.
+4. Retenção dos XMLs com **prazo livre** (aviso abaixo de 5 anos, o prazo de guarda do documento fiscal); XML de empresa não cadastrada vai para uma **pasta à parte** (`_sem_empresa`).
+
+**Decisões do autor (revisão):**
+10. **O modo fixo vem embutido no executável** (`recursos/modo.json`, gravado pelo gerador). Precedência de `config.modo()`: `SPED_TABLES_MODO` → modo embutido → gravado → `None`. Do código-fonte não há modo embutido: vale o que a Parte A fez.
+11. **Um executável por modo serve ao portátil e ao instalado.** O instalador grava `instalacao.json` ao lado do executável (`{"modo", "pasta_dados", "instalador"}`); com ele, `dados.pasta_dados()` usa o `%APPDATA%` e *Modo de execução…* reabre o instalador; sem ele, é portátil (dados ao lado, ação escondida). São três builds de modo + o instalador, não seis.
+12. **"Só os módulos necessários"** é a lista `ferramentas/modulos_por_modo.py`, aplicada no `.spec` como exclusão: Quick sem drivers de ERP (`firebirdsql`, `pyodbc`, `pymysql`), sem `ssl` (não consulta CNPJ) e sem as telas de acervo/cadastro; Companion e Full com tudo o que usam. O ganho de tamanho é **modesto** (o grosso é o Qt, comum aos três) — registrar os tamanhos no CHANGELOG em vez de prometer número. O autoteste de cada build confere que um módulo excluído **não** é importável e que o programa roda sem ele.
+13. **O instalador carrega os três executáveis dentro** (compactados) e instala por usuário, sem pedir administrador: `%LOCALAPPDATA%\Programs\SPED Tables`, atalho na área de trabalho, entrada de desinstalação em `HKCU\…\Uninstall` (`instalador.exe --desinstalar`, que pergunta se mantém os dados — o padrão é manter). Uma cópia do instalador fica na pasta instalada (é ela que *Modo de execução…* reabre); custa o tamanho dele em disco.
+14. **As perguntas do instalador reusam o programa:** o cadastro rápido (Tarefa 11), as fontes de XML (Tarefas 4 e 6) e a escolha de organização (Tarefa 17) são widgets do `sped_tables` que o instalador monta nas páginas dele. O que se responde vai para a pasta de dados (`configuracao.json`, `empresas.json`) **antes** do primeiro uso; *depois* deixa o passo pendente, e o programa o oferece ao abrir (Tarefa 13).
+15. **Organização do Full:** `<raiz>/<CNPJ>/<AAAA-MM>/<chave>.xml`, mês da emissão. Documento com **duas empresas cadastradas** (emitente e destinatária) é guardado nas duas. Recortar = copiar, conferir o conteúdo, só então apagar a origem; mesmo nome com conteúdo igual apaga a origem repetida, com conteúdo diferente guarda os dois e aponta. XML de empresa não cadastrada vai para `<raiz>/_sem_empresa/<AAAA-MM>/`; XML ilegível fica onde está e é listado.
+16. **Apagar por retenção nunca é silencioso:** a lista do que sai aparece antes, com confirmação a cada vez; o prazo vale para a pasta organizada, nunca para a pasta de entrada.
+17. **Ordem das partes:** B → **H** (organizador, usa a sonda da B) → C → D → E → F → **G** (distribuição empacota tudo, por último). A Tarefa 15 (executável) é absorvida pela Parte G.
+
 ## Review Focus
 
 1. **XML de formato inesperado** (sem `<emit>` no começo, CT-e longo, UTF-16, nfeProc/NFe soltos): a sonda devolve `None` e o documento é lido por inteiro — nunca descartado sem aparecer em `erros`/`ignorados`. *(Tarefa 5)*
@@ -289,7 +313,7 @@
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS; captura nos dois temas com ~40 empresas.
 - [ ] **Step 5: Commit** `Full System: lista de SPEDs com status e filtros (1.1.0-dev.39)` + CHANGELOG/README.
 
-### Task 15: Executável, autoteste e documentação
+### Task 15: Executável, autoteste e documentação *(absorvida pela Parte G — Decisão 17; ficam aqui só os itens de documentação e de `test_arquitetura`)*
 
 **Files:**
 - Modify: `SPED Tables.spec` (tirar `ssl`, `_ssl`, `_hashlib` e as DLLs `libssl-`/`libcrypto-` das listas de exclusão; **`_sqlite3` não pode estar excluído**), `sped_tables/interface/autoteste.py`, `docs/ARQUITETURA.md`, `docs/DIRETRIZES_INTERFACE.md`, `docs/ROADMAP.md`, `docs/TESTES.md`, `README.md`, `CHANGELOG.md`, `tests/test_arquitetura.py` (`consulta_cnpj` e `indice_xml` na camada `infra`; `modos` no domínio)
@@ -304,6 +328,67 @@
 - [ ] **Step 5: Commit** `Executável com HTTPS e autoteste dos modos (1.1.0-dev.39)`.
 
 ---
+
+## Parte H — Organização dos XMLs no Full System (dev.40)
+
+### Task 16: O plano de organização (domínio)
+
+**Files:**
+- Create: `sped_tables/dominio/organizacao_xml.py`
+- Test: `tests/test_organizacao_xml.py`
+
+**Interfaces:**
+- Consumes: `xml_fiscal.Sonda` (Tarefa 5).
+- Produces: `@dataclass(frozen=True) Organizacao(estrategia: "na_entrada"|"appdata", pasta_entrada: str, raiz: str, retencao_meses: int | None)` (`raiz` = a própria pasta de entrada ou `pasta_dados/xmls`; `None` = nunca apagar); `@dataclass(frozen=True) Movimento(origem: str, destinos: tuple[str, ...], motivo: str)`; `planejar(arquivos: list[tuple[str, Sonda | None, str]], cnpjs_cadastrados: set[str], org: Organizacao) -> tuple[list[Movimento], list[tuple[str, str]]]` (o terceiro item de cada arquivo é o mês `AAAA-MM` da emissão; o segundo retorno são os não movidos com o motivo); `vencidos(arquivos_organizados: list[tuple[str, str]], hoje: date, retencao_meses: int) -> list[str]`; `aviso_de_retencao(meses) -> str | None` (texto quando `meses < 60`).
+
+- [ ] **Step 1: Tests:** `test_destino_por_cnpj_e_mes`, `test_documento_de_duas_empresas_vai_para_as_duas`, `test_sem_empresa_cadastrada_vai_para_sem_empresa`, `test_ilegivel_nao_move_e_lista`, `test_na_entrada_organiza_dentro_da_propria_pasta` (destinos começam pela pasta de entrada e **o que já está organizado não é replanejado**), `test_vencidos_pelo_mes_de_emissao`, `test_retencao_none_nunca_vence`, `test_aviso_abaixo_de_5_anos`.
+- [ ] **Step 2–4:** Run → FAIL; implementar; run → PASS. **Step 5: Commit.**
+
+### Task 17: Executar a organização e a retenção, com segurança
+
+**Files:**
+- Create: `sped_tables/aplicacao/organizacao_xml.py`, `sped_tables/interface/dialogos/organizacao_xml.py`
+- Modify: `sped_tables/infra/config.py` (`organizacao_xml` gravada), `sped_tables/aplicacao/leitura_xml.py` (no Full, a fonte da empresa passa a ser a pasta organizada do CNPJ), `sped_tables/interface/telas/inicial.py` (cartão *XMLs de entrada*: quantos esperando, botão *Organizar agora*)
+- Test: `tests/test_organizacao_xml.py`, `tests/test_interface.py`
+
+**Interfaces:**
+- Consumes: `planejar`, `vencidos`, `Organizacao` (Tarefa 16); sonda e índice (Tarefa 5).
+- Produces: `aplicacao.organizacao_xml.organizar(org, cnpjs, progresso=None, cancelar=None) -> Relatorio(movidos: int, repetidos: int, conflitos: list[str], sem_empresa: int, nao_movidos: list[tuple[str, str]])` — copia, confere (tamanho + SHA-256), só então apaga a origem; falha no meio deixa a origem intacta; `previa_retencao(org, hoje) -> list[str]` e `aplicar_retencao(caminhos) -> int` (só apaga o que a prévia listou); `PainelOrganizacao(QWidget)` — pasta de entrada, estratégia (dois cartões), prazo (meses ou *nunca*), com o aviso de 5 anos; é o mesmo widget que o instalador mostra (Tarefa 19).
+
+- [ ] **Step 1: Tests:** `test_recortar_copia_confere_e_so_depois_apaga` (simula falha na cópia: origem continua), `test_conteudo_igual_apaga_a_repetida`, `test_conteudo_diferente_guarda_os_dois_e_aponta`, `test_retencao_so_apaga_o_que_a_previa_listou`, `test_full_le_so_a_pasta_do_cnpj` (pasta organizada com 3 CNPJs; leitura do arquivo aberto só abre os da empresa), `test_painel_de_organizacao_avisa_abaixo_de_5_anos`.
+- [ ] **Step 2–4:** Run → FAIL; implementar; run → PASS. **Step 5: Commit** `Full System: organização e retenção dos XMLs (1.1.0-dev.40)` + CHANGELOG/README.
+
+---
+
+## Parte G — Distribuição: três portáteis e o instalador (dev.41)
+
+### Task 18: Executáveis de modo fixo, portáteis e enxutos
+
+**Files:**
+- Create: `ferramentas/modulos_por_modo.py`
+- Modify: `ferramentas/gerar_executavel.py` (`--modo quick|companion|full|todos`), `SPED Tables.spec` (lê o modo do ambiente do gerador: nome do executável, `recursos/modo.json`, exclusões do modo; tira `ssl` da exclusão do Companion e do Full), `sped_tables/infra/config.py` (modo embutido), `sped_tables/infra/dados.py` (portátil: `dados` ao lado do executável, com recuo ao `%APPDATA%` e aviso; instalado: `instalacao.json` decide), `sped_tables/interface/acoes.py`/`controladores/gerais.py` (*Modo de execução…*: escondida no portátil, reabre o instalador no instalado), `sped_tables/interface/autoteste.py`
+- Test: `tests/test_modos.py`, `tests/test_dados.py` (ou o existente), `tests/test_interface.py`
+
+**Interfaces:**
+- Produces: `modulos_por_modo.EXCLUIR: dict[str, list[str]]`; `config.modo()` com a precedência da Decisão 10; `dados.instalacao() -> dict | None` (lê `instalacao.json` ao lado do executável); `dados.portatil() -> bool` (empacotado e sem `instalacao.json`); executáveis `SPED Tables Quick.exe`, `SPED Tables Companion.exe`, `SPED Tables Full.exe` em `dist/`.
+
+- [ ] **Step 1: Tests:** `test_modo_embutido_vence_o_gravado_e_perde_para_a_variavel`, `test_portatil_grava_ao_lado_do_executavel`, `test_portatil_sem_permissao_cai_no_appdata_e_avisa`, `test_instalado_usa_a_pasta_da_instalacao`, `test_acao_modo_some_no_portatil`, `test_acao_modo_reabre_o_instalador_no_instalado` (patch de `subprocess.Popen`: chamado com o caminho de `instalacao.json` e `--trocar-modo`), `test_drivers_de_erp_so_importam_ao_conectar` (importar `interface.janela` não carrega `firebirdsql`/`pyodbc`/`pymysql` — `sys.modules`).
+- [ ] **Step 2–4:** Run → FAIL; implementar; gerar os três e rodar `--autoteste` em cada um (o autoteste do Quick confere que os drivers **não** importam; o do Companion/Full, que importam e que `ssl` funciona). Registrar os três tamanhos no CHANGELOG.
+- [ ] **Step 5: Commit.**
+
+### Task 19: O instalador
+
+**Files:**
+- Create: `instalador/` (`__main__.py`, `paginas.py`, `instalacao.py` — cópia, atalho, registro de desinstalação, sem Qt —, `desinstalacao.py`), `ferramentas/gerar_instalador.py`, `Instalador.spec`
+- Test: `tests/test_instalador.py`
+
+**Interfaces:**
+- Consumes: os três executáveis da Tarefa 18 (embutidos compactados), `DialogoModo` (Parte A), cadastro rápido (Tarefa 11), editor de fontes (Tarefa 6), `PainelOrganizacao` (Tarefa 17), `dados.gravar_json`.
+- Produces: `instalacao.instalar(modo, destino, payload, atalho: bool, pasta_dados) -> Resultado` (copia só o executável do modo, grava `instalacao.json`, copia o próprio instalador, cria o atalho, registra a desinstalação em `HKCU`); `instalacao.trocar_modo(novo, destino, payload)` (troca o executável, mantém dados); `desinstalacao.desinstalar(destino, manter_dados=True)`. Páginas: **Modo** → **Pasta e atalho** → (*Companion*) **Empresa: agora/depois** (agora = cadastro rápido completo) → **XMLs: agora/depois** (agora = pastas e/ou conexão do ERP) → (*Full*) **Pasta de entrada, organização e retenção** → **Resumo** → **Instalar**. Quick vai direto de *Pasta e atalho* ao *Resumo*.
+
+- [ ] **Step 1: Tests** (sem tocar no `%LOCALAPPDATA%` nem no registro de verdade: pasta temporária e registro/atalho injetados): `test_quick_instala_so_o_executavel_e_o_atalho` (a pasta destino tem só o `.exe` do Quick, `instalacao.json` e o instalador), `test_companion_agora_grava_empresa_e_fontes_antes_do_primeiro_uso`, `test_companion_depois_deixa_pendente`, `test_full_grava_a_organizacao`, `test_trocar_modo_mantem_os_dados`, `test_desinstalar_mantem_os_dados_por_padrao`, `test_instalar_de_novo_por_cima_atualiza_sem_perder_dados`, `test_falha_no_meio_nao_deixa_instalacao_pela_metade` (cópia em pasta temporária e troca no fim, como `dados.gravar_atomico`).
+- [ ] **Step 2–4:** Run → FAIL; implementar; gerar o instalador; **ensaio no Windows numa pasta de teste** (instalar Quick, trocar para Full, desinstalar mantendo dados) — nunca no `%APPDATA%` real da pessoa (memória: *ensaio do executável isolado*).
+- [ ] **Step 5: Commit** `Distribuição: três executáveis de modo fixo e o instalador (1.1.0-dev.41)` + CHANGELOG/README (seção de instalação reescrita)/`docs/TESTES.md` (roteiro do ensaio)/`CLAUDE.md` (gerar os executáveis).
 
 ## Auto-revisão
 
