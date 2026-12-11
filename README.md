@@ -121,6 +121,12 @@ que aparece em duas, e — com o arquivo aberto — **só lê os XMLs da empresa
 do arquivo**, então uma pasta geral com os XMLs de todos os clientes serve.
 Uma fonte que não pôde ser lida não impede as outras; o aviso diz qual.
 
+**Cadastro rápido:** *Empresas → Nova empresa…* preenche o cadastro pelo
+SPED (aberto ou escolhido), por um XML de nota da empresa ou pela consulta
+pública do CNPJ (BrasilAPI, com a Minha Receita de reserva — gratuitas,
+sem chave; a consulta só roda no clique e envia só o CNPJ). Os dados vêm
+para conferir: nada é gravado antes do botão *Gravar cadastro*.
+
 No **Full System**, *Configurações → Organização dos XMLs…* aponta a pasta
 onde os XMLs de todos os clientes chegam soltos. *Organizar XMLs de
 entrada* (ou o cartão **XMLs de entrada** da tela inicial) os separa por

@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0-dev.38] — 2026-12-11
+
+### Adicionado
+- **Cadastro rápido de empresa** (parte D do plano dos modos). *Empresas →
+  Nova empresa…* abre três atalhos que preenchem o formulário de sempre
+  para conferir antes de gravar (`dialogos/cadastro_rapido.py`):
+  - **Do SPED** (o aberto ou um escolhido): CNPJ, nome e UF do 0000 e, no
+    EFD Contribuições, o regime de PIS/COFINS do 0110;
+  - **De um XML**: nome e UF da empresa na nota; o CRT do emitente 1 ou 2
+    marca o Simples Nacional;
+  - **Consulta pública do CNPJ** (`infra/consulta_cnpj.py`): a
+    **BrasilAPI** responde e a **Minha Receita** fica de reserva (tempo
+    esgotado, sem rede, limite de uso ou resposta ruim na primeira). Traz
+    nome, UF e atividade e sugere o regime federal — Simples pela opção do
+    Simples, senão a forma de tributação mais recente (Real/Presumido).
+    Gratuitas e sem chave: não há conta que gere cobrança. Só roda no
+    clique, só envia o CNPJ, e CNPJ com dígito verificador errado nem sai
+    da máquina (`empresas.cnpj_valido`).
+- Empresa já cadastrada é **atualizada** pelo atalho (nome, UF e o regime
+  que a fonte disser), sem perder fontes de XML, CST sem crédito e o resto.
+- O XML passa a guardar o CRT do participante (`Participante.crt`).
+
 ## [1.1.0-dev.37] — 2026-12-11
 
 ### Adicionado

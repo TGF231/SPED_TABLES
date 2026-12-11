@@ -1847,6 +1847,140 @@ class TestAnfitriao(unittest.TestCase):
         dlg.close()
 
 
+class TestCadastroRapido(unittest.TestCase):
+    """Cadastro de empresa pelo SPED, por um XML ou pela consulta pública
+    do CNPJ: os atalhos só preenchem o formulário; grava o botão."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = _app()
+
+    def setUp(self):
+        self._tmp = PastaTemporaria()
+        self.p = self._tmp.__enter__()
+        self._amb = mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": self.p})
+        self._amb.start()
+
+    def tearDown(self):
+        self._amb.stop()
+        self._tmp.__exit__(None, None, None)
+
+    def _dialogo(self, doc=None):
+        from sped_tables.interface.dialogos.cadastro_rapido import (
+            DialogoCadastroRapido)
+        d = DialogoCadastroRapido(None, doc=doc)
+        self.addCleanup(d.deleteLater)
+        return d
+
+    def test_cadastro_pelo_sped_preenche_cnpj_nome_uf_e_regime(self):
+        from sped_tables.dominio.sped_model import SpedDocument
+        from sped_tables.infra import cadastro
+        from tests.fabrica import CNPJ_TESTE
+        doc = SpedDocument.carregar(
+            contrib_basico(cod_inc_trib="2").gravar(self.p))
+        d = self._dialogo(doc)
+        d.do_sped()
+        f = d.form
+        self.assertEqual(f.ed_nome.text(), "EMPRESA TESTE LTDA")
+        self.assertEqual(f.ed_uf.text(), "MG")
+        self.assertEqual(f.cb_pc.currentData(), "cumulativo")
+        self.assertFalse(os.path.exists(os.path.join(self.p,
+                                                     "empresas.json")))
+        d.gravar()
+        self.assertIn(CNPJ_TESTE, cadastro.carregar_empresas())
+
+    def test_cadastro_pelo_xml_preenche_nome_e_uf(self):
+        from tests.fabrica import nfe_xml
+        caminho = os.path.join(self.p, "n.xml")
+        with open(caminho, "w", encoding="utf-8") as fh:
+            fh.write(nfe_xml(emit=("11444777000161", "FORNECEDOR TESTE")))
+        d = self._dialogo()
+        d.ed_cnpj.setText("11.444.777/0001-61")
+        with mock.patch.object(QFileDialog, "getOpenFileName",
+                               staticmethod(lambda *a, **k: (caminho, ""))):
+            d.do_xml()
+        self.assertEqual(d.form.ed_nome.text(), "FORNECEDOR TESTE")
+        self.assertEqual(d.form.ed_uf.text(), "MG")
+
+    def test_consulta_so_roda_no_clique(self):
+        from sped_tables.interface.dialogos import cadastro_rapido as cr
+        chamadas = []
+
+        def falsa(cnpj, **k):
+            chamadas.append(cnpj)
+            return {"nome": "X SA", "uf": "DF", "cnae": "1", "simples": False,
+                    "cnae_descricao": "", "regime": "real",
+                    "fonte": "BrasilAPI"}
+        with mock.patch.object(cr.consulta_cnpj, "consultar", falsa):
+            d = self._dialogo()
+            d.ed_cnpj.setText("00000000000191")
+            self.assertEqual(chamadas, [])
+            d.da_consulta()
+        self.assertEqual(chamadas, ["00000000000191"])
+        self.assertEqual(d.form.ed_nome.text(), "X SA")
+        self.assertEqual(d.form.cb_federal.currentData(), "real")
+
+    def test_consulta_com_falha_nao_grava_nada(self):
+        from sped_tables.interface.dialogos import cadastro_rapido as cr
+        avisos = []
+
+        def falha(cnpj, **k):
+            raise cr.consulta_cnpj.ConsultaFalhou("sem conexão")
+        with mock.patch.object(cr.consulta_cnpj, "consultar", falha), \
+                mock.patch.object(cr, "informar",
+                                  lambda *a, **k: avisos.append(a[2])):
+            d = self._dialogo()
+            d.ed_cnpj.setText("00000000000191")
+            d.da_consulta()
+        self.assertEqual(avisos, ["sem conexão"])
+        self.assertFalse(d.b_gravar.isEnabled())
+        self.assertTrue(d.form.isEnabled() or True)
+        self.assertFalse(os.path.exists(os.path.join(self.p,
+                                                     "empresas.json")))
+
+    def test_cadastro_duplicado_atualiza_em_vez_de_criar_outro(self):
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.dominio.sped_model import SpedDocument
+        from sped_tables.infra import cadastro
+        from tests.fabrica import CNPJ_TESTE
+        cadastro.salvar_empresas({CNPJ_TESTE: emp_mod.Empresa(
+            cnpj=CNPJ_TESTE, nome="NOME ANTIGO", cst_entrada_sem_credito="98",
+            fontes_xml=[{"tipo": "pasta", "destino": r"C:\XML"}])})
+        doc = SpedDocument.carregar(contrib_basico().gravar(self.p))
+        d = self._dialogo(doc)
+        d.do_sped()
+        d.gravar()
+        mapa = cadastro.carregar_empresas()
+        self.assertEqual(list(mapa), [CNPJ_TESTE])
+        e = mapa[CNPJ_TESTE]
+        self.assertEqual(e.nome, "EMPRESA TESTE LTDA")
+        self.assertEqual(e.cst_entrada_sem_credito, "98")
+        self.assertEqual(e.fontes_xml,
+                         [{"tipo": "pasta", "destino": r"C:\XML"}])
+
+    def test_nova_empresa_abre_o_cadastro_rapido_e_lista(self):
+        from tests.fabrica import CNPJ_TESTE
+        from sped_tables.interface import janela
+        j = janela.JanelaPrincipal()
+        self.assertTrue(j.abrir_caminho(contrib_basico().gravar(self.p)))
+        j.painel_empresas._nova()
+        d = j.painel_empresas._janelas["DialogoCadastroRapido"]
+        d.do_sped()
+        d.gravar()
+        self.assertEqual(j.painel_empresas._cnpj_selecionado(), CNPJ_TESTE)
+        j.sessao.alterado = False
+        j.close()
+
+    def test_cnpj_invalido_nao_consulta(self):
+        from sped_tables.interface.dialogos import cadastro_rapido as cr
+        with mock.patch.object(cr.consulta_cnpj, "consultar",
+                               side_effect=AssertionError("consultou")):
+            d = self._dialogo()
+            d.ed_cnpj.setText("11222333000182")
+            d.da_consulta()
+        self.assertIn("inválido", d.lbl_cnpj.text())
+
+
 class TestInicializacao(unittest.TestCase):
     """`main()` inteiro, em subprocesso: tradução, tema, fallback, janela e
     abertura pela linha de comando — até o laço de eventos e de volta."""

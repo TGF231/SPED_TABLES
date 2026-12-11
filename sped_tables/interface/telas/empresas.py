@@ -4,7 +4,7 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
+    QAbstractItemView, QGroupBox, QHBoxLayout, QLabel,
     QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
     QWidget,
 )
@@ -164,22 +164,18 @@ class PainelEmpresas(QWidget):
 
     # ------------------------------------------------------------ cadastro
     def _nova(self):
-        texto, ok = QInputDialog.getText(
-            self, "Nova empresa", "CNPJ (só números ou formatado):")
-        if not ok:
-            return
-        cnpj = emp_mod.so_digitos(texto)
-        if len(cnpj) != 14:
-            QMessageBox.warning(self, "Nova empresa",
-                                "O CNPJ deve ter 14 dígitos.")
-            return
-        if cnpj in self.mapa:
-            informar(self, "Nova empresa",
-                     "Esta empresa já está cadastrada.")
-        else:
-            self.mapa[cnpj] = emp_mod.Empresa(cnpj=cnpj)
-            cadastro.salvar_empresas(self.mapa)
-        self._carregar_lista(selecionar=cnpj)
+        """Cadastro rápido: pelo SPED aberto, por um XML ou pela consulta
+        pública do CNPJ (`DialogoCadastroRapido`)."""
+        from sped_tables.interface.comum import abrir_janela
+        from sped_tables.interface.dialogos.cadastro_rapido import (
+            DialogoCadastroRapido)
+        dlg = DialogoCadastroRapido(self, doc=getattr(self.janela, "doc",
+                                                      None))
+
+        def aplicar():
+            self.mapa = cadastro.carregar_empresas()
+            self._carregar_lista(selecionar=dlg.empresa.cnpj)
+        abrir_janela(self, dlg, ao_aceitar=aplicar)
 
     def _gravar(self):
         cnpj = self._cnpj_selecionado()
