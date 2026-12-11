@@ -303,4 +303,7 @@ class ControladorContribuicoes:
         """
         if self.doc is None:
             return
-        self._dlg_empresa = abrir_janela(self, DialogoEmpresa(self.doc, self))
+        empresa = (self._empresa_da_sessao()
+                   if not self.modo.tem_cadastro else None)
+        self._dlg_empresa = abrir_janela(
+            self, DialogoEmpresa(self.doc, self, empresa=empresa))

@@ -11,6 +11,7 @@ from sped_tables.dominio import assistente as ass
 from sped_tables.dominio import conferencia as cf
 from sped_tables.dominio import diagnostico
 from sped_tables.dominio import referencias
+from sped_tables.dominio import empresas as emp_mod
 from sped_tables.dominio import modos
 from sped_tables.dominio import regeneracao
 from sped_tables.dominio import regras_guia
@@ -62,7 +63,8 @@ class ControladorGerais:
         """Gera o SPED de um período só com os XMLs e a memória da empresa
         (`aplicacao/geracao_xml.py`). Gravado o arquivo, a pessoa pode
         abri-lo aqui para conferir e mandar ao PVA."""
-        dlg = DialogoGerarDeXml(self, empresas=cadastro.carregar_empresas(),
+        dlg = DialogoGerarDeXml(self, empresas=(
+            cadastro.carregar_empresas() if self.modo.tem_cadastro else {}),
                                 correlacoes=self.correlacoes_cfop)
 
         def ao_fechar(_codigo=0):
@@ -177,6 +179,24 @@ class ControladorGerais:
                      "O modo %s foi gravado. Feche e abra o programa para "
                      "ele valer." % modos.por_id(novo).rotulo)
         abrir_janela(self, dlg, ao_aceitar=aplicar)
+
+    def _empresa_da_sessao(self):
+        """A empresa que as ferramentas usam. Sem cadastro (Quick
+        Support), a do arquivo, guardada enquanto ele está aberto — o
+        regime ajustado no diálogo vale para as ferramentas seguintes;
+        com cadastro, a cadastrada (ou a sugestão do arquivo, ainda não
+        gravada)."""
+        if self.doc is None:
+            return None
+        if not self.modo.tem_cadastro:
+            guardada = getattr(self, "_empresa_quick", None)
+            if guardada is None or guardada[0] is not self.doc:
+                self._empresa_quick = (
+                    self.doc, emp_mod.empresa_do_arquivo(self.doc))
+            return self._empresa_quick[1]
+        emp, _ja = emp_mod.obter_ou_criar(cadastro.carregar_empresas(),
+                                          self.doc)
+        return emp
 
     def configurar_organizacao_xml(self):
         """Pasta de entrada, estratégia e prazo da organização dos XMLs

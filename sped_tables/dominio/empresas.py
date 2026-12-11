@@ -310,6 +310,15 @@ def obter_ou_criar(mapa, doc):
     return emp, False
 
 
+def empresa_do_arquivo(doc):
+    """A empresa montada só com o que o arquivo informa — CNPJ, nome e UF
+    do 0000, regime de PIS/COFINS do 0110 e as alíquotas dele. É a empresa
+    da sessão do Quick Support: **nunca lê nem grava o cadastro**. Arquivo
+    sem CNPJ devolve uma `Empresa` vazia, com o regime padrão."""
+    emp, _ja = obter_ou_criar({}, doc)
+    return emp if emp is not None else Empresa(cnpj="")
+
+
 def conferir_regime(doc, empresa):
     """Compara o regime declarado no cadastro com o do arquivo (0110).
 

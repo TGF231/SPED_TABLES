@@ -362,16 +362,23 @@ class DialogoEmpresa(QDialog):
     COLS = ["Escopo", "Doc.", "Item", "Tributo", "Campo", "Atual",
             "Esperado", "Detalhe"]
 
-    def __init__(self, doc, parent=None):
+    def __init__(self, doc, parent=None, empresa=None):
+        """`empresa` dada (a da sessão do Quick Support) dispensa o
+        cadastro: o formulário vale só para a sessão e não grava."""
         super().__init__(parent)
         self.doc = doc
+        self.gravavel = empresa is None
         self.setWindowTitle("Configuração da empresa e rotinas")
         self.resize(1180, 720)
         self._ocorrencias = []
         self._rotina_atual = None
 
-        self.mapa = cadastro.carregar_empresas()
-        self.empresa, ja_cadastrada = emp_mod.obter_ou_criar(self.mapa, doc)
+        if self.gravavel:
+            self.mapa = cadastro.carregar_empresas()
+            self.empresa, ja_cadastrada = emp_mod.obter_ou_criar(self.mapa,
+                                                                 doc)
+        else:
+            self.mapa, self.empresa, ja_cadastrada = {}, empresa, True
 
         lay = QVBoxLayout(self)
         if self.empresa is None:
@@ -383,7 +390,14 @@ class DialogoEmpresa(QDialog):
         cab = QLabel(self.empresa.rotulo())
         cab.setProperty("role", "secao")
         lay.addWidget(cab)
-        if not ja_cadastrada:
+        if not self.gravavel:
+            aviso = QLabel("Sem cadastro: o regime e as alíquotas abaixo "
+                           "vieram do arquivo e valem só enquanto ele está "
+                           "aberto. Ajuste antes de rodar as rotinas.")
+            aviso.setProperty("role", "dica")
+            aviso.setWordWrap(True)
+            lay.addWidget(aviso)
+        elif not ja_cadastrada:
             aviso = QLabel("Empresa ainda não cadastrada — os campos abaixo "
                            "foram pré-preenchidos com o que o arquivo informa. "
                            "Confira e grave.")
@@ -417,7 +431,8 @@ class DialogoEmpresa(QDialog):
 
     # ------------------------------------------------------------ cadastro
     def _montar_cadastro(self):
-        self.form = FormularioEmpresa("Cadastro", self._gravar)
+        self.form = FormularioEmpresa("Cadastro", self._gravar,
+                                      gravavel=self.gravavel)
         self.form.mostrar(self.empresa)
         return self.form
 

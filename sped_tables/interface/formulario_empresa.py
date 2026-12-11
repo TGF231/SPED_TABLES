@@ -35,7 +35,7 @@ class FormularioEmpresa(QWidget):
     `comum.rolavel`.
     """
 
-    def __init__(self, titulo, ao_gravar, parent=None):
+    def __init__(self, titulo, ao_gravar, parent=None, gravavel=True):
         super().__init__(parent)
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -99,13 +99,18 @@ class FormularioEmpresa(QWidget):
 
         # ---- onde ficam os XMLs: com isto preenchido, ninguém pergunta
         self.fontes = EditorFontesXml()
-        v.addWidget(self._secao("Onde ficam os XMLs", (
-            ((0, 0, 1, 4), None, self.fontes),)))
+        self.cx_fontes = self._secao("Onde ficam os XMLs", (
+            ((0, 0, 1, 4), None, self.fontes),))
+        v.addWidget(self.cx_fontes)
 
-        b_gravar = QPushButton("Gravar cadastro")
-        b_gravar.setProperty("role", "primario")
-        b_gravar.clicked.connect(ao_gravar)
-        v.addWidget(b_gravar)
+        self.b_gravar = QPushButton("Gravar cadastro")
+        self.b_gravar.setProperty("role", "primario")
+        self.b_gravar.clicked.connect(ao_gravar)
+        v.addWidget(self.b_gravar)
+        # sem cadastro (Quick Support): os campos valem para a sessão, e
+        # nem o botão de gravar nem as fontes de XML aparecem
+        self.cx_fontes.setHidden(not gravavel)
+        self.b_gravar.setHidden(not gravavel)
         v.addStretch(1)
 
     # ------------------------------------------------------------- montagem

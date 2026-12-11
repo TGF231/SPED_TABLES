@@ -379,6 +379,86 @@ class TestJanela(unittest.TestCase):
                 self.assertFalse(hasattr(j, "act_organizar_xmls"))
                 j.close()
 
+    # ---------------------------------------------- Quick sem cadastro
+    def _quick_com_arquivo(self, p, montador):
+        j = self.ed.JanelaPrincipal()
+        self.assertTrue(j.abrir_caminho(montador.gravar(p)))
+        _esperar()
+        return j
+
+    def _corrigir_aliq_saida(self, j):
+        from sped_tables.interface.dialogos import cadastro as dlg_cad
+        j.act_empresa.trigger()
+        d = j._janelas["DialogoEmpresa"]
+        i = d.cb_rotina.findData("aliq_saida")
+        d.cb_rotina.setCurrentIndex(i)
+        with mock.patch.object(
+                QMessageBox, "question",
+                staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)), \
+                mock.patch.object(dlg_cad, "informar", lambda *a, **k: None):
+            d._verificar()
+            self.assertTrue(d.b_corrigir.isEnabled())
+            d._corrigir()
+        return d
+
+    def test_quick_corrige_sem_cadastro(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico(cod_inc_trib="2"))
+            self._corrigir_aliq_saida(j)
+            i = j.doc._ix("C170", "ALIQ_PIS")
+            saidas = [r for r in j.doc.registros if r.reg == "C170"
+                      and r.valor(j.doc._ix("C170", "CFOP")) == "5102"]
+            self.assertEqual(saidas[0].valor(i), "0,65")
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_quick_nao_cria_empresas_json(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            cad = os.path.join(p, "empresas.json")
+            j = self._quick_com_arquivo(p, contrib_basico(cod_inc_trib="2"))
+            self._corrigir_aliq_saida(j)
+            with mock.patch("sped_tables.interface.controladores."
+                            "contribuicoes.informar", lambda *a, **k: None):
+                j.act_empresa.trigger()
+            self.assertFalse(os.path.exists(cad))
+            j.sessao.alterado = False
+            j.close()
+            self.assertFalse(os.path.exists(cad))
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_dialogo_rotinas_sem_botao_de_gravar_no_quick(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico(cod_inc_trib="2"))
+            j.act_empresa.trigger()
+            d = j._janelas["DialogoEmpresa"]
+            self.assertTrue(d.form.b_gravar.isHidden())
+            self.assertTrue(d.form.cx_fontes.isHidden())
+            # o regime continua editável, e vale para a sessão
+            self.assertFalse(d.form.cb_pc.isHidden())
+            self.assertIs(d.empresa, j._empresa_da_sessao())
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_full_continua_com_botao_de_gravar(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "full"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            j.act_empresa.trigger()
+            d = j._janelas["DialogoEmpresa"]
+            self.assertFalse(d.form.b_gravar.isHidden())
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_janela_nasce(self):
         j = self.ed.JanelaPrincipal()
         self.assertTrue(hasattr(j, "act_abrir_pva"))

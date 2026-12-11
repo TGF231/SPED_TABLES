@@ -315,12 +315,16 @@ class DialogoVerificarCST(QDialog):
         # a empresa só serve de fallback para o CST de destino; se o cadastro
         # não estiver disponível, a sugestão do NCM basta
         emp = None
+        jan = self.parent()
         try:
-            emp, _ja = emp_mod.obter_ou_criar(cadastro.carregar_empresas(), self.doc)
+            if hasattr(jan, "_empresa_da_sessao"):
+                emp = jan._empresa_da_sessao()
+            else:
+                emp, _ja = emp_mod.obter_ou_criar(
+                    cadastro.carregar_empresas(), self.doc)
         except Exception:  # noqa: BLE001
             pass
         n = rotinas.corrigir_cst_ncm(self.doc, emp, ocs)
-        jan = self.parent()
         if jan is not None:
             if hasattr(jan, "_marcar_alterado"):
                 jan._marcar_alterado()

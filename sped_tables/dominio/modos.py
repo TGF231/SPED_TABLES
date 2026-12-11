@@ -31,6 +31,12 @@ class Modo:
     tem_assistente: bool
     tem_acervo: bool         # lista de empresas e períodos arquivados
 
+    @property
+    def tem_cadastro(self):
+        """Se o modo guarda empresas (`empresas.json`); o Quick Support
+        não guarda: a empresa sai do arquivo aberto."""
+        return self.empresas != "nenhuma"
+
 
 MODOS = {
     QUICK: Modo(

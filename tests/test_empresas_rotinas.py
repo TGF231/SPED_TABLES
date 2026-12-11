@@ -100,6 +100,39 @@ class TestAliquotaDoCadastro(unittest.TestCase):
                              {"5102": {"1102"}})
 
 
+class TestEmpresaDoArquivo(unittest.TestCase):
+    """A empresa da sessão do Quick Support: montada do arquivo, nunca
+    gravada."""
+
+    def _doc(self, montador):
+        with PastaTemporaria() as p:
+            return SpedDocument.carregar(montador.gravar(p))
+
+    def test_empresa_do_arquivo_contrib_traz_regime_do_0110(self):
+        emp = emp_mod.empresa_do_arquivo(
+            self._doc(contrib_basico(cod_inc_trib="2")))
+        self.assertEqual((emp.cnpj, emp.nome, emp.uf),
+                         (CNPJ_TESTE, "EMPRESA TESTE LTDA", "MG"))
+        self.assertEqual(emp.regime_pis_cofins, "cumulativo")
+        self.assertEqual((emp.aliq_pis_saida, emp.aliq_cofins_saida),
+                         ("0,65", "3"))
+
+    def test_empresa_do_arquivo_icms_usa_o_padrao(self):
+        from tests.fabrica import icms_basico
+        emp = emp_mod.empresa_do_arquivo(self._doc(icms_basico()))
+        self.assertEqual(emp.cnpj, CNPJ_TESTE)
+        self.assertEqual(emp.regime_pis_cofins,
+                         emp_mod.Empresa(cnpj="").regime_pis_cofins)
+
+    def test_empresa_do_arquivo_nao_le_nem_grava_o_cadastro(self):
+        from unittest import mock
+        with mock.patch.object(cadastro, "carregar_empresas",
+                               side_effect=AssertionError("leu")), \
+                mock.patch.object(cadastro, "salvar_empresas",
+                                  side_effect=AssertionError("gravou")):
+            emp_mod.empresa_do_arquivo(self._doc(contrib_basico()))
+
+
 class TestRotinas(unittest.TestCase):
 
     def _empresa(self, regime):
