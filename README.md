@@ -107,6 +107,15 @@ Esta versão traz a escolha do modo e o que ela já muda — no Quick Support o
 assistente e o cadastro de empresas somem; as telas iniciais próprias de
 cada modo chegam nas versões seguintes (`docs/superpowers/plans/`).
 
+### Onde ficam os XMLs
+
+No cadastro da empresa, o cartão **Onde ficam os XMLs** guarda as pastas e
+as conexões do banco do ERP de onde vêm os XMLs dela. Preenchido, o
+programa não pergunta mais: lê todas as fontes juntas, conta uma vez a nota
+que aparece em duas, e — com o arquivo aberto — **só lê os XMLs da empresa
+do arquivo**, então uma pasta geral com os XMLs de todos os clientes serve.
+Uma fonte que não pôde ser lida não impede as outras; o aviso diz qual.
+
 ## 3. Como usar
 
 O topo da janela tem dois modos: **📋 Modo Tabela** (edição mestre-detalhe por

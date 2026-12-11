@@ -87,6 +87,36 @@ def ler_fontes(fontes, cnpj, periodo=None, progresso=None, cancelar=None,
     return lote
 
 
+def descrever(fontes, lote):
+    """O que a tela mostra do lote lido por fontes: de onde, quantos
+    documentos, quantos repetidos, quantos de outras empresas e quantas
+    fontes falharam."""
+    fontes = list(fontes)
+    onde = (fontes[0].descricao() if len(fontes) == 1
+            else "%d fontes" % len(fontes))
+    n = len(lote.nfes) + len(lote.sem_chave) + len(lote.ctes)
+    partes = ["%s documento(s)" % _milhar(n)]
+    if lote.repetidos:
+        partes.append("%s repetido(s)" % _milhar(len(lote.repetidos)))
+    if lote.ignorados_por_empresa:
+        partes.append("%s de outras empresas ignorado(s)"
+                      % _milhar(lote.ignorados_por_empresa))
+    texto = "%s — %s" % (onde, ", ".join(partes))
+    falhas = falhas_de_fonte(lote)
+    if falhas:
+        texto += "; %d fonte(s) com falha" % len(falhas)
+    return texto
+
+
+def falhas_de_fonte(lote):
+    """`[(fonte, motivo)]` das fontes que não puderam ser lidas."""
+    return [(f, m) for f, m in lote.erros if f.startswith("fonte ")]
+
+
+def _milhar(n):
+    return "{:,}".format(n).replace(",", ".")
+
+
 def _lidos_da_pasta_da_empresa(pasta, cnpj, contagem, progresso, cancelar):
     """`[(nome, documento, erro)]` da pasta, só da empresa."""
     import os

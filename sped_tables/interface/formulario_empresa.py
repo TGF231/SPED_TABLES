@@ -16,9 +16,11 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.dominio import empresas as emp_mod
+from sped_tables.dominio import fontes_xml
 from sped_tables.dominio import referencias
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import campo
+from sped_tables.interface.formulario_fontes import EditorFontesXml
 
 
 class FormularioEmpresa(QWidget):
@@ -94,6 +96,11 @@ class FormularioEmpresa(QWidget):
             ((2, 2, 1, 2), "Situação na compra com ST (1403/2403)",
              self.ed_cst_st),
             ((3, 0, 1, 4), "CSOSN → situação", self.ed_csosn))))
+
+        # ---- onde ficam os XMLs: com isto preenchido, ninguém pergunta
+        self.fontes = EditorFontesXml()
+        v.addWidget(self._secao("Onde ficam os XMLs", (
+            ((0, 0, 1, 4), None, self.fontes),)))
 
         b_gravar = QPushButton("Gravar cadastro")
         b_gravar.setProperty("role", "primario")
@@ -199,6 +206,7 @@ class FormularioEmpresa(QWidget):
             self.ed_cst_st.setText(empresa.cst_compra_st)
             self.ed_csosn.setText(emp_mod.tabela_csosn_texto(
                 empresa.csosn_cst))
+            self.fontes.mostrar(fontes_xml.de_lista(empresa.fontes_xml))
         finally:
             self.cb_pc.blockSignals(False)
             self.cb_federal.blockSignals(False)
@@ -235,5 +243,6 @@ class FormularioEmpresa(QWidget):
         e.origem_csosn = self.ed_origem.text()
         e.cst_compra_st = self.ed_cst_st.text()
         e.csosn_cst = tabela
+        e.fontes_xml = fontes_xml.para_lista(self.fontes.fontes())
         e.__post_init__()          # o mesmo funil do cadastro gravado
         return e

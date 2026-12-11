@@ -12,8 +12,10 @@ from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QLabel,
 
 from sped_tables.aplicacao import erp as caso_erp
 from sped_tables.aplicacao import leitura_xml
+from sped_tables.dominio import fontes_xml
+from sped_tables.dominio.fontes_xml import FonteXml
 from sped_tables.dominio.sped_model import EntradaInvalida
-from sped_tables.infra import dados
+from sped_tables.infra import cadastro, dados
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.infra import exportacao
 from sped_tables.version import APP_NAME
@@ -146,6 +148,11 @@ def ler_pasta_xml(pai, titulo, pergunta, reler=False):
     empresa do arquivo tem conexão de ERP com XMLs, o banco, no período do
     arquivo — e o lote fica na sessão; as seguintes o reaproveitam sem
     perguntar nada. `reler=True` (a ação *XMLs do período…*) troca a origem.
+
+    **A empresa que já diz onde ficam os XMLs** (as fontes do cadastro) não
+    é perguntada: as pastas e conexões dela são lidas juntas, sem repetir
+    documento. Com arquivo aberto, a leitura é **só da empresa do 0000**:
+    numa pasta geral, os XMLs das outras empresas nem são lidos.
     """
     sessao = getattr(pai, "sessao", None)
     if sessao is not None and sessao.xmls is not None and not reler:
@@ -153,26 +160,34 @@ def ler_pasta_xml(pai, titulo, pergunta, reler=False):
         return sessao.xmls
     doc = getattr(pai, "doc", None)
     cfg = caso_erp.carregar() if doc is not None else None
-    conexoes = (caso_erp.conexoes_da_empresa(cfg, caso_erp.cnpj(doc), "xmls")
-                if cfg is not None else [])
-    origem = (escolher_origem_xml(pai, titulo, conexoes) if conexoes
-              else "pasta")
-    if origem is None:
-        return None
-    if origem == "pasta":
-        pasta = QFileDialog.getExistingDirectory(pai, pergunta)
-        if not pasta:
+    cnpj = caso_erp.cnpj(doc) if doc is not None else ""
+    fontes = [] if reler else _fontes_da_empresa(cnpj)
+    if not fontes:
+        conexoes = (caso_erp.conexoes_da_empresa(cfg, cnpj, "xmls")
+                    if cfg is not None else [])
+        origem = (escolher_origem_xml(pai, titulo, conexoes) if conexoes
+                  else "pasta")
+        if origem is None:
             return None
-        descricao = "pasta %s" % pasta
+        if origem == "pasta":
+            pasta = QFileDialog.getExistingDirectory(pai, pergunta)
+            if not pasta:
+                return None
+            fontes = [FonteXml("pasta", pasta)]
+        else:
+            fontes = [FonteXml("erp", origem.nome)]
+    if cnpj:
+        periodo = caso_erp.periodo(doc)
+
+        def trabalho(prog, canc):
+            return leitura_xml.ler_fontes(fontes, cnpj, periodo, prog, canc,
+                                          erp_cfg=cfg)
+    else:
+        # sem arquivo aberto não há empresa para filtrar: a pasta inteira
+        pasta = fontes[0].destino
 
         def trabalho(prog, canc):
             return leitura_xml.ler_pasta_fiscal(pasta, prog, canc)
-    else:
-        dt_ini, dt_fin = caso_erp.periodo(doc)
-        descricao = "banco do ERP (%s)" % origem.nome
-
-        def trabalho(prog, canc):
-            return caso_erp.xmls(cfg, origem, dt_ini, dt_fin, prog, canc)
     try:
         lote = em_segundo_plano(pai, titulo, "Lendo os XMLs…", trabalho)
     except Cancelado:
@@ -181,13 +196,28 @@ def ler_pasta_xml(pai, titulo, pergunta, reler=False):
         QMessageBox.critical(pai, titulo, "Erro ao ler os XMLs:\n%s" % e)
         return None
     n = len(lote.nfes) + len(lote.sem_chave) + len(lote.ctes)
-    descricao += " — %s documento(s)" % _milhar(n)
+    descricao = leitura_xml.descrever(fontes, lote)
+    falhas = leitura_xml.falhas_de_fonte(lote)
+    if falhas:
+        informar(pai, titulo, "Não foi possível ler %s:\n\n%s" % (
+            "uma das fontes" if len(falhas) == 1 else "algumas fontes",
+            "\n".join("• %s: %s" % (f[len("fonte "):], m)
+                      for f, m in falhas)))
     # lote vazio não fica guardado: foi a pasta errada, e a próxima função
     # tem de poder perguntar de novo
     if sessao is not None and n:
         sessao.guardar_xmls(lote, descricao)
     _status(pai, "XMLs do período: %s." % descricao)
     return lote
+
+
+def _fontes_da_empresa(cnpj):
+    """As fontes de XML que o cadastro da empresa guarda (vazio sem
+    cadastro ou sem fontes)."""
+    if not cnpj:
+        return []
+    emp = cadastro.carregar_empresas().get(cnpj)
+    return fontes_xml.de_lista(emp.fontes_xml) if emp is not None else []
 
 
 def _status(pai, texto):

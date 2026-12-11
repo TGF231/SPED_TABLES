@@ -237,6 +237,82 @@ class TestJanela(unittest.TestCase):
                     app_mod.pedir_modo()
                 self.assertIsNone(config.modo())
 
+    # ------------------------------------------------------ fontes de XML
+    def _arquivo_com_fontes(self, p, fontes):
+        """Janela com o `contrib_basico` aberto e a empresa dele cadastrada
+        com as `fontes` (dados em `p`)."""
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.infra import cadastro
+        from tests.fabrica import CNPJ_TESTE
+        emp = emp_mod.Empresa(cnpj=CNPJ_TESTE, fontes_xml=fontes)
+        cadastro.salvar_empresas({CNPJ_TESTE: emp})
+        j = self.ed.JanelaPrincipal()
+        self.assertTrue(j.abrir_caminho(contrib_basico().gravar(p)))
+        _esperar()
+        return j
+
+    def test_empresa_com_fontes_nao_pergunta_a_pasta(self):
+        from tests.fabrica import nfe_xml
+        from sped_tables.interface import comum
+        with PastaTemporaria() as p, \
+                mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p}):
+            xmls = os.path.join(p, "xmls")
+            os.makedirs(xmls)
+            with open(os.path.join(xmls, "1.xml"), "w",
+                      encoding="utf-8") as fh:
+                fh.write(nfe_xml())
+            j = self._arquivo_com_fontes(
+                p, [{"tipo": "pasta", "destino": xmls}])
+            with mock.patch.object(
+                    QFileDialog, "getExistingDirectory",
+                    staticmethod(lambda *a, **k: self.fail("perguntou"))):
+                lote = comum.ler_pasta_xml(j, "XMLs", "Pasta")
+            self.assertEqual(len(lote.nfes), 1)
+            self.assertIn("1 documento(s)", j.sessao.origem_xmls)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_sem_fontes_continua_perguntando(self):
+        from sped_tables.interface import comum
+        perguntas = []
+        with PastaTemporaria() as p, \
+                mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p}):
+            j = self._arquivo_com_fontes(p, [])
+            with mock.patch.object(
+                    QFileDialog, "getExistingDirectory",
+                    staticmethod(lambda *a, **k: perguntas.append(1) or "")):
+                self.assertIsNone(comum.ler_pasta_xml(j, "XMLs", "Pasta"))
+            self.assertEqual(perguntas, [1])
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_leitura_parcial_diz_qual_fonte_falhou(self):
+        from tests.fabrica import nfe_xml
+        from sped_tables.interface import comum
+        avisos = []
+        with PastaTemporaria() as p, \
+                mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p}):
+            xmls = os.path.join(p, "xmls")
+            os.makedirs(xmls)
+            with open(os.path.join(xmls, "1.xml"), "w",
+                      encoding="utf-8") as fh:
+                fh.write(nfe_xml())
+            sumida = os.path.join(p, "sumida")
+            j = self._arquivo_com_fontes(p, [
+                {"tipo": "pasta", "destino": sumida},
+                {"tipo": "pasta", "destino": xmls}])
+            with mock.patch.object(comum, "informar",
+                                   lambda *a, **k: avisos.append(a[2])):
+                lote = comum.ler_pasta_xml(j, "XMLs", "Pasta")
+            self.assertEqual(len(lote.nfes), 1)
+            self.assertEqual(len(avisos), 1)
+            self.assertIn(sumida, avisos[0])
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_janela_nasce(self):
         j = self.ed.JanelaPrincipal()
         self.assertTrue(hasattr(j, "act_abrir_pva"))
@@ -1284,6 +1360,51 @@ class TestFormularioEmpresa(unittest.TestCase):
 
 
 @unittest.skipUnless(TEM_QT, "PyQt6 não instalado")
+class TestEditorFontes(unittest.TestCase):
+    """O cartão *Onde ficam os XMLs* do formulário da empresa."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = _app()
+
+    def test_formulario_mostra_e_grava_as_fontes(self):
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.dominio.fontes_xml import FonteXml
+        from sped_tables.interface.formulario_empresa import FormularioEmpresa
+        f = FormularioEmpresa("Empresa", lambda: None)
+        emp = emp_mod.Empresa(cnpj="11222333000181", fontes_xml=[
+            {"tipo": "pasta", "destino": r"C:\XML"}])
+        f.mostrar(emp)
+        self.assertEqual(f.fontes.fontes(), [FonteXml("pasta", r"C:\XML")])
+        with mock.patch.object(
+                QFileDialog, "getExistingDirectory",
+                staticmethod(lambda *a, **k: r"D:\Outra")):
+            f.fontes.adicionar_pasta()
+        f.fontes.lista.setCurrentRow(0)
+        f.fontes.remover()
+        f.aplicar(emp)
+        self.assertEqual(emp.fontes_xml,
+                         [{"tipo": "pasta", "destino": r"D:\Outra"}])
+
+    def test_adicionar_conexao_do_erp(self):
+        from sped_tables.dominio.fontes_xml import FonteXml
+        from sped_tables.interface.formulario_fontes import EditorFontesXml
+        ed = EditorFontesXml(conexoes=lambda: ["Loja 1", "Loja 2"])
+        with mock.patch.object(QInputDialog, "getItem",
+                               staticmethod(lambda *a, **k: ("Loja 2", True))):
+            ed.adicionar_conexao()
+            ed.adicionar_conexao()          # a mesma não entra duas vezes
+        self.assertEqual(ed.fontes(), [FonteXml("erp", "Loja 2")])
+
+    def test_sem_conexao_cadastrada_avisa(self):
+        from sped_tables.interface.formulario_fontes import EditorFontesXml
+        ed = EditorFontesXml(conexoes=lambda: [])
+        with mock.patch.object(QMessageBox, "information",
+                               staticmethod(lambda *a, **k: 0)) as _m:
+            ed.adicionar_conexao()
+        self.assertEqual(ed.fontes(), [])
+
+
 class TestInicializacao(unittest.TestCase):
     """`main()` inteiro, em subprocesso: tradução, tema, fallback, janela e
     abertura pela linha de comando — até o laço de eventos e de volta."""

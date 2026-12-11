@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.1.0-dev.35] — 2026-12-11
+
+### Adicionado
+- **Onde ficam os XMLs, no cadastro da empresa** (parte B do plano dos
+  modos): uma lista de pastas e conexões do banco do ERP
+  (`dominio/fontes_xml.py`, `Empresa.fontes_xml`). Com ela preenchida, as
+  funções que precisam dos XMLs não perguntam mais de onde vêm: as fontes
+  são lidas juntas e **a mesma nota na pasta e no banco conta uma vez**
+  (pela chave; sem chave, por emitente + série + número + valor).
+- **Leitura só da empresa do arquivo.** Com arquivo aberto, a leitura de
+  XMLs (`leitura_xml.ler_fontes`) olha o começo de cada XML
+  (`xml_fiscal.sondar`) e **nem lê** o de outra empresa — a pasta geral do
+  escritório passa a servir. O índice `indice_xml.db` na pasta de dados
+  (só cache, pode ser apagado) guarda de quem é cada arquivo, e a segunda
+  leitura nem abre os de outras empresas. XML que a sonda não entende é
+  lido inteiro: nada é descartado às cegas.
+- Fonte que falha (pasta que sumiu, banco fora do ar, conexão apagada) não
+  derruba as outras: a leitura segue e um aviso diz qual falhou e por quê.
+  A barra de status diz quantos documentos, repetidos e de outras empresas.
+
+### Alterado
+- Escolher uma pasta com o arquivo aberto agora traz só os XMLs da empresa
+  do 0000 (antes, tudo o que estivesse na pasta). Sem arquivo aberto (gerar
+  pelos XMLs), a pasta continua lida inteira.
+
 ## [1.1.0-dev.34] — 2026-12-11
 
 ### Adicionado

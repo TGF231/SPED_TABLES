@@ -190,6 +190,21 @@ class TestLerFontes(_Pasta):
         self.assertEqual(len(lote.nfes), 140)
         self.assertEqual(lote.ignorados_por_empresa, 140)
 
+    def test_descricao_diz_fontes_repetidos_e_ignorados(self):
+        self._pasta_geral()
+        gravar(self.pasta, "copia/1.xml", nota(B, A, 1))
+        fontes = [FonteXml("pasta", self.pasta)]
+        lote = self.ler(fontes)
+        self.assertEqual(
+            leitura_xml.descrever(fontes, lote),
+            "pasta %s — 4 documento(s), 1 repetido(s), 4 de outras "
+            "empresas ignorado(s)" % self.pasta)
+        lote.erros.append(("fonte pasta X", "sumiu"))
+        self.assertEqual(
+            leitura_xml.descrever(fontes + [FonteXml("pasta", "X")], lote),
+            "2 fontes — 4 documento(s), 1 repetido(s), 4 de outras "
+            "empresas ignorado(s); 1 fonte(s) com falha")
+
     def test_ler_pasta_fiscal_continua_lendo_tudo(self):
         self._pasta_geral()
         lote = xf.ler_pasta_fiscal(self.pasta)
