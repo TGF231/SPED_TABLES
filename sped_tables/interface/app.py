@@ -9,13 +9,14 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from sped_tables.aplicacao import montagem
-from sped_tables.infra import dados
+from sped_tables.infra import config, dados
 from sped_tables.infra import falhas
 from sped_tables.interface import barra_titulo
 from sped_tables.interface import estilo
 from sped_tables.interface import tema
 from sped_tables.version import APP_NAME
 from sped_tables.interface.comum import ajustes
+from sped_tables.interface.dialogos.modo import DialogoModo
 from sped_tables.interface.janela import JanelaPrincipal
 
 
@@ -92,6 +93,37 @@ def instalar_traducao(app):
     return carregados
 
 
+def tirar_argumento_modo(argv):
+    """`--modo quick|companion|full` (suporte): vale só nesta execução, e sai
+    da lista para o resto do programa ver só o caminho do arquivo."""
+    if "--modo" not in argv:
+        return
+    i = argv.index("--modo")
+    valor = argv[i + 1] if i + 1 < len(argv) else ""
+    del argv[i:i + 2]
+    if valor:
+        os.environ[config.VARIAVEL_MODO] = valor
+
+
+def pedir_modo():
+    """Pergunta o modo de execução na primeira vez que o executável abre.
+
+    Roda **antes** de a janela existir (é ela quem lê o modo). Só no
+    executável — do código-fonte o padrão é o Full System, e a suíte não
+    pode parar numa pergunta — e só enquanto nada foi escolhido. Fechar o
+    diálogo sem escolher segue no padrão e pergunta de novo da próxima vez."""
+    if config.modo() is not None or not dados.empacotado():
+        return
+    dlg = DialogoModo()
+    if dlg.exec() and dlg.escolhido:
+        try:
+            config.definir_modo(dlg.escolhido)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(
+                None, "Modo de execução",
+                "Não foi possível gravar o modo: %s" % exc)
+
+
 def primeira_instalacao(janela):
     """Prepara a pasta de dados e oferece o atalho, na primeira execução.
 
@@ -152,6 +184,8 @@ def main():
     app.setStyleSheet(tema.folha_estilo())
     # a barra de título própria também nas subjanelas e caixas de mensagem
     barra_titulo.instalar(app)
+    tirar_argumento_modo(sys.argv)
+    pedir_modo()
     janela = JanelaPrincipal()
     falhas.definir_salvar_emergencia(janela.copia_de_emergencia)
     # dimensiona antes de mostrar: numa tela apertada isso já abre maximizada

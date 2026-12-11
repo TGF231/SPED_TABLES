@@ -65,6 +65,31 @@ def gravar(**valores):
     return conteudo
 
 
+# ------------------------------------------------------------------ modo
+VARIAVEL_MODO = "SPED_TABLES_MODO"
+
+
+def modo():
+    """O modo de execução escolhido: a variável de ambiente
+    `SPED_TABLES_MODO` (testes e suporte) vale mais que o gravado; `None`
+    quando nenhum dos dois é um modo conhecido — a pessoa ainda não
+    escolheu, ou o arquivo tem lixo (que **não** é apagado)."""
+    from sped_tables.dominio import modos
+    for valor in ((os.environ.get(VARIAVEL_MODO) or "").strip().lower(),
+                  str(ler().get("modo") or "").strip().lower()):
+        if valor in modos.MODOS:
+            return valor
+    return None
+
+
+def definir_modo(id_):
+    """Grava o modo escolhido; id fora de `modos.MODOS` é recusado."""
+    from sped_tables.dominio import modos
+    if id_ not in modos.MODOS:
+        raise ValueError("Modo desconhecido: %r" % (id_,))
+    gravar(modo=id_)
+
+
 # ------------------------------------------------------------------- PVA
 def _tem_pva(raiz):
     return any(os.path.isdir(os.path.join(raiz, c["pasta"]))

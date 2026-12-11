@@ -146,7 +146,8 @@ class ControladorArquivo:
         # botão que resolve — antes de começar a trabalhar vale mais do
         # que descobrir depois de transmitir. Roda depois da janela
         # assentar, para o arquivo aparecer primeiro.
-        QTimer.singleShot(150, lambda: self.assistente(automatico=True))
+        if self.modo.tem_assistente:
+            QTimer.singleShot(150, lambda: self.assistente(automatico=True))
 
     # ------------------------------------------------------------ salvar
     def salvar(self):

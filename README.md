@@ -90,6 +90,23 @@ de resultado traz o botão da **etapa seguinte** — *Recalcular bloco M* depois
 trocar alíquotas, *Recalcular C190* depois de corrigir pelo XML —, sem ir ao
 menu.
 
+### Modos de execução
+
+O programa trabalha em um de três modos, que decidem o que a janela mostra e
+como ele funciona — nunca a regra fiscal. Na primeira vez que o executável
+abre ele pergunta o modo; depois, **Configurações → Modo de execução…** troca
+(vale ao reabrir). Para um teste avulso: `--modo quick|companion|full`.
+
+| Modo | Para quê | Cadastro | Assistente |
+|---|---|---|---|
+| **Quick Support** | corrigir, conferir e apurar um arquivo pontual | nenhum | não |
+| **Companion** | instalado no cliente, acompanha uma empresa só | uma empresa | sim |
+| **Full System** | apuração de várias empresas (o padrão e o comportamento de sempre) | várias | sim |
+
+Esta versão traz a escolha do modo e o que ela já muda — no Quick Support o
+assistente e o cadastro de empresas somem; as telas iniciais próprias de
+cada modo chegam nas versões seguintes (`docs/superpowers/plans/`).
+
 ## 3. Como usar
 
 O topo da janela tem dois modos: **📋 Modo Tabela** (edição mestre-detalhe por

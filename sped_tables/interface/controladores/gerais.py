@@ -11,6 +11,7 @@ from sped_tables.dominio import assistente as ass
 from sped_tables.dominio import conferencia as cf
 from sped_tables.dominio import diagnostico
 from sped_tables.dominio import referencias
+from sped_tables.dominio import modos
 from sped_tables.dominio import regeneracao
 from sped_tables.dominio import regras_guia
 from sped_tables.dominio import revisao as rev
@@ -26,6 +27,7 @@ from sped_tables.interface.comum import (abrir_janela, calcular,
                                          ler_nfes_da_pasta,
                                          lista_de_mudancas,
                                          ler_pasta_xml)
+from sped_tables.interface.dialogos.modo import DialogoModo
 from sped_tables.interface.dialogos.base_referencia import (
     DialogoBaseReferencia)
 from sped_tables.interface.dialogos.cadastro import (
@@ -150,6 +152,27 @@ class ControladorGerais:
         self._dlg_conferencia = abrir_janela(self, DialogoConferencia(
             None, self, doc=self.doc, nfes=nfes, tributo=tributo,
             correlacoes=self.correlacoes_cfop))
+
+    def escolher_modo(self):
+        """O modo de execução (Quick Support, Companion ou Full System).
+        A escolha fica gravada e vale na próxima abertura do programa: a
+        janela não é remontada em voo."""
+        dlg = DialogoModo(atual=self.modo.id, parent=self)
+
+        def aplicar():
+            novo = dlg.escolhido
+            if not novo or novo == self.modo.id and config.modo() == novo:
+                return
+            try:
+                config.definir_modo(novo)
+            except (OSError, ValueError) as exc:
+                informar(self, "Modo de execução",
+                         "Não foi possível gravar o modo: %s" % exc)
+                return
+            informar(self, "Modo de execução",
+                     "O modo %s foi gravado. Feche e abra o programa para "
+                     "ele valer." % modos.por_id(novo).rotulo)
+        abrir_janela(self, dlg, ao_aceitar=aplicar)
 
     def mostrar_base_referencia(self):
         """A base de referência em uso (versão, data, origem, impressão

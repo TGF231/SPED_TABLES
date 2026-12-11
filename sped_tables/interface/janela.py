@@ -11,7 +11,8 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.aplicacao.sessao import Sessao
-from sped_tables.infra import cadastro
+from sped_tables.dominio import modos
+from sped_tables.infra import cadastro, config
 from sped_tables.dominio.sped_model import SpedDocument
 from sped_tables.infra import dados
 from sped_tables.infra import pva
@@ -31,7 +32,7 @@ from sped_tables.interface.controladores.gerais import ControladorGerais
 from sped_tables.interface.controladores.icms import ControladorIcms
 from sped_tables.interface.grade import BlocoWidget, GerenciadorOrdemAbas
 from sped_tables.interface.telas.empresas import PainelEmpresas
-from sped_tables.interface.telas.inicial import TelaInicial
+from sped_tables.interface.telas import inicio
 from sped_tables.interface.telas.relatorio import RelatorioWidget
 from sped_tables.interface.telas.resumo import ResumoWidget
 
@@ -44,6 +45,9 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
 
     def __init__(self):
         super().__init__()
+        # o modo vale desde que a janela nasce: ele decide as ações, as abas
+        # e a tela inicial. Trocar de modo é reabrir o programa.
+        self.modo = modos.por_id(config.modo())
         # Carrega o ícone da janela
         icon_path = dados.recurso("icon.ico")
         if os.path.exists(icon_path):
@@ -117,7 +121,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         # acrescentar mais uma aba, mantém o painel fora da navegação por
         # blocos — ele não é um bloco do arquivo, é o cadastro.
         self.pilha = QStackedWidget()
-        self.tela_inicial = TelaInicial(self)
+        self.tela_inicial = inicio.criar(self.modo, self)
         self.pilha.addWidget(self.tela_inicial)      # 0
         self.pilha.addWidget(self.tabs_topo)         # 1
         self.painel_empresas = PainelEmpresas(self)
@@ -133,7 +137,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             self.pilha.setCurrentIndex(0)
         else:
             self.pilha.setCurrentIndex(1)
-        if self.act_empresas.isChecked():
+        if hasattr(self, "act_empresas") and self.act_empresas.isChecked():
             self.act_empresas.setChecked(False)
 
     def dimensionar_para_a_tela(self):
@@ -174,7 +178,8 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             self.pilha.setCurrentIndex(2)
         else:
             self.mostrar_editor()
-        if self.act_empresas.isChecked() != bool(ligado):
+        if hasattr(self, "act_empresas") \
+                and self.act_empresas.isChecked() != bool(ligado):
             self.act_empresas.setChecked(bool(ligado))
         self.statusBar().showMessage(
             "Cadastro de empresas e histórico de arquivos." if ligado
@@ -184,7 +189,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
     # --------------------------------------------------------------- ações
     def _montar_acoes(self):
         """Cria e conecta todas as ações a partir de `acoes.ACOES`."""
-        for a in acoes.visiveis() + (acoes.ACAO_TEMA,):
+        for a in acoes.visiveis(modo=self.modo.id) + (acoes.ACAO_TEMA,):
             acao = QAction(a.rotulo, self)
             if a.atalho:
                 acao.setShortcut(getattr(QKeySequence.StandardKey, a.atalho))
@@ -215,7 +220,8 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         menu = QMenu(self)
         self.menu_ferramentas = menu
         self._menus = {acoes.MENU_RAIZ: menu}
-        raiz = [a for a in acoes.visiveis() if a.onde == acoes.MENU_RAIZ]
+        raiz = [a for a in acoes.visiveis(modo=self.modo.id)
+                if a.onde == acoes.MENU_RAIZ]
         for a in raiz:
             menu.addAction(getattr(self, a.atributo))
         if raiz:
@@ -224,7 +230,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             self._menus[chave] = menu.addMenu(titulo)
 
         depois = []
-        for a in acoes.visiveis():
+        for a in acoes.visiveis(modo=self.modo.id):
             acao = getattr(self, a.atributo)
             if a.atributo in acoes.DEPOIS_DO_MENU:
                 depois.append(a)
@@ -263,7 +269,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         layout = self.doc.layout if self.doc is not None else None
         tem_pva = (layout is not None
                    and pva.instalacao(layout) is not None)
-        for a in acoes.visiveis():
+        for a in acoes.visiveis(modo=self.modo.id):
             acao = getattr(self, a.atributo)
             acao.setEnabled(acoes.habilitada(a, layout, tem_pva))
             acao.setVisible(acoes.aparece(a, layout))
@@ -454,13 +460,17 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         }
         self._blocos = []
         # a primeira aba é o painel do assistente — as etapas do trabalho e
-        # o botão de cada tarefa; depois o resumo (cabeçalho + contagem)
-        self.tabs_bloco.addTab(self._novo_painel_assistente(),
-                               "🧭 Assistente")
+        # o botão de cada tarefa; depois o resumo (cabeçalho + contagem).
+        # Sem assistente (Quick Support), o resumo abre o arquivo.
+        ids = []
+        if self.modo.tem_assistente:
+            self.tabs_bloco.addTab(self._novo_painel_assistente(),
+                                   "🧭 Assistente")
+            ids.append("assistente")
         self.tabs_bloco.addTab(
             ResumoWidget(self.doc, self.caminho), "📋 Resumo")
-        self._offset_blocos = 2
-        ids = ["assistente", "resumo"]
+        ids.append("resumo")
+        self._offset_blocos = len(ids)
         for b in self.doc.blocos():
             w = BlocoWidget(self.doc, b, on_change=self._marcar_alterado,
                             gerenciador=self._ger_abas)

@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.1.0-dev.34] — 2026-12-11
+
+### Adicionado
+- **Modos de execução** (Quick Support, Companion e Full System), parte A do
+  plano `docs/superpowers/plans/2026-12-11-modos-de-execucao.md`. O modo é
+  um dado do domínio (`dominio/modos.py`), gravado em `configuracao.json`
+  (`config.modo()`; a variável `SPED_TABLES_MODO` e `--modo` valem mais).
+  O executável pergunta o modo na primeira vez; *Configurações → Modo de
+  execução…* troca, e a troca vale ao reabrir. Sem modo gravado, e fora do
+  executável, o padrão é o Full System: nada muda para quem já usa.
+- `Acao.modos` e `acoes.visiveis(modo=…)`: a ação que não vale para o modo
+  some. No Quick Support não há *Assistente* nem *Empresas*, e o arquivo
+  abre pelo *Resumo*, sem montar o painel do assistente.
+- `telas/inicio.criar(modo, janela)`: a tela inicial sai de uma fábrica, que
+  por ora devolve a de sempre nos três modos.
+
 ## [1.1.0-dev.33] — 2026-12-11
 
 ### Corrigido

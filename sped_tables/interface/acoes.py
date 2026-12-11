@@ -15,6 +15,8 @@ cada linha aponta para um método que existe e que toda ação está alcançáve
 
 from dataclasses import dataclass
 
+from sped_tables.dominio import modos as _modos
+
 # quando a ação fica habilitada
 SEMPRE = "sempre"          # mesmo sem arquivo aberto
 ARQUIVO = "arquivo"        # qualquer arquivo aberto
@@ -50,6 +52,9 @@ class Acao:
     # cumpre o critério de aceite do ROADMAP? Ação com `pronta=False` existe
     # nos canais de desenvolvimento e **some** de uma versão de release
     pronta: bool = True
+    # em que modos de execução ela existe (`dominio/modos.py`); o que não
+    # vale para o modo some da barra e dos menus
+    modos: tuple = (_modos.QUICK, _modos.COMPANION, _modos.FULL)
 
 
 # Até a 1.1.0-dev.11 havia três menus por leiaute e funções repetidas:
@@ -68,10 +73,11 @@ ACOES = (
     # Empresas fica na barra, não dentro do menu: é o cadastro que dá
     # sentido às rotinas e funciona sem nenhum arquivo aberto
     Acao("act_empresas", "Empresas", "mostrar_empresas", SEMPRE, BARRA,
-         alternavel=True, separador=True),
+         alternavel=True, separador=True, modos=(_modos.FULL,)),
     # o assistente conduz as etapas; o diagnóstico é a visão por
     # verificação, para quem quer o detalhe
-    Acao("act_assistente", "Assistente", "assistente", ARQUIVO, BARRA),
+    Acao("act_assistente", "Assistente", "assistente", ARQUIVO, BARRA,
+         modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_diagnostico", "Diagnóstico", "diagnosticar", ARQUIVO, BARRA),
 
     # ---- Ferramentas: os XMLs do período valem para todas as funções
@@ -169,6 +175,8 @@ ACOES = (
          "escolher_pasta_pva", SEMPRE, MENU_CONFIG),
     Acao("act_limpar_versoes", "Limpar versões antigas…", "limpar_versoes",
          SEMPRE, MENU_CONFIG),
+    Acao("act_modo", "Modo de execução…", "escolher_modo", SEMPRE,
+         MENU_CONFIG),
 
     # ---- barra, depois de Ferramentas: o fim do caminho
     Acao("act_abrir_pva", "Abrir no PVA", "abrir_no_pva", COM_PVA, BARRA),
@@ -190,12 +198,13 @@ MENUS = ((MENU_CONFERIR, "Conferir"),
 DEPOIS_DO_MENU = ("act_abrir_pva",)
 
 
-def visiveis(versao=None):
-    """As ações da versão em curso: numa release, só as prontas."""
+def visiveis(versao=None, modo=_modos.FULL):
+    """As ações da versão em curso no `modo`: numa release, só as prontas."""
     from sped_tables import version
+    do_modo = tuple(a for a in ACOES if modo in a.modos)
     if version.e_release(versao):
-        return tuple(a for a in ACOES if a.pronta)
-    return ACOES
+        return tuple(a for a in do_modo if a.pronta)
+    return do_modo
 
 
 def habilitada(acao, layout, tem_pva=False):

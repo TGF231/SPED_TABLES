@@ -105,6 +105,138 @@ class TestJanela(unittest.TestCase):
         return "\n".join("".join(traceback.format_exception(t, v, tb))
                          for t, v, tb in self.erros)
 
+    # ------------------------------------------------------------- modos
+    def _janela_no_modo(self, modo, pasta):
+        """Uma janela no modo pedido, com dados em pasta própria."""
+        ambiente = {"SPED_TABLES_DADOS": pasta}
+        if modo:
+            ambiente["SPED_TABLES_MODO"] = modo
+        with mock.patch.dict(os.environ, ambiente):
+            if not modo:
+                os.environ.pop("SPED_TABLES_MODO", None)
+            return self.ed.JanelaPrincipal()
+
+    def test_tela_inicial_vem_da_fabrica_nos_tres_modos(self):
+        from sped_tables.interface.telas import inicio
+        for modo in ("quick", "companion", "full"):
+            with self.subTest(modo=modo), PastaTemporaria() as p:
+                j = self._janela_no_modo(modo, p)
+                self.assertTrue(callable(getattr(j.tela_inicial,
+                                                 "recarregar", None)))
+                self.assertIs(type(j.tela_inicial),
+                              inicio.CLASSES[modo])
+                j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_quick_esconde_assistente_e_empresas(self):
+        from sped_tables.interface import acoes
+        with PastaTemporaria() as p:
+            j = self._janela_no_modo("quick", p)
+            self.assertEqual(j.modo.id, "quick")
+            self.assertFalse(hasattr(j, "act_assistente"))
+            self.assertFalse(hasattr(j, "act_empresas"))
+            nomes = {a.atributo for a in acoes.visiveis(modo="quick")}
+            self.assertNotIn("act_assistente", nomes)
+            self.assertNotIn("act_empresas", nomes)
+            self.assertIn("act_diagnostico", nomes)
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_quick_nao_monta_o_assistente_ao_abrir(self):
+        with PastaTemporaria() as p:
+            j = self._janela_no_modo("quick", p)
+            self.assertTrue(j.abrir_caminho(contrib_basico().gravar(p)))
+            _esperar(400)
+            self.assertIsNone(j._painel_assistente())
+            self.assertEqual(j.tabs_bloco.tabText(0), "📋 Resumo")
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_full_continua_igual(self):
+        from sped_tables.interface import acoes
+        self.assertEqual(acoes.visiveis(modo="full"), acoes.visiveis())
+        with PastaTemporaria() as p:
+            j = self._janela_no_modo("full", p)
+            self.assertTrue(hasattr(j, "act_assistente"))
+            self.assertTrue(hasattr(j, "act_empresas"))
+            self.assertTrue(j.abrir_caminho(contrib_basico().gravar(p)))
+            _esperar(400)
+            self.assertIsNotNone(j._painel_assistente())
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_sem_modo_gravado_a_janela_e_full(self):
+        with PastaTemporaria() as p:
+            j = self._janela_no_modo(None, p)
+            self.assertEqual(j.modo.id, "full")
+            j.close()
+
+    def test_acao_modo_grava_e_avisa_reabrir(self):
+        from sped_tables.infra import config
+        avisos = []
+        with PastaTemporaria() as p:
+            with mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p}):
+                os.environ.pop("SPED_TABLES_MODO", None)
+                j = self.ed.JanelaPrincipal()
+                with mock.patch("sped_tables.interface.controladores."
+                                "gerais.informar",
+                                lambda *a, **k: avisos.append(a)):
+                    j.act_modo.trigger()
+                    dlg = j._janelas["DialogoModo"]
+                    dlg.escolher("companion")
+                self.assertEqual(config.modo(), "companion")
+                self.assertEqual(j.modo.id, "full")      # vale ao reabrir
+                self.assertEqual(len(avisos), 1)
+                j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_primeira_execucao_pergunta_o_modo(self):
+        from sped_tables.infra import config
+        from sped_tables.interface import app as app_mod
+        with PastaTemporaria() as p:
+            with mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p}), \
+                    mock.patch("sped_tables.infra.dados.empacotado",
+                               lambda: True):
+                os.environ.pop("SPED_TABLES_MODO", None)
+                with mock.patch.object(
+                        app_mod.DialogoModo, "exec",
+                        lambda self: (self.escolher("quick"), 1)[1]):
+                    app_mod.pedir_modo()
+                self.assertEqual(config.modo(), "quick")
+                # já escolhido: não pergunta de novo
+                with mock.patch.object(
+                        app_mod.DialogoModo, "exec",
+                        lambda self: self.fail("perguntou de novo")):
+                    app_mod.pedir_modo()
+
+    def test_argumento_modo_sai_da_linha_de_comando(self):
+        from sped_tables.interface import app as app_mod
+        argv = ["x.py", "--modo", "quick", "arq.txt"]
+        with mock.patch.dict(os.environ):
+            app_mod.tirar_argumento_modo(argv)
+            self.assertEqual(os.environ["SPED_TABLES_MODO"], "quick")
+        self.assertEqual(argv, ["x.py", "arq.txt"])
+        sem = ["x.py", "arq.txt"]
+        app_mod.tirar_argumento_modo(sem)
+        self.assertEqual(sem, ["x.py", "arq.txt"])
+        so_flag = ["x.py", "--modo"]
+        app_mod.tirar_argumento_modo(so_flag)
+        self.assertEqual(so_flag, ["x.py"])
+
+    def test_modo_nao_pergunta_fora_do_executavel(self):
+        from sped_tables.infra import config
+        from sped_tables.interface import app as app_mod
+        with PastaTemporaria() as p:
+            with mock.patch.dict(os.environ, {"SPED_TABLES_DADOS": p}):
+                os.environ.pop("SPED_TABLES_MODO", None)
+                with mock.patch.object(
+                        app_mod.DialogoModo, "exec",
+                        lambda self: self.fail("perguntou")):
+                    app_mod.pedir_modo()
+                self.assertIsNone(config.modo())
+
     def test_janela_nasce(self):
         j = self.ed.JanelaPrincipal()
         self.assertTrue(hasattr(j, "act_abrir_pva"))
