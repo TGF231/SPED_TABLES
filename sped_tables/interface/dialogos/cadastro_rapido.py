@@ -125,7 +125,11 @@ class DialogoCadastroRapido(QDialog):
             "XML (*.xml);;Todos os arquivos (*)")
         if not caminho:
             return
-        nota = xf.ler_documento(caminho)
+        try:
+            nota = xf.ler_documento(caminho)
+        except OSError as exc:
+            self._aviso("Não foi possível ler o XML: %s" % exc)
+            return
         if not isinstance(nota, xf.NFe):
             self._aviso("O arquivo não é o XML de uma NF-e/NFC-e.")
             return

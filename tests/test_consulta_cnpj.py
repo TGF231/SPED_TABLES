@@ -59,6 +59,12 @@ class TestConsulta(unittest.TestCase):
         self.assertIn("inválido", str(ctx.exception))
         self.assertEqual(abrir.pedidos, [])
 
+    def test_resposta_incompleta_tenta_a_reserva(self):
+        import http.client
+        dados = cc.consultar(CNPJ_PUBLICO, abrir=_Abrir(
+            http.client.IncompleteRead(b"{"), _ok()))
+        self.assertEqual(dados["fonte"], "Minha Receita")
+
     def test_consulta_envia_so_o_cnpj(self):
         abrir = _Abrir(_ok())
         cc.consultar("00.000.000/0001-91", abrir=abrir)

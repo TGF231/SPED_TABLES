@@ -711,10 +711,10 @@ class TestJanela(unittest.TestCase):
                 cnpj=CNPJ_TESTE, nome="UNICA",
                 fontes_xml=[{"tipo": "pasta", "destino": pasta}]))
             j = self.ed.JanelaPrincipal()
-            self.assertIn("ainda não lido", j.tela_inicial.lbl_fontes.text())
+            self.assertIn("nada lido ainda", j.tela_inicial.lbl_fontes.text())
             leitura_xml.ler_fontes([FonteXml("pasta", pasta)], CNPJ_TESTE)
             j.tela_inicial.recarregar()
-            self.assertIn("2 documento(s) da empresa",
+            self.assertIn("2 documento(s) da empresa já lido(s)",
                           j.tela_inicial.lbl_fontes.text())
             j.close()
         self.assertEqual(self.erros, [], self._falhas())

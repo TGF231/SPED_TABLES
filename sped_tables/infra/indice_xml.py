@@ -69,6 +69,22 @@ class Indice:
             return None
         return linha[0], frozenset(c for c in linha[1].split(",") if c)
 
+    def contar(self, pasta, cnpj):
+        """Quantos documentos (eventos fora) da pasta e das subpastas o
+        índice já sabe serem do `cnpj` — sem tocar no disco."""
+        if self._con is None:
+            return 0
+        prefixo = _chave(pasta).rstrip("\\") + "\\"
+        try:
+            linha = self._con.execute(
+                "SELECT COUNT(*) FROM xml WHERE substr(caminho, 1, ?) = ? "
+                "AND tipo <> 'evento' AND ',' || cnpjs || ',' LIKE ?",
+                (len(prefixo), prefixo, "%%,%s,%%" % cnpj)).fetchone()
+        except sqlite3.Error:
+            self._desligar()
+            return 0
+        return linha[0]
+
     def guardar(self, cam, tamanho, mtime_ns, tipo, cnpjs):
         if self._con is None:
             return

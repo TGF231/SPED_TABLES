@@ -42,6 +42,12 @@ class TestEmpresaUnica(unittest.TestCase):
                 self.assertEqual(
                     sessao.cnpj_do_caminho(montador.gravar(self.p)),
                     CNPJ_TESTE)
+        com_bom = os.path.join(self.p, "bom.txt")
+        with open(icms_basico().gravar(self.p), "rb") as fh:
+            bruto = fh.read()
+        with open(com_bom, "wb") as fh:
+            fh.write(b"\xef\xbb\xbf" + bruto)
+        self.assertEqual(sessao.cnpj_do_caminho(com_bom), CNPJ_TESTE)
         vazio = os.path.join(self.p, "vazio.txt")
         open(vazio, "w").close()
         self.assertEqual(sessao.cnpj_do_caminho(vazio), "")

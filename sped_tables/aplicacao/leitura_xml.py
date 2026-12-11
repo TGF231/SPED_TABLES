@@ -99,24 +99,13 @@ def fontes_organizadas(org, cnpj):
 
 
 def contar_no_indice(pasta, cnpj):
-    """`(da_empresa, sem_indice)` dos XMLs da pasta **sem ler nenhum**: o
-    que o índice (`infra.indice_xml`) já sabe ser da empresa, e quantos
-    ele ainda não conhece (uma leitura os conhece). Eventos não contam."""
-    import os
+    """Quantos documentos da pasta o índice (`infra.indice_xml`) já sabe
+    serem da empresa — numa consulta, **sem percorrer a pasta**: a tela
+    inicial não pode travar numa pasta de rede com milhares de XMLs. O que
+    ainda não foi lido não conta; *Reler* o lê."""
     from sped_tables.infra import indice_xml
-    da_empresa = sem_indice = 0
     with indice_xml.abrir() as indice:
-        for cam in xf.listar_xmls(pasta):
-            try:
-                st = os.stat(cam)
-            except OSError:
-                continue
-            sabido = indice.consultar(cam, st.st_size, st.st_mtime_ns)
-            if sabido is None:
-                sem_indice += 1
-            elif sabido[0] != "evento" and cnpj in sabido[1]:
-                da_empresa += 1
-    return da_empresa, sem_indice
+        return indice.contar(pasta, cnpj)
 
 
 def descrever(fontes, lote):

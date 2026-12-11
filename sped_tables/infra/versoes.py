@@ -111,7 +111,9 @@ def _atualizar_resumo(cnpj, layout, periodo, lista):
     caminho_resumo = _caminho_resumo()
     if not os.path.isfile(caminho_resumo):
         return               # nasce inteiro no próximo `resumo_do_acervo`
-    resumo = dados.ler_json_do_usuario(caminho_resumo, dict) or {}
+    resumo = dados.ler_json_do_usuario(caminho_resumo, dict)
+    if resumo is None:
+        return               # ilegível: guardado à parte, nasce de novo
     resumo["|".join((cnpj, layout, periodo))] = _situacao(lista)
     dados.gravar_json(caminho_resumo, resumo)
 

@@ -195,7 +195,8 @@ def cnpj_do_caminho(caminho, linhas=64):
     try:
         with open(caminho, "rb") as fh:
             for _n, bruto in zip(range(linhas), fh):
-                linha = bruto.decode("latin-1").strip()
+                linha = bruto.removeprefix(b"\xef\xbb\xbf").decode(
+                    "latin-1").strip()
                 if not linha.startswith("|0000|"):
                     continue
                 for campo in linha.split("|")[2:]:

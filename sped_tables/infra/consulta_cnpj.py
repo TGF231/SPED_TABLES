@@ -15,6 +15,7 @@ na URL, com um `User-Agent` genérico. Os dados chegam alguns dias depois de
 a Receita publicar a base: o formulário continua editável para conferir.
 """
 
+import http.client
 import json
 import socket
 import urllib.error
@@ -115,6 +116,8 @@ def _pedir(abrir, pedido, timeout):
         raise _Tentar("tempo esgotado") from None
     except (urllib.error.URLError, OSError):
         raise _Tentar("sem conexão com a internet") from None
+    except http.client.HTTPException:
+        raise _Tentar("a resposta veio incompleta") from None
     try:
         dados = json.loads(corpo.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):

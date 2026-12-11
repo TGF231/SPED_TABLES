@@ -117,6 +117,20 @@ class TestResumoDoAcervo(unittest.TestCase):
         r = versoes.resumo_do_acervo()[(A, "ICMS", "202608")]
         self.assertEqual((r["validada"], r["alterado_depois"]), (True, False))
 
+    def test_resumo_corrompido_nao_vira_resumo_parcial(self):
+        versoes.registrar(self._arquivo("a"), A, "ICMS", "202607",
+                          "importacao")
+        versoes.marcar_validada(A, "ICMS", "202607", 1)
+        versoes.resumo_do_acervo()
+        with open(os.path.join(versoes.raiz(), versoes.RESUMO), "w") as fh:
+            fh.write("{quebrado")
+        with mock.patch.object(versoes.dados, "preservar_corrompido"):
+            versoes.registrar(self._arquivo("b"), A, "ICMS", "202608",
+                              "importacao")
+            resumo = versoes.resumo_do_acervo()
+        self.assertTrue(resumo[(A, "ICMS", "202607")]["validada"])
+        self.assertIn((A, "ICMS", "202608"), resumo)
+
     def test_resumo_do_acervo_com_300_empresas_e_12_periodos_e_rapido(self):
         indice = []
         for n in range(300):

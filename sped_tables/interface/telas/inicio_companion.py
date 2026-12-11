@@ -25,21 +25,13 @@ from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import (abrir_janela, cartao,
                                          em_segundo_plano, informar)
 from sped_tables.interface.formulario_fontes import EditorFontesXml
-from sped_tables.interface.telas.inicial import TelaInicial
+from sped_tables.interface.telas.inicial import TelaInicial, _esvaziar
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.version import APP_NAME
 
 E = megui.ESPACO
 MESES = 12
 ROTULOS = dict(emp_mod.REGIMES_FEDERAIS + emp_mod.REGIMES_PIS_COFINS)
-
-
-def _esvaziar(leiaute):
-    while leiaute.count():
-        w = leiaute.takeAt(0).widget()
-        if w is not None:
-            w.setParent(None)
-            w.deleteLater()
 
 
 class _DialogoFontes(QDialog):
@@ -223,12 +215,12 @@ class InicioCompanion(QWidget):
             elif not os.path.isdir(f.destino):
                 linhas.append("• %s — não encontrada" % f.descricao())
             else:
-                n, novos = leitura_xml.contar_no_indice(f.destino,
-                                                        self.empresa.cnpj)
-                extra = (", %d ainda não lido(s) — use Reler" % novos
-                         if novos else "")
-                linhas.append("• %s — %d documento(s) da empresa%s"
-                              % (f.descricao(), n, extra))
+                n = leitura_xml.contar_no_indice(f.destino,
+                                                 self.empresa.cnpj)
+                linhas.append(
+                    "• %s — %d documento(s) da empresa já lido(s)"
+                    % (f.descricao(), n) if n else
+                    "• %s — nada lido ainda: use Reler" % f.descricao())
         self.lbl_fontes.setText("\n".join(linhas))
 
     def _mostrar_meses(self):
