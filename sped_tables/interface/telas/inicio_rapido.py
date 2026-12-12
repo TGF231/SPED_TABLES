@@ -13,7 +13,8 @@ parte. A tela é o **anfitrião de ferramentas** da janela
 painel aqui dentro, e o aviso de resultado vai para a área de resultado.
 """
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import (QEasingCurve, QEvent, QPoint, QPropertyAnimation,
+                          QRect, Qt, QTimer)
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
@@ -27,6 +28,7 @@ from sped_tables.interface.telas.inicial import TelaInicial
 from sped_tables.version import APP_NAME
 
 E = megui.ESPACO
+TOAST_MS = 8000     # o toast só de informação some depois disto
 ETAPAS = ((acoes.MENU_CONFERIR, "Conferir"),
           (acoes.MENU_CORRIGIR, "Corrigir"),
           (acoes.MENU_RECALCULAR, "Recalcular"),
@@ -62,11 +64,14 @@ class InicioRapido(QWidget):
         self.pag_arquivo = self._montar_arquivo()
         self.paginas.addWidget(self.pag_arquivo)
 
-        # resultado: o aviso das ferramentas, na própria tela. Tem de se
-        # destacar do resto (a pessoa reclamou que passava despercebido):
-        # contorno de 2 px na cor de informação, a marca "Resultado · hora"
-        # e o título no corpo de título
-        self.cx_resultado = QFrame()
+        # resultado: o aviso das ferramentas, um toast que flutua no centro,
+        # embaixo, por cima do conteúdo (fora do leiaute: não empurra a
+        # tela). Contorno de 2 px na cor de informação, a marca "Resultado ·
+        # hora" e o título no corpo de título — antes, como faixa no pé da
+        # tela, passava despercebido. Só informação some sozinho em
+        # TOAST_MS (o mouse em cima segura); com botão da etapa seguinte,
+        # fica até a pessoa agir.
+        self.cx_resultado = QFrame(self)
         self.cx_resultado.setProperty("role", "resultado")
         vr = QVBoxLayout(self.cx_resultado)
         vr.setContentsMargins(E["6"], E["4"], E["6"], E["4"])
@@ -94,7 +99,14 @@ class InicioRapido(QWidget):
         self.linha_proximos = QHBoxLayout()
         vr.addLayout(self.linha_proximos)
         self.cx_resultado.hide()
-        raiz.addWidget(self.cx_resultado)
+        self.cx_resultado.installEventFilter(self)
+        self._relogio_toast = QTimer(self)
+        self._relogio_toast.setSingleShot(True)
+        self._relogio_toast.setInterval(TOAST_MS)
+        self._relogio_toast.timeout.connect(self.limpar_resultado)
+        self._subida = QPropertyAnimation(self.cx_resultado, b"pos", self)
+        self._subida.setDuration(megui.MOVIMENTO["painel"])
+        self._subida.setEasingCurve(QEasingCurve.Type.OutCubic)
 
         self.recarregar()
 
@@ -296,7 +308,46 @@ class InicioRapido(QWidget):
             b.clicked.connect(lambda _m=False, f=funcao: f())
             self.linha_proximos.addWidget(b)
         self.linha_proximos.addStretch(1)
+        self._relogio_toast.stop()
+        if not proximos:
+            self._relogio_toast.start()
+        destino = self._geometria_do_toast()
+        self.cx_resultado.setGeometry(destino)
         self.cx_resultado.show()
+        self.cx_resultado.raise_()
+        # movimento só confirma: sobe 8 px, uma vez
+        self._subida.stop()
+        self._subida.setStartValue(destino.topLeft() + QPoint(0, E["2"]))
+        self._subida.setEndValue(destino.topLeft())
+        self._subida.start()
+
+    def _geometria_do_toast(self):
+        """Centralizado, embaixo, com a largura entre 480 px e 2/3 da
+        tela; a altura é a que o conteúdo pede nessa largura."""
+        larg = min(max(480, self.width() * 2 // 3), self.width() - 2 * E["6"])
+        self.cx_resultado.setFixedWidth(larg)
+        alt = self.cx_resultado.layout().heightForWidth(larg)
+        if alt <= 0:
+            alt = self.cx_resultado.sizeHint().height()
+        return QRect((self.width() - larg) // 2,
+                     self.height() - alt - E["6"], larg, alt)
+
+    def resizeEvent(self, evento):
+        super().resizeEvent(evento)
+        if not self.cx_resultado.isHidden():
+            self._subida.stop()
+            self.cx_resultado.setGeometry(self._geometria_do_toast())
+
+    def eventFilter(self, obj, evento):
+        # o mouse em cima segura o toast; ao sair, volta a contar
+        if obj is getattr(self, "cx_resultado", None) and \
+                self.botoes_resultado() == []:
+            if evento.type() == QEvent.Type.Enter:
+                self._relogio_toast.stop()
+            elif evento.type() == QEvent.Type.Leave \
+                    and not self.cx_resultado.isHidden():
+                self._relogio_toast.start()
+        return super().eventFilter(obj, evento)
 
     def botoes_resultado(self):
         return [self.linha_proximos.itemAt(i).widget()
@@ -304,6 +355,7 @@ class InicioRapido(QWidget):
                 if self.linha_proximos.itemAt(i).widget() is not None]
 
     def limpar_resultado(self):
+        self._relogio_toast.stop()
         self.cx_resultado.hide()
         _esvaziar(self.linha_proximos)
 

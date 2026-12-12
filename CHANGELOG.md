@@ -17,9 +17,12 @@
   ferramentas, e `ir_para_registro` navegava nela sem mostrá-la: o
   duplo-clique da lista de ocorrências não levava a lugar nenhum. Agora
   troca para a grade antes.
-- **Resultado das ferramentas com destaque** (Quick): contorno de 2 px na
-  cor de informação, a marca *Resultado · hora* e o título no corpo de
-  título — embaixo da tela, passava despercebido.
+- **Resultado das ferramentas como toast** (Quick): flutua no centro,
+  embaixo, por cima do conteúdo (antes era uma faixa no pé da tela que
+  passava despercebida), com contorno de 2 px na cor de informação — o
+  vermelho fica para a ação principal —, a marca *Resultado · hora* e o
+  título no corpo de título. Só informação some sozinho em 8 s (o mouse em
+  cima segura); com o botão da etapa seguinte, fica até a pessoa agir.
 - **Botão cortado no Quick:** a coluna das etapas não fica mais estreita
   que o maior botão (o *Zerar ICMS próprio…* saía sem o começo).
 

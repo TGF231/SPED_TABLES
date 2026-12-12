@@ -406,7 +406,7 @@ QLabel[role="cartaoTexto"] { background: transparent; color: $ink_2; }
 /* o resultado de uma ferramenta (Quick): contorno de 2 px na cor de
    informação para não passar despercebido embaixo da tela */
 QFrame[role="resultado"] {
-    background: $surface; border: 2px solid $info;
+    background: $surface_2; border: 2px solid $info;
     border-radius: ${raio_cartao}px;
 }
 QFrame[role="resultado"] QLabel { background: transparent; }
