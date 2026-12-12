@@ -56,6 +56,10 @@ def dados_padrao():
     return os.path.join(raiz, "SPED Tables")
 
 
+# tudo o que o instalador põe na pasta — e só isso a desinstalação apaga
+ARQUIVOS_DA_INSTALACAO = (*NOMES.values(), INSTALACAO, INSTALADOR, ".novo")
+
+
 def ler(destino):
     """O `instalacao.json` da pasta, ou None."""
     try:
@@ -100,6 +104,11 @@ def instalar(modo, destino, payload, atalho=True, pasta_dados=None,
     None)."""
     if modo not in NOMES:
         raise InstalacaoFalhou("Modo desconhecido: %s" % modo)
+    if (os.path.isdir(destino) and ler(destino) is None
+            and set(os.listdir(destino)) - set(ARQUIVOS_DA_INSTALACAO)):
+        raise InstalacaoFalhou(
+            "A pasta %s já tem outros arquivos. Escolha uma pasta vazia (ou "
+            "uma pasta \"SPED Tables\" nova)." % destino)
     pasta_dados = pasta_dados or dados_padrao()
     instalador = instalador or sys.executable
     novo = os.path.join(destino, ".novo")

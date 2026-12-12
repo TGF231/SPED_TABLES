@@ -43,7 +43,9 @@ class Resultado:
 class Sessao:
     """Estado do arquivo aberto na janela."""
 
-    def __init__(self):
+    def __init__(self, arquivar=True):
+        # o Quick (sem cadastro de empresa) não guarda cópia do arquivo
+        self.arquivar = arquivar
         self.doc = None
         self.caminho = ""
         self.alterado = False
@@ -178,6 +180,8 @@ class Sessao:
     # --------------------------------------------------------------- acervo
     def _arquivar(self, motivo, caminho, **versao):
         """`(entrada, aviso)` — arquivar é conveniência e nunca levanta."""
+        if not self.arquivar:
+            return None, ""
         try:
             return arquivos.arquivar(self.doc, caminho, motivo=motivo,
                                      **versao), ""

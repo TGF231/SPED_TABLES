@@ -55,7 +55,8 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             self.setWindowIcon(QIcon(icon_path))
         # o arquivo aberto (documento, caminho, alteração) é da sessão; a
         # janela só expõe `doc`, `caminho` e `alterado` para os widgets
-        self.sessao = Sessao()
+        self.sessao = Sessao(
+            arquivar=self.modo is None or self.modo.tem_cadastro)
         self._offset_blocos = 0
         self._blocos = []
         # ordem de abas escolhida por arrasto (só durante a sessão)

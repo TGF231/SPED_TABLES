@@ -8,6 +8,8 @@ andamento (`progresso(feitos, total)`) e cancelamento (`cancelar()`, que
 levanta `paralelo.Cancelado`).
 """
 
+import os
+
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.infra import paralelo
 
@@ -58,8 +60,17 @@ def ler_fontes(fontes, cnpj, periodo=None, progresso=None, cancelar=None,
     for fonte in fontes:
         try:
             if fonte.tipo == "pasta":
+                inacessiveis = []
                 lidos += _lidos_da_pasta_da_empresa(
-                    fonte.destino, cnpj, contagem, progresso, cancelar)
+                    fonte.destino, cnpj, contagem, progresso, cancelar,
+                    inacessiveis)
+                if inacessiveis:
+                    falhas.append((
+                        "fonte %s" % fonte.descricao(),
+                        "leitura incompleta: %d subpasta(s) inacessível(is) "
+                        "— %s" % (len(inacessiveis), ", ".join(
+                            os.path.relpath(c, fonte.destino)
+                            for c, _m in inacessiveis[:5]))))
             else:
                 if erp_cfg is None:
                     erp_cfg = caso_erp.carregar()
@@ -92,7 +103,6 @@ def fontes_organizadas(org, cnpj):
     empresa (`<raiz>/<CNPJ>`) — vazio sem organização ou sem a pasta."""
     if org is None:
         return []
-    import os
     from sped_tables.dominio.fontes_xml import FonteXml
     pasta = os.path.join(org.raiz, cnpj)
     return [FonteXml("pasta", pasta)] if os.path.isdir(pasta) else []
@@ -138,15 +148,15 @@ def _milhar(n):
     return "{:,}".format(n).replace(",", ".")
 
 
-def _lidos_da_pasta_da_empresa(pasta, cnpj, contagem, progresso, cancelar):
+def _lidos_da_pasta_da_empresa(pasta, cnpj, contagem, progresso, cancelar,
+                               inacessiveis=None):
     """`[(nome, documento, erro)]` da pasta, só da empresa."""
-    import os
     from sped_tables.infra import indice_xml
     if not os.path.isdir(pasta):
         raise FileNotFoundError("a pasta não existe ou não está acessível")
     lidos, pendentes = [], []
     with indice_xml.abrir() as indice:
-        for cam in xf.listar_xmls(pasta):
+        for cam in xf.listar_xmls(pasta, inacessiveis=inacessiveis):
             nome = os.path.relpath(cam, pasta)
             try:
                 st = os.stat(cam)

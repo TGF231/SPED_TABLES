@@ -10,16 +10,36 @@ from instalador import instalacao
 
 def desinstalar(destino, manter_dados=True, remover_atalho=None,
                 desregistrar=None):
-    """Devolve a lista do que não saiu (arquivo em uso)."""
-    info = instalacao.ler(destino) or {}
+    """Devolve a lista do que não saiu (arquivo em uso).
+
+    Só apaga o que o instalador pôs na pasta — os executáveis, o
+    `instalacao.json`, o `instalador.exe` e a área `.novo` — e a pasta,
+    se ficar vazia: a pessoa pode ter instalado numa pasta própria, com
+    outros arquivos. Pasta sem `instalacao.json` não é desinstalada."""
+    info = instalacao.ler(destino)
+    if info is None:
+        raise instalacao.InstalacaoFalhou(
+            "%s não tem uma instalação do SPED Tables." % destino)
     pasta_dados = info.get("pasta_dados")
-    (remover_atalho or _remover_atalho)(instalacao.ATALHO)
-    (desregistrar or _desregistrar)()
     sobrou = []
 
     def anotar(_funcao, caminho, _exc):
         sobrou.append(caminho)
-    shutil.rmtree(destino, onexc=anotar)
+    for nome in instalacao.ARQUIVOS_DA_INSTALACAO:
+        caminho = os.path.join(destino, nome)
+        try:
+            if os.path.isdir(caminho):
+                shutil.rmtree(caminho, onexc=anotar)
+            elif os.path.lexists(caminho):
+                os.remove(caminho)
+        except OSError:
+            sobrou.append(caminho)
+    try:
+        os.rmdir(destino)                       # só se ficou vazia
+    except OSError:
+        pass
+    (remover_atalho or _remover_atalho)(instalacao.ATALHO)
+    (desregistrar or _desregistrar)()
     if not manter_dados and pasta_dados:
         shutil.rmtree(pasta_dados, onexc=anotar)
     return sobrou

@@ -177,6 +177,35 @@ class TestDesinstalar(_Base):
                                   desregistrar=lambda: None)
         self.assertFalse(os.path.exists(self.dados))
 
+    def test_desinstalar_so_apaga_o_que_e_do_programa(self):
+        """Pasta escolhida à mão (`D:\\Programas`) com outros arquivos: só
+        os do programa saem."""
+        os.makedirs(self.destino)
+        alheio = os.path.join(self.destino, "planilha.xlsx")
+        open(alheio, "w").close()
+        os.makedirs(os.path.join(self.destino, "outro programa"))
+        with self.assertRaises(instalacao.InstalacaoFalhou):
+            self._instalar("quick")        # pasta não vazia e sem instalacao
+        os.remove(alheio)
+        os.rmdir(os.path.join(self.destino, "outro programa"))
+        self._instalar("quick")
+        open(alheio, "w").close()          # entrou depois da instalação
+        desinstalacao.desinstalar(self.destino, remover_atalho=lambda n: None,
+                                  desregistrar=lambda: None)
+        self.assertEqual(os.listdir(self.destino), ["planilha.xlsx"])
+
+    def test_desinstalar_recusa_pasta_sem_instalacao(self):
+        os.makedirs(self.destino)
+        alheio = os.path.join(self.destino, "documento.txt")
+        open(alheio, "w").close()
+        removidos = []
+        with self.assertRaises(instalacao.InstalacaoFalhou):
+            desinstalacao.desinstalar(
+                self.destino, remover_atalho=removidos.append,
+                desregistrar=lambda: removidos.append("registro"))
+        self.assertTrue(os.path.isfile(alheio))
+        self.assertEqual(removidos, [])
+
 
 if __name__ == "__main__":
     unittest.main()

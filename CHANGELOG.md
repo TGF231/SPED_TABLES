@@ -36,6 +36,32 @@
   ferramenta embutida na tela; os drivers do ERP são cobrados ausentes no
   Quick e presentes nos outros.
 
+### Corrigido (revisão final do plano dos modos)
+- **Desinstalar apagava a pasta escolhida inteira.** Quem instalasse numa
+  pasta própria com outros arquivos (`D:\\Programas`) os perderia. Agora a
+  desinstalação só apaga o que o instalador pôs lá (os executáveis, o
+  `instalacao.json`, o `instalador.exe`) e a pasta se ficar vazia; pasta
+  sem `instalacao.json` é recusada, e instalar numa pasta com outros
+  arquivos também.
+- **Cancelamento da nota do fornecedor** ia só para a pasta da emitente na
+  organização dos XMLs, e a entrada cancelada valia na empresa que a
+  recebeu. O evento agora vai também para as partes da nota (do mesmo lote,
+  e o `CNPJDest` do retorno do evento).
+- **O Quick guardava cópia de todo SPED aberto** na pasta de dados: o modo
+  sem cadastro não arquiva mais.
+- **Cadastro sem internet nem arquivo:** *Preencher à mão* no cadastro
+  rápido (o CNPJ digitado, conferido o dígito).
+- **Subpasta inacessível** (sem permissão, rede que caiu) sumia em silêncio
+  da leitura: a fonte sai como "leitura incompleta", com as subpastas.
+- **Reler no Companion** acusava falha falsa na fonte do ERP (que é lida por
+  período): o *Reler* lê só as pastas.
+- **Mesma entrada na pasta e no ERP** contava duas vezes quando o ERP a
+  exporta sem chave; série e número passam a ser comparados como número, e
+  as partes da nota (o ERP às vezes põe o fornecedor no destinatário)
+  entram na identificação.
+- *Modo de execução* no instalado fecha o programa **antes** de abrir o
+  instalador (com alterações, a pessoa pode desistir).
+
 ## [1.1.0-dev.40] — 2026-12-11
 
 ### Adicionado

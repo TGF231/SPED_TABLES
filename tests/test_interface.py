@@ -431,6 +431,20 @@ class TestJanela(unittest.TestCase):
             self.assertFalse(os.path.exists(cad))
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_quick_nao_guarda_copia_no_acervo(self):
+        """Arquivo pontual, sem cadastro: abrir e salvar no Quick não deixa
+        cópia do SPED do cliente na pasta de dados."""
+        from sped_tables.infra import arquivos
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico(cod_inc_trib="2"))
+            j.sessao.salvar()
+            self.assertFalse(os.path.exists(os.path.join(p, arquivos.PASTA)))
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_dialogo_rotinas_sem_botao_de_gravar_no_quick(self):
         with PastaTemporaria() as p, mock.patch.dict(
                 os.environ, {"SPED_TABLES_DADOS": p,
@@ -646,10 +660,15 @@ class TestJanela(unittest.TestCase):
         self.assertEqual(self.erros, [], self._falhas())
 
     def test_acao_modo_reabre_o_instalador_no_instalado(self):
+        with PastaTemporaria() as p:
+            exe = os.path.join(p, "instalador.exe")
+            open(exe, "w").close()
+            self._modo_reabre_o_instalador(exe)
+
+    def _modo_reabre_o_instalador(self, exe):
         from sped_tables.infra import dados
         from sped_tables.interface.controladores import gerais
-        inst = {"modo": "full", "pasta_dados": "x",
-                "instalador": r"C:\Programas\SPED Tables\instalador.exe"}
+        inst = {"modo": "full", "pasta_dados": "x", "instalador": exe}
         j = self.ed.JanelaPrincipal()
         j.show()
         with mock.patch.object(dados, "instalacao", lambda: inst), \
@@ -673,6 +692,29 @@ class TestJanela(unittest.TestCase):
             self.assertIs(tela.paginas.currentWidget(), tela.pag_primeiro_uso)
             tela.b_cadastrar.click()
             self.assertIn("DialogoCadastroRapido", j._janelas)
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_reler_no_companion_nao_acusa_falha_do_erp(self):
+        """O banco do ERP é lido por período, na geração; o *Reler* lê só
+        as pastas e não pode acusar falha falsa na fonte do ERP."""
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.infra import cadastro
+        from sped_tables.interface.telas import inicio_companion
+        from tests.fabrica import CNPJ_TESTE
+        avisos = []
+        with PastaTemporaria() as p, self._ambiente_companion(p), \
+                mock.patch.object(inicio_companion, "informar",
+                                  lambda *a, **k: avisos.append(a)):
+            pasta = os.path.join(p, "xmls")
+            os.makedirs(pasta)
+            cadastro.definir_empresa_unica(emp_mod.Empresa(
+                cnpj=CNPJ_TESTE, nome="UNICA", fontes_xml=[
+                    {"tipo": "pasta", "destino": pasta},
+                    {"tipo": "erp", "destino": "Loja"}]))
+            j = self.ed.JanelaPrincipal()
+            j.tela_inicial.reler()
+            self.assertEqual(avisos, [])
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
@@ -2101,6 +2143,21 @@ class TestCadastroRapido(unittest.TestCase):
         d = DialogoCadastroRapido(None, doc=doc)
         self.addCleanup(d.deleteLater)
         return d
+
+    def test_cadastro_a_mao_sem_internet_nem_arquivo(self):
+        from sped_tables.infra import cadastro
+        from tests.fabrica import CNPJ_TESTE
+        d = self._dialogo()
+        d.ed_cnpj.setText(CNPJ_TESTE[:-1] + str((int(CNPJ_TESTE[-1]) + 1) % 10))
+        d.a_mao()
+        self.assertFalse(d.b_gravar.isEnabled())       # dígito errado
+        d.ed_cnpj.setText(CNPJ_TESTE)
+        d.a_mao()
+        self.assertTrue(d.b_gravar.isEnabled())
+        d.form.ed_nome.setText("EMPRESA DIGITADA")
+        d.gravar()
+        self.assertEqual(cadastro.carregar_empresas()[CNPJ_TESTE].nome,
+                         "EMPRESA DIGITADA")
 
     def test_cadastro_pelo_sped_preenche_cnpj_nome_uf_e_regime(self):
         from sped_tables.dominio.sped_model import SpedDocument

@@ -22,7 +22,8 @@ from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.aplicacao import montagem
 from sped_tables.aplicacao import organizacao_xml as org_xml
 from sped_tables.dominio.empresas import dados_do_arquivo
-from sped_tables.infra import assistente_estado, cadastro, config, dados
+from sped_tables.infra import (assistente_estado, cadastro, config, dados,
+                               falhas)
 from sped_tables.infra import versoes
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.infra import memoria as memoria_infra
@@ -169,13 +170,20 @@ class ControladorGerais:
         executável e mantém os dados; o programa o abre e se fecha."""
         inst = dados.instalacao()
         if inst is not None:
-            try:
-                subprocess.Popen([inst["instalador"], "--trocar-modo"])
-            except (OSError, KeyError) as exc:
+            instalador = inst.get("instalador") or ""
+            if not os.path.isfile(instalador):
                 informar(self, "Modo de execução",
-                         "Não foi possível abrir o instalador: %s" % exc)
+                         "Não foi possível abrir o instalador: %s não "
+                         "existe." % (instalador or "o caminho"))
                 return
-            self.close()
+            # fecha antes: com alterações, a pessoa pode desistir — e o
+            # instalador não pode ficar esperando um programa aberto
+            if not self.close():
+                return
+            try:
+                subprocess.Popen([instalador, "--trocar-modo"])
+            except OSError as exc:
+                falhas.log.warning("instalador: %s", exc)
             return
         dlg = DialogoModo(atual=self.modo.id, parent=self)
 

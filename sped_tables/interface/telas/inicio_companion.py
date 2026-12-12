@@ -263,10 +263,12 @@ class InicioCompanion(QWidget):
 
     def reler(self):
         """Lê as fontes uma vez: o índice passa a saber de quem é cada XML
-        e a contagem fica certa."""
+        e a contagem fica certa. Só as pastas: o banco do ERP é lido por
+        período, quando se gera ou confere o mês."""
         if self.empresa is None:
             return
-        fontes = fontes_xml.de_lista(self.empresa.fontes_xml)
+        fontes = [f for f in fontes_xml.de_lista(self.empresa.fontes_xml)
+                  if f.tipo == "pasta"]
         cnpj = self.empresa.cnpj
         try:
             lote = em_segundo_plano(

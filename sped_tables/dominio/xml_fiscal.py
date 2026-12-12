@@ -466,14 +466,21 @@ class Lote:
         return self.nfes + self.ctes
 
 
-def listar_xmls(pasta, recursivo=True):
+def listar_xmls(pasta, recursivo=True, inacessiveis=None):
     """Os `.xml` da pasta (e das subpastas), em ordem — a ordem decide qual
-    de dois XMLs repetidos vale."""
+    de dois XMLs repetidos vale. Subpasta que não se pôde ler (sem
+    permissão, rede que caiu) vai para `inacessiveis` como `(caminho,
+    motivo)`: leitura parcial não pode parecer completa."""
     if not recursivo:
         return [os.path.join(pasta, n) for n in sorted(os.listdir(pasta))
                 if n.lower().endswith(".xml")]
+
+    def anotar(exc):
+        if inacessiveis is not None:
+            inacessiveis.append((getattr(exc, "filename", None) or pasta,
+                                 getattr(exc, "strerror", None) or str(exc)))
     caminhos = []
-    for raiz, _d, nomes in os.walk(pasta):
+    for raiz, _d, nomes in os.walk(pasta, onerror=anotar):
         caminhos += [os.path.join(raiz, n) for n in sorted(nomes)
                      if n.lower().endswith(".xml")]
     return caminhos
@@ -526,11 +533,10 @@ def montar_lote(lidos):
         if not doc.chave:
             if isinstance(doc, NFe):
                 # a mesma entrada exportada duas vezes (pasta e banco do
-                # ERP) não tem chave para casar: vale emitente + série +
-                # número + valor
-                ident = (_digitos(doc.emit.documento if doc.emit else ""),
-                         (doc.serie or "").strip(), (doc.nnf or "").strip(),
-                         round(doc.vnf or 0.0, 2))
+                # ERP) não tem chave para casar: valem as partes (o ERP às
+                # vezes põe o fornecedor no destinatário) + série + número
+                # + valor
+                ident = (_partes_sem_chave(doc),) + _numeracao(doc)
                 if ident in sem_chave:
                     lote.repetidos.append((nome, "sem chave: %s/%s"
                                            % (ident[1], ident[2])))
@@ -545,10 +551,35 @@ def montar_lote(lidos):
             continue
         vistos[doc.chave] = doc
         (lote.ctes if isinstance(doc, CTe) else lote.nfes).append(doc)
+    # a entrada sem chave do ERP que é a nota autorizada da pasta: uma só
+    autorizadas = {(_digitos(d.emit.documento if d.emit else ""),)
+                   + _numeracao(d) for d in lote.nfes}
+    for doc in list(lote.sem_chave):
+        if any((c,) + _numeracao(doc) in autorizadas
+               for c in _partes_sem_chave(doc)):
+            lote.sem_chave.remove(doc)
+            lote.repetidos.append((doc.arquivo or "", "sem chave: %s/%s, "
+                                   "a mesma de um XML com chave"
+                                   % (doc.serie, doc.nnf)))
     for ev in lote.eventos:
         if ev.cancela and ev.chave in vistos:
             vistos[ev.chave].cancelada = True
     return lote
+
+
+def _numeracao(doc):
+    """Série, número e valor, com série e número comparados como número
+    (`001` é `1`)."""
+    def num(v):
+        v = (v or "").strip()
+        return str(int(v)) if v.isdigit() else v
+    return (num(doc.serie), num(doc.nnf), round(doc.vnf or 0.0, 2))
+
+
+def _partes_sem_chave(doc):
+    return frozenset(c for c in (
+        _digitos(doc.emit.documento if doc.emit else ""),
+        _digitos(doc.dest.documento if doc.dest else "")) if c)
 
 
 def nfes_de(lidos):
@@ -568,9 +599,13 @@ def nfes_de(lidos):
 def lidos_da_pasta(pasta, recursivo=True, ler=ler_arquivos):
     """`[(nome relativo à pasta, documento ou None, erro ou None)]` — o que
     `montar_lote` recebe — dos XMLs da pasta, na ordem."""
-    caminhos = listar_xmls(pasta, recursivo)
+    inacessiveis = []
+    caminhos = listar_xmls(pasta, recursivo, inacessiveis)
     return [(os.path.relpath(cam, pasta), doc, erro)
-            for cam, (doc, erro) in zip(caminhos, ler(caminhos))]
+            for cam, (doc, erro) in zip(caminhos, ler(caminhos))] + [
+        (os.path.relpath(cam, pasta), None,
+         "subpasta inacessível (%s): os XMLs dela não foram lidos" % motivo)
+        for cam, motivo in inacessiveis]
 
 
 def ler_pasta_fiscal(pasta, recursivo=True, ler=ler_arquivos):
@@ -688,7 +723,8 @@ def sondar(bruto):
         if m is None:
             return None
         return Sonda("evento", m.group(1), frozenset(
-            re.findall(r"<(?:\w+:)?(?:CNPJ|CPF)>\s*(\d{11,14})", texto)))
+            re.findall(r"<(?:\w+:)?(?:CNPJ|CPF)(?:Dest)?>\s*(\d{11,14})",
+                       texto)))
     if re.search(_re_tag("infCte"), texto):
         if not re.search(_re_tag("vPrest"), texto):
             return None                     # as partes não couberam

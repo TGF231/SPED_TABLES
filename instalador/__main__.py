@@ -54,7 +54,7 @@ def desinstalar():
     # o executável em uso não se apaga: roda de uma cópia na pasta temporária
     if getattr(sys, "frozen", False) and "--fora" not in sys.argv:
         copia = os.path.join(tempfile.gettempdir(),
-                             "sped_tables_desinstalar.exe")
+                             "sped_tables_desinstalar_%d.exe" % os.getpid())
         shutil.copyfile(sys.executable, copia)
         subprocess.Popen([copia, "--desinstalar", "--destino", destino,
                           "--fora"])
@@ -70,8 +70,12 @@ def desinstalar():
     caixa.exec()
     if caixa.clickedButton() is not sim:
         return 1
-    sobrou = desinstalacao.desinstalar(destino,
-                                       manter_dados=not apagar.isChecked())
+    try:
+        sobrou = desinstalacao.desinstalar(
+            destino, manter_dados=not apagar.isChecked())
+    except instalacao.InstalacaoFalhou as exc:
+        QMessageBox.warning(None, "Desinstalar", str(exc))
+        return 1
     QMessageBox.information(
         None, "Desinstalar", "Desinstalado." if not sobrou else
         "Desinstalado; %d arquivo(s) em uso ficaram e podem ser apagados "

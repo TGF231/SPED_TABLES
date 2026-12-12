@@ -73,7 +73,14 @@ def ja_organizado(caminho, raiz):
 def planejar(arquivos, cnpjs_cadastrados, org):
     """`(movimentos, nao_movidos)` de `[(caminho, Sonda ou None, mês)]`.
 
-    `nao_movidos` é `[(caminho, motivo)]`."""
+    `nao_movidos` é `[(caminho, motivo)]`. O evento vai para as empresas
+    do documento a que se refere — as partes da nota que veio no mesmo lote
+    e a emitente, que a chave diz —, além das que ele mesmo cita: o
+    cancelamento da nota do fornecedor é da empresa que a recebeu."""
+    partes = {}
+    for _c, sonda, _m in arquivos:
+        if sonda is not None and sonda.tipo != "evento" and sonda.chave:
+            partes.setdefault(sonda.chave, set()).update(sonda.cnpjs)
     movimentos, fora = [], []
     for caminho, sonda, mes in arquivos:
         if ja_organizado(caminho, org.raiz):
@@ -87,7 +94,11 @@ def planejar(arquivos, cnpjs_cadastrados, org):
             nome = sonda.chave + ".xml"
         else:
             nome = os.path.basename(caminho)
-        donos = sorted(c for c in sonda.cnpjs if c in cnpjs_cadastrados)
+        cnpjs = set(sonda.cnpjs)
+        if sonda.tipo == "evento" and sonda.chave:
+            cnpjs |= partes.get(sonda.chave, set())
+            cnpjs.add(sonda.chave[6:20])
+        donos = sorted(c for c in cnpjs if c in cnpjs_cadastrados)
         if donos:
             destinos = tuple(os.path.join(org.raiz, c, mes, nome)
                              for c in donos)

@@ -44,6 +44,10 @@ class DialogoCadastroRapido(QDialog):
         self.ed_cnpj = QLineEdit()
         self.ed_cnpj.setPlaceholderText("só números ou formatado")
         linha.addWidget(self.ed_cnpj, 1)
+        # sem internet e sem SPED/XML à mão: o formulário em branco
+        b_mao = QPushButton("Preencher à mão")
+        b_mao.clicked.connect(self.a_mao)
+        linha.addWidget(b_mao)
         lay.addLayout(linha)
         self.lbl_cnpj = QLabel("")
         self.lbl_cnpj.setWordWrap(True)
@@ -142,6 +146,14 @@ class DialogoCadastroRapido(QDialog):
             return
         self._preencher(emp, com_regime=emp.regime_federal == "simples",
                         origem="o XML")
+
+    def a_mao(self):
+        cnpj = self._cnpj()
+        if not emp_mod.cnpj_valido(cnpj):
+            self._aviso("CNPJ inválido: confira os dígitos.")
+            return
+        self._preencher(emp_mod.Empresa(cnpj=cnpj), com_regime=False,
+                        origem="o CNPJ digitado")
 
     def da_consulta(self):
         cnpj = self._cnpj()

@@ -79,6 +79,37 @@ class TestSonda(unittest.TestCase):
         self.assertIsNone(xf.sondar(b"isto nao e xml"))
 
 
+class TestLoteSemChave(unittest.TestCase):
+    def _doc(self, texto, nome):
+        return (nome, xf.documento_de_bytes(texto.encode(), nome), None)
+
+    def test_entrada_sem_chave_do_erp_e_a_mesma_da_pasta(self):
+        """O ERP exporta a entrada sem chave; a pasta tem o XML autorizado:
+        é uma nota só."""
+        lote = xf.montar_lote([
+            self._doc(nota(B, A, 1), "pasta.xml"),
+            self._doc(nfe_xml(chave="", nnf="0001", emit=(B, "F"),
+                              dest=(A, "E")), "erp.xml")])
+        self.assertEqual(len(lote.nfes), 1)
+        self.assertEqual(lote.sem_chave, [])
+        self.assertEqual(len(lote.repetidos), 1)
+
+    def test_erp_com_o_fornecedor_no_destinatario_tambem_casa(self):
+        lote = xf.montar_lote([
+            self._doc(nota(B, A, 1), "pasta.xml"),
+            self._doc(nfe_xml(chave="", nnf="1", emit=(A, "E"),
+                              dest=(B, "F")), "erp.xml")])
+        self.assertEqual(lote.sem_chave, [])
+
+    def test_sem_chave_de_fornecedores_diferentes_nao_se_fundem(self):
+        lote = xf.montar_lote([
+            self._doc(nfe_xml(chave="", nnf="1", emit=(A, "E"),
+                              dest=(B, "F")), "1.xml"),
+            self._doc(nfe_xml(chave="", nnf="1", emit=(A, "E"),
+                              dest=(C, "G")), "2.xml")])
+        self.assertEqual(len(lote.sem_chave), 2)
+
+
 class TestLerFontes(_Pasta):
     def _pasta_geral(self):
         for n in range(1, 4):
@@ -109,6 +140,27 @@ class TestLerFontes(_Pasta):
         # lido inteiro e filtrado depois: nada some, nada de outra empresa
         self.assertEqual(len(lote.nfes), 4)
         self.assertEqual(lote.ignorados_por_empresa, 4)
+
+    def test_subpasta_inacessivel_deixa_a_fonte_incompleta(self):
+        """Subpasta sem permissão (ou rede que cai no meio da varredura) não
+        pode sumir em silêncio: a leitura parcial não parece completa."""
+        self._pasta_geral()
+        walk = os.walk
+
+        def walk_com_falha(pasta, onerror=None, **k):
+            if onerror is not None:
+                onerror(PermissionError(13, "Acesso negado",
+                                        os.path.join(pasta, "trancada")))
+            return walk(pasta, onerror=onerror, **k)
+        with mock.patch.object(xf.os, "walk", walk_com_falha):
+            lote = self.ler([FonteXml("pasta", self.pasta)])
+            soltos = xf.lidos_da_pasta(self.pasta)
+        self.assertEqual(len(lote.nfes), 4)
+        falhas = leitura_xml.falhas_de_fonte(lote)
+        self.assertEqual(len(falhas), 1)
+        self.assertIn("trancada", falhas[0][1])
+        self.assertTrue(any(nome == "trancada" and "inacessível" in erro
+                            for nome, _d, erro in soltos))
 
     def test_pasta_e_erp_com_a_mesma_nota_contam_uma_vez(self):
         gravar(self.pasta, "1.xml", nota(B, A, 1))

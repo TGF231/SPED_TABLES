@@ -68,6 +68,35 @@ class TestPlano(unittest.TestCase):
         self.assertEqual(movs[0].destinos, (
             os.path.join(o.raiz, B, "2026-08", "canc.xml"),))
 
+    def test_evento_vai_tambem_para_a_destinataria_da_nota(self):
+        """Cancelamento da nota do fornecedor: a empresa que recebeu a
+        nota precisa do evento, senão a entrada cancelada vale."""
+        o = org()
+        movs, _f = org_mod.planejar([
+            (os.path.join(o.pasta_entrada, "nota.xml"), sonda(B, A),
+             "2026-08"),
+            (os.path.join(o.pasta_entrada, "canc.xml"),
+             sonda(B, tipo="evento"), "2026-08")], {A}, o)
+        self.assertEqual(movs[1].destinos, (
+            os.path.join(o.raiz, A, "2026-08", "canc.xml"),))
+
+    def test_evento_sem_cnpj_vai_para_a_emitente_pela_chave(self):
+        o = org()
+        movs, _f = org_mod.planejar(
+            [(os.path.join(o.pasta_entrada, "canc.xml"),
+              sonda(tipo="evento"), "2026-08")], {B}, o)
+        self.assertEqual(movs[0].destinos, (
+            os.path.join(o.raiz, B, "2026-08", "canc.xml"),))
+
+    def test_sonda_do_evento_le_o_cnpj_do_destinatario(self):
+        from sped_tables.dominio import xml_fiscal as xf
+        texto = ("<procEventoNFe><evento><infEvento><CNPJ>%s</CNPJ>"
+                 "<chNFe>%s</chNFe><tpEvento>110111</tpEvento></infEvento>"
+                 "</evento><retEvento><infEvento><cStat>135</cStat>"
+                 "<CNPJDest>%s</CNPJDest></infEvento></retEvento>"
+                 "</procEventoNFe>" % (B, CH, A))
+        self.assertEqual(xf.sondar(texto.encode()).cnpjs, frozenset({A, B}))
+
     def test_ilegivel_nao_move_e_lista(self):
         o = org()
         origem = os.path.join(o.pasta_entrada, "estranho.xml")
