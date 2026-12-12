@@ -273,11 +273,15 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
   (`QProgressDialog`) e os seletores de arquivo.
 - **No Quick Support não há subjanela de ferramenta.** A tela
   (`telas/inicio_rapido.py`, `InicioRapido`) é o *anfitrião de
-  ferramentas* da janela: `abrir_janela` põe o diálogo como painel à
-  direita dos botões (cartão por etapa — Conferir, Corrigir, Recalcular,
-  Gerar —, botões saídos da tabela de ações) e `informar` escreve na área
-  de resultado embaixo, com os botões da etapa seguinte. Nenhum diálogo
-  muda para isso; pergunta modal continua modal.
+  ferramentas* da janela. A home é só a grade de ferramentas em cartões
+  (`CartaoFerramenta`, papel `cartaoFerramenta`: 280 px de largura,
+  agrupados por etapa — Conferir, Corrigir, Recalcular, Gerar —, saídos
+  da tabela de ações), ocupando a tela inteira. `abrir_janela` põe o
+  diálogo na página da ferramenta, que cobre a tela inteira, com *Voltar
+  às ferramentas* (fecha a ferramenta, como o Cancelar) e o título; a
+  ferramenta aberta de dentro de outra empilha. `informar` vira o toast
+  de resultado, com os botões da etapa seguinte. Nenhum diálogo muda para
+  isso; pergunta modal continua modal.
 - **Companion:** a tela inicial é de **uma** empresa (`InicioCompanion`):
   primeiro uso em passos, depois cabeçalho, cartão dos XMLs e meses —
   nada de lista de empresas.

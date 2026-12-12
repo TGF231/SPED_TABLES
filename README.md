@@ -118,11 +118,11 @@ abre ele pergunta o modo; depois, **Configurações → Modo de execução…** 
 | **Companion** | instalado no cliente, acompanha uma empresa só | uma empresa | sim |
 | **Full System** | apuração de várias empresas (o padrão e o comportamento de sempre) | várias | sim |
 
-No **Quick Support** a tela é feita de botões: abra (ou solte) o SPED e
-cada ferramenta que vale para ele aparece num cartão da sua etapa —
-Conferir, Corrigir, Recalcular, Gerar. A ferramenta abre ali mesmo, ao
-lado dos botões, e o resultado aparece embaixo; *Ver registros* mostra a
-grade. Nada é cadastrado: a empresa sai do próprio arquivo, e o regime
+No **Quick Support** a tela é feita das ferramentas: abra (ou solte) o
+SPED e cada ferramenta que vale para ele aparece num cartão, agrupado pela
+etapa — Conferir, Corrigir, Recalcular, Gerar. A ferramenta abre ali mesmo,
+cobrindo a tela, com *Voltar às ferramentas* no alto, e o resultado aparece
+embaixo; *Ver registros* mostra a grade. Nada é cadastrado: a empresa sai do próprio arquivo, e o regime
 ajustado em *Empresa e rotinas* vale só enquanto ele está aberto. As telas
 próprias do Companion e do Full System chegam nas versões seguintes
 (`docs/superpowers/plans/`).

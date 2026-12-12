@@ -587,17 +587,19 @@ class TestJanela(unittest.TestCase):
                              "SPED_TABLES_MODO": "quick"}):
             j = self._quick_com_arquivo(p, contrib_basico())
             janelas_antes = set(QApplication.topLevelWidgets())
-            j.tela_inicial.botoes["act_alterar_pis_cofins"].click()
+            tela = j.tela_inicial
+            tela.botoes["act_alterar_pis_cofins"].clicado.emit()
             dlg = j._janelas["DialogoAlterarPisCofins"]
             self.assertFalse(dlg.isWindow())
-            self.assertIs(dlg.parent(), j.tela_inicial.area_painel)
-            self.assertIn("PIS/COFINS", j.tela_inicial.lbl_painel.text())
+            self.assertIs(dlg.parent(), tela.area_painel)
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_ferramenta)
+            self.assertIn("PIS/COFINS", tela.lbl_ferramenta.text())
             novas = {w for w in QApplication.topLevelWidgets()
                      if w.isVisible()} - janelas_antes
             self.assertEqual(novas, set())
             dlg.reject()
-            self.assertIs(j.tela_inicial.area_painel.currentWidget(),
-                          j.tela_inicial.painel_vazio)
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_arquivo)
+            self.assertEqual(tela.area_painel.count(), 0)
             j.sessao.alterado = False
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
@@ -639,6 +641,64 @@ class TestJanela(unittest.TestCase):
             self.assertIn("Recalcular bloco M…",
                           [b.text() for b in tela.botoes_resultado()])
             self.assertNotIn("informar:Alterar PIS/COFINS", j._janelas)
+            # aplicar fecha a ferramenta: a tela volta para os cartões
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_arquivo)
+            self.assertEqual(tela.area_painel.count(), 0)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_cartoes_ocupam_a_tela_sem_painel_reservado(self):
+        from sped_tables.interface.cartao_ferramenta import CartaoFerramenta
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            tela = j.tela_inicial
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_arquivo)
+            self.assertFalse(hasattr(tela, "painel_vazio"))
+            self.assertTrue(tela.botoes)
+            for c in tela.botoes.values():
+                self.assertIsInstance(c, CartaoFerramenta)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_voltar_fecha_a_ferramenta_e_mostra_os_cartoes(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            tela = j.tela_inicial
+            tela.botoes["act_alterar_pis_cofins"].clicado.emit()
+            self.assertEqual(tela.b_voltar.text(), "Voltar às ferramentas")
+            tela.b_voltar.click()
+            self.assertNotIn("DialogoAlterarPisCofins", j._janelas)
+            self.assertEqual(tela.area_painel.count(), 0)
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_arquivo)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_ferramenta_sobre_ferramenta_volta_para_a_de_baixo(self):
+        from PyQt6.QtWidgets import QDialog
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            tela = j.tela_inicial
+            tela.botoes["act_alterar_pis_cofins"].clicado.emit()
+            primeiro = tela.lbl_ferramenta.text()
+            # a de cima, como a que o botão de etapa seguinte abriria
+            outra = QDialog()
+            outra.setWindowTitle("Outra ferramenta")
+            tela.mostrar(outra, "outra")
+            self.assertEqual(tela.lbl_ferramenta.text(), "Outra ferramenta")
+            tela.b_voltar.click()
+            self.assertEqual(tela.lbl_ferramenta.text(), primeiro)
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_ferramenta)
+            tela.b_voltar.click()
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_arquivo)
             j.sessao.alterado = False
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
@@ -657,8 +717,8 @@ class TestJanela(unittest.TestCase):
             self.assertTrue(j.abrir_caminho(
                 contrib_basico(cod_inc_trib="2").gravar(outro)))
             _esperar()
-            self.assertEqual(tela.area_painel.count(), 1)
-            self.assertIs(tela.area_painel.currentWidget(), tela.painel_vazio)
+            self.assertEqual(tela.area_painel.count(), 0)
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_arquivo)
             self.assertTrue(tela.cx_resultado.isHidden())
             j.sessao.alterado = False
             j.close()
@@ -676,6 +736,7 @@ class TestJanela(unittest.TestCase):
             self.assertNotIn("DialogoAlterarPisCofins", j._janelas)
             self.assertIs(j.tela_inicial.paginas.currentWidget(),
                           j.tela_inicial.pag_abrir)
+            self.assertEqual(j.tela_inicial.area_painel.count(), 0)
             self.assertTrue(j.tela_inicial.cx_resultado.isHidden())
             del dlg
             j.close()

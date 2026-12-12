@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.0-dev.46] — 2026-12-12
+
+### Alterado
+
+- **A tela do Quick é só das ferramentas, em cartões.** Com o arquivo
+  aberto, as ferramentas ocupam a tela inteira, em cartões agrupados pelas
+  etapas (Conferir, Corrigir, Recalcular, Gerar), no lugar dos botões em
+  pílula à esquerda com o espaço da ferramenta reservado à direita. O
+  cartão abre pelo clique, pelo Enter ou pelo Espaço, e o nome inteiro
+  fica na dica.
+- **A ferramenta aberta cobre a tela inteira**, com *Voltar às
+  ferramentas* e o título dela no alto. Voltar fecha a ferramenta sem
+  aplicar, como o Cancelar (ou o Esc); aplicar também volta aos cartões, e
+  o resultado continua aparecendo por cima. Ferramenta aberta de dentro de
+  outra (o botão da etapa seguinte do resultado) fica por cima, e voltar
+  mostra a de baixo.
+
 ## [1.1.0-dev.45] — 2026-12-12
 
 ### Corrigido

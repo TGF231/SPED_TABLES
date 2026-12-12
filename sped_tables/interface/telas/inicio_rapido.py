@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
-"""A tela do Quick Support: as ferramentas em botões, sem subjanelas.
+"""A tela do Quick Support: as ferramentas em cartões, sem subjanelas.
 
-Sem arquivo, um convite a abrir (ou soltar) um SPED. Com arquivo, uma faixa
-com o que está aberto, um cartão por etapa do trabalho (*Conferir*,
-*Corrigir*, *Recalcular*, *Gerar*) com um botão por ferramenta e, ao lado,
-o **painel** onde a ferramenta abre e a **área de resultado**.
+Sem arquivo, um convite a abrir (ou soltar) um SPED. Com arquivo, a
+**home**: uma faixa com o que está aberto e, ocupando o resto da tela, as
+ferramentas em cartões (`CartaoFerramenta`), agrupadas pelas etapas do
+trabalho (*Conferir*, *Corrigir*, *Recalcular*, *Gerar*). A ferramenta
+aberta cobre a tela inteira, com *Voltar às ferramentas* no alto — que a
+fecha, como o Cancelar dela. Ferramenta aberta de dentro de outra (o botão
+da etapa seguinte do resultado) fica por cima; voltar mostra a de baixo.
 
-Os botões saem da tabela única de ações (`acoes.ACOES`): a mesma ação, o
+Os cartões saem da tabela única de ações (`acoes.ACOES`): a mesma ação, o
 mesmo método, a mesma regra de habilitação do menu — nada de lista à
 parte. A tela é o **anfitrião de ferramentas** da janela
-(`comum.abrir_janela`/`informar`): o diálogo de cada ferramenta vira um
-painel aqui dentro, e o aviso de resultado vai para a área de resultado.
+(`comum.abrir_janela`/`informar`): o diálogo de cada ferramenta vira a
+página da ferramenta aqui dentro, e o aviso de resultado vira o toast.
 """
 
 from PyQt6.QtCore import (QEasingCurve, QEvent, QPoint, QPropertyAnimation,
@@ -21,9 +24,9 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.interface import acoes
+from sped_tables.interface.cartao_ferramenta import CartaoFerramenta
 from sped_tables.interface.fluxo import LeiauteFluxo
 from sped_tables.interface import tema_tokens as megui
-from sped_tables.interface.comum import cartao_com_titulo
 from sped_tables.interface.telas.inicial import TelaInicial
 from sped_tables.version import APP_NAME
 
@@ -63,6 +66,8 @@ class InicioRapido(QWidget):
         self.paginas.addWidget(self.pag_abrir)
         self.pag_arquivo = self._montar_arquivo()
         self.paginas.addWidget(self.pag_arquivo)
+        self.pag_ferramenta = self._montar_ferramenta()
+        self.paginas.addWidget(self.pag_ferramenta)
 
         # resultado: o aviso das ferramentas, um toast que flutua no centro,
         # embaixo, por cima do conteúdo (fora do leiaute: não empurra a
@@ -158,15 +163,12 @@ class InicioRapido(QWidget):
         faixa.addWidget(self.b_registros)
         v.addLayout(faixa)
 
-        corpo = QHBoxLayout()
-        corpo.setSpacing(E["4"])
         rolagem = QScrollArea()
         rolagem.setWidgetResizable(True)
         rolagem.setFrameShape(QFrame.Shape.NoFrame)
-        # os botões refluem (LeiauteFluxo): a rolagem é só vertical
+        # os cartões refluem (LeiauteFluxo): a rolagem é só vertical
         rolagem.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        rolagem.setMinimumWidth(420)
         self.rolagem_etapas = rolagem
         conteudo = QWidget()
         rolagem.setWidget(conteudo)
@@ -175,75 +177,64 @@ class InicioRapido(QWidget):
         # cobre a borda deles
         self.coluna_etapas.setContentsMargins(0, 0, E["3"], 0)
         self.coluna_etapas.setSpacing(E["3"])
-        corpo.addWidget(rolagem, 2)
+        v.addWidget(rolagem, 1)
+        return pag
 
-        lado = QVBoxLayout()
-        self.lbl_painel = QLabel("")
-        self.lbl_painel.setProperty("role", "subtitulo")
-        lado.addWidget(self.lbl_painel)
+    def _montar_ferramenta(self):
+        """A página da ferramenta aberta: cobre a tela inteira."""
+        pag = QWidget()
+        v = QVBoxLayout(pag)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(E["3"])
+        faixa = QHBoxLayout()
+        faixa.setSpacing(E["4"])
+        self.b_voltar = QPushButton("Voltar às ferramentas")
+        self.b_voltar.setToolTip("Fecha a ferramenta sem aplicar (Esc)")
+        self.b_voltar.clicked.connect(self.voltar)
+        faixa.addWidget(self.b_voltar)
+        self.lbl_ferramenta = QLabel("")
+        self.lbl_ferramenta.setProperty("role", "subtitulo")
+        self.lbl_ferramenta.setWordWrap(True)
+        faixa.addWidget(self.lbl_ferramenta, 1)
+        v.addLayout(faixa)
         self.area_painel = QStackedWidget()
-        # não existe tela vazia (MegUI): sem ferramenta aberta, o lado
-        # direito diz o que vai aparecer nele e em que ordem trabalhar
-        self.painel_vazio = QWidget()
-        lv = QVBoxLayout(self.painel_vazio)
-        lv.setContentsMargins(0, 0, 0, 0)
-        guia, interno = cartao_com_titulo(
-            "—", "Nenhuma ferramenta aberta",
-            "Escolha uma ferramenta à esquerda: ela abre aqui, ao lado do "
-            "arquivo, e o resultado aparece embaixo.")
-        for passo in (
-                "1. Conferir: compara o arquivo com os XMLs e o cadastro.",
-                "2. Corrigir: cada correção mostra a prévia antes de gravar.",
-                "3. Recalcular: refaz totais e apurações depois das "
-                "correções.",
-                "4. Salvar e abrir no PVA para validar."):
-            lbl = QLabel(passo)
-            lbl.setProperty("role", "cartaoTexto")
-            lbl.setWordWrap(True)
-            interno.addWidget(lbl)
-        lv.addWidget(guia)
-        lv.addStretch(1)
-        self.area_painel.addWidget(self.painel_vazio)
-        self.area_painel.currentChanged.connect(self._painel_mudou)
-        lado.addWidget(self.area_painel, 1)
-        corpo.addLayout(lado, 3)
-        v.addLayout(corpo, 1)
+        v.addWidget(self.area_painel, 1)
         return pag
 
     def _montar_botoes(self, layout):
         _esvaziar(self.coluna_etapas)
         self.botoes = {}
         modo = self.janela.modo.id
-        cartoes = []
+        secoes = 0
         for onde, titulo in ETAPAS:
             lista = [a for a in acoes.visiveis(modo=modo)
                      if a.onde == onde and acoes.aparece(a, layout)
                      and acoes.habilitada(a, layout)]
             if not lista:
                 continue
-            caixa, interno = cartao_com_titulo("%02d" % (len(cartoes) + 1),
-                                               titulo)
-            cartoes.append(caixa)
-            grade = LeiauteFluxo(espaco=E["2"])
-            interno.addLayout(grade)
+            secoes += 1
+            if secoes > 1:
+                self.coluna_etapas.addSpacing(E["6"] - E["3"])
+            cabeca = QHBoxLayout()
+            cabeca.setSpacing(E["2"])
+            num = QLabel("%02d" % secoes)
+            num.setProperty("role", "cartaoNum")
+            cabeca.addWidget(num)
+            nome = QLabel(titulo)
+            nome.setProperty("role", "cartaoNome")
+            cabeca.addWidget(nome)
+            cabeca.addStretch(1)
+            self.coluna_etapas.addLayout(cabeca)
+            grade = LeiauteFluxo(espaco=E["3"])
             for a in lista:
-                b = QPushButton(a.rotulo.rstrip("…").rstrip("."))
-                b.setToolTip(a.rotulo)
-                b.clicked.connect(
-                    lambda _m=False, at=a.atributo:
-                    getattr(self.janela, at).trigger())
-                grade.addWidget(b)
-                self.botoes[a.atributo] = b
-            self.coluna_etapas.addWidget(caixa)
+                c = CartaoFerramenta(a.rotulo.rstrip("…").rstrip("."),
+                                     a.rotulo)
+                c.clicado.connect(
+                    lambda at=a.atributo: getattr(self.janela, at).trigger())
+                grade.addWidget(c)
+                self.botoes[a.atributo] = c
+            self.coluna_etapas.addLayout(grade)
         self.coluna_etapas.addStretch(1)
-        # a coluna nunca fica mais estreita que o maior botão: abaixo disso
-        # o fluxo teria de cortar o rótulo (o "Zerar ICMS…" saía sem o Z)
-        if self.botoes:
-            maior = max(b.sizeHint().width() for b in self.botoes.values())
-            borda = (2 * (E["6"] + E["3"]) + E["4"] + E["3"]
-                     + self.rolagem_etapas.verticalScrollBar()
-                     .sizeHint().width())
-            self.rolagem_etapas.setMinimumWidth(max(420, maior + borda))
 
     # --------------------------------------------------------------- dados
     def recarregar(self):
@@ -266,7 +257,9 @@ class InicioRapido(QWidget):
             x for x in (ident.get("leiaute"), ident.get("periodo"),
                         ident.get("nome"), ident.get("arquivo")) if x))
         self._montar_botoes(doc.layout)
-        self.paginas.setCurrentWidget(self.pag_arquivo)
+        # com ferramenta aberta, ela continua por cima dos cartões
+        if not self.area_painel.count():
+            self.paginas.setCurrentWidget(self.pag_arquivo)
 
     # -------------------------------------------- anfitrião de ferramentas
     def recebe(self, dlg):
@@ -278,27 +271,35 @@ class InicioRapido(QWidget):
         self.area_painel.addWidget(dlg)
         self.area_painel.setCurrentWidget(dlg)
         dlg.finished.connect(lambda _c=0, d=dlg: self._tirar(d))
+        self.lbl_ferramenta.setText(dlg.windowTitle())
+        self.paginas.setCurrentWidget(self.pag_ferramenta)
         self.janela.mostrar_ferramentas()
 
     def _tirar(self, dlg):
         if self.area_painel.indexOf(dlg) >= 0:
             self.area_painel.removeWidget(dlg)
             dlg.deleteLater()
-        self._painel_mudou()
-
-    def _painel_mudou(self, *_):
-        atual = self.area_painel.currentWidget()
-        if atual is None or atual is self.painel_vazio:
-            self.lbl_painel.setText("")
+        if self.area_painel.count():
+            # a de baixo volta à frente (a de cima saiu da pilha)
+            de_cima = self.area_painel.widget(self.area_painel.count() - 1)
+            self.area_painel.setCurrentWidget(de_cima)
+            self.lbl_ferramenta.setText(de_cima.windowTitle())
         else:
-            self.lbl_painel.setText(atual.windowTitle())
+            self.lbl_ferramenta.setText("")
+            self.paginas.setCurrentWidget(
+                self.pag_arquivo if self.janela.doc is not None
+                else self.pag_abrir)
+
+    def voltar(self):
+        """Fecha a ferramenta de cima sem aplicar, como o Cancelar dela."""
+        atual = self.area_painel.currentWidget()
+        if atual is not None:
+            atual.reject()
 
     def fechar_paineis(self):
         """Recusa as ferramentas abertas (o arquivo foi fechado)."""
         for i in reversed(range(self.area_painel.count())):
-            w = self.area_painel.widget(i)
-            if w is not self.painel_vazio:
-                w.reject()
+            self.area_painel.widget(i).reject()
 
     def resultado(self, titulo, texto, proximos=()):
         from datetime import datetime

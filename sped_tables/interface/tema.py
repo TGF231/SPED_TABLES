@@ -414,7 +414,8 @@ QFrame[role="cartaoFerramenta"]:focus { border: 1px solid $accent_linha; }
 QFrame[role="cartaoFerramenta"] QLabel {
     font-size: ${corpo}px; font-weight: 600;
 }
-QFrame[role="cartaoFerramenta"]:disabled QLabel { color: $ink_3; }
+/* o estado vai no rótulo: pseudoestado no ancestral o Qt aplica sempre */
+QFrame[role="cartaoFerramenta"] QLabel:disabled { color: $ink_3; }
 /* o resultado de uma ferramenta (Quick): contorno de 2 px na cor de
    informação para não passar despercebido embaixo da tela */
 QFrame[role="resultado"] {
