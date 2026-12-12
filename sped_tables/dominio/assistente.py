@@ -65,7 +65,7 @@ ORDEM_CORRECAO = (
     "Preencher o gênero do produto pelo NCM",
     diagnostico.FUNDIR_CHAVES[0],
     regras_guia.ALTERAR_DATAS[0],
-    "Corrigir datas e notas de outro mês pelos XMLs",
+    "Comparar o arquivo com os XMLs",
     "Dados da empresa e regime de tributação",
 )
 
@@ -162,14 +162,14 @@ def _conferencia(achados, info, ctx):
         xml = Tarefa("xmls", "XMLs do período",
                      "Sem os XMLs, as conferências e correções que dependem "
                      "deles (datas, extemporâneos, entradas) não rodam.",
-                     OPCIONAL, XMLS, "Escolher XMLs…")
+                     OPCIONAL, XMLS, "Comparar o arquivo com os XMLs…")
     else:
         xml = Tarefa("xmls", "XMLs do período carregados",
                      "%s%s." % (_plural(ctx["xmls"], "documento",
                                         "documentos"),
                                 " (%s)" % ctx["origem_xmls"]
                                 if ctx.get("origem_xmls") else ""),
-                     FEITA, XMLS, "Trocar XMLs…")
+                     FEITA, XMLS, "Comparar o arquivo com os XMLs…")
     return [diag, xml]
 
 

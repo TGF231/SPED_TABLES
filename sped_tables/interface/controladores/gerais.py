@@ -4,13 +4,10 @@
 import functools
 import os
 import subprocess
-from collections import Counter
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from sped_tables.dominio import assistente as ass
-from sped_tables.dominio import conferencia as cf
 from sped_tables.dominio import diagnostico
 from sped_tables.dominio import referencias
 from sped_tables.dominio import empresas as emp_mod
@@ -19,7 +16,6 @@ from sped_tables.dominio import regeneracao
 from sped_tables.dominio import regras_guia
 from sped_tables.dominio import revisao as rev
 from sped_tables.dominio import validacao
-from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.aplicacao import montagem
 from sped_tables.aplicacao import organizacao_xml as org_xml
 from sped_tables.dominio.empresas import dados_do_arquivo
@@ -31,8 +27,6 @@ from sped_tables.infra import memoria as memoria_infra
 from sped_tables.interface import acoes as acoes_tab
 from sped_tables.interface.comum import (abrir_janela, calcular,
                                          em_segundo_plano, informar, proximo,
-                                         ler_nfes_da_pasta,
-                                         lista_de_mudancas,
                                          ler_pasta_xml)
 from sped_tables.interface.dialogos.modo import DialogoModo
 from sped_tables.interface.dialogos.organizacao_xml import (
@@ -43,8 +37,7 @@ from sped_tables.interface.dialogos.cadastro import (
     DialogoCodCta, DialogoItensNaoUsados,
 )
 from sped_tables.interface.dialogos.conferencia import (
-    DialogoConferencia, DialogoCorrelacoesCFOP,
-)
+    DialogoCorrelacoesCFOP)
 from sped_tables.interface.dialogos.correcao import (
     DialogoAlterarDatas, DialogoChavesRepetidas)
 from sped_tables.interface.dialogos.regeneracao import (
@@ -77,18 +70,36 @@ class ControladorGerais:
         dlg.finished.connect(ao_fechar)
         abrir_janela(self, dlg)
 
-    def regenerar_entradas(self):
-        """Refaz as notas de entrada (C100/C170/C190) pelos XMLs, com a
-        escrituração de cada produto aprendida do próprio arquivo, depois
-        de mostrar a prévia (`dominio/regeneracao.py`)."""
+    def comparar_com_xmls(self):
+        """Compara o arquivo aberto com os XMLs do período: notas, itens,
+        resumo de ICMS, datas, redução de base e regime, numa lista só
+        (`dominio/comparacao_xml.py`). Até a 1.1.0-dev.48 eram seis
+        ferramentas, cada uma com a sua tela."""
         if not self.doc:
             return
-        titulo = "Regenerar entradas pelos XMLs"
-        lote = ler_pasta_xml(self, titulo, "Pasta dos XMLs de entrada do "
-                                           "período (as subpastas entram)")
+        from sped_tables.interface.dialogos import comparacao_xml as tela
+        lote = ler_pasta_xml(self, tela.TITULO, "Pasta dos XMLs do período "
+                                                "(as subpastas entram)")
         if lote is None:
             return
-        doc = self.doc
+        comparacao = em_segundo_plano(
+            self, tela.TITULO, "Comparando com os XMLs…",
+            lambda _p, _c: tela.comparar(self))
+        if not comparacao.xmls:
+            informar(self, tela.TITULO,
+                     "Nenhum XML deste arquivo foi lido (CNPJ e período). "
+                     "Use outra pasta: nada foi comparado.")
+            return
+        abrir_janela(self, tela.DialogoComparacaoXml(self, comparacao))
+
+    def refazer_compras_pelo_xml(self, chaves, depois=None):
+        """Refaz pelos XMLs as notas de entrada de `chaves`, com a
+        escrituração de cada produto aprendida do próprio arquivo, depois da
+        prévia (`dominio/regeneracao.py`). `depois()` roda ao aplicar."""
+        if not self.doc or self.sessao.xmls is None:
+            return
+        titulo = "Refazer as notas de compra pelos XMLs"
+        doc, lote = self.doc, self.sessao.xmls
         memoria = memoria_infra.carregar(dados_do_arquivo(doc)[0])
         try:
             plano = em_segundo_plano(
@@ -98,10 +109,10 @@ class ControladorGerais:
         except (ValueError, KeyError) as exc:
             QMessageBox.warning(self, titulo, str(exc))
             return
-        if plano.vazio and not plano.bloqueados:
-            informar(
-                self, titulo, "Nenhuma nota de entrada da pasta é deste "
-                "arquivo (CNPJ de destinatário e período).")
+        plano = regeneracao.so_das_chaves(plano, set(chaves))
+        if plano.vazio:
+            informar(self, titulo, "Nenhuma das notas escolhidas é uma "
+                     "compra deste arquivo com XML no lote.")
             return
 
         def aplicar():
@@ -110,56 +121,19 @@ class ControladorGerais:
             res = regeneracao.aplicar(doc, plano)
             self._marcar_alterado()
             self._montar_abas()
+            if depois is not None:
+                depois()
             passo = proximo(self, "act_apuracao_icms"
                             if doc.layout == "ICMS" else "act_recalc_m")
             informar(
                 self, titulo,
-                "Entradas regeneradas: %d substituída(s), %d incluída(s), %d "
+                "Notas refeitas: %d substituída(s), %d incluída(s), %d "
                 "cadastro(s) novo(s).\n\nA apuração ainda é a de antes: "
                 "recalcule e confira com o Diagnóstico."
                 % (res["substituidos"], res["incluidos"], res["cadastro"]),
                 proximos=(passo, ("Diagnóstico", self.diagnosticar)))
         abrir_janela(self, DialogoRegenerarEntradas(doc, plano, self),
                      ao_aceitar=aplicar)
-
-    def escolher_xmls(self):
-        """Escolhe (ou relê) os XMLs do período. As funções que usam XMLs
-        pegam o lote guardado na sessão; esta é a única que pergunta de novo
-        — para trocar de pasta ou ler o que chegou depois."""
-        if not self.doc:
-            return
-        ler_pasta_xml(self, "XMLs do período",
-                      "Pasta dos XMLs do período (as subpastas entram)",
-                      reler=True)
-
-    def conferir_itens_xml(self, tributo=None):
-        """Confere os itens dos XMLs contra os C170 — no tributo do leiaute
-        aberto (ICMS/IPI ou PIS/COFINS), salvo `tributo` explícito.
-
-        O movimento (entradas/saídas) é escolhido dentro do diálogo, que
-        refaz a comparação sem pedir a pasta de novo — reler dezenas de XMLs a
-        cada troca seria desperdício. Até a 1.1.0-dev.11 havia também
-        *Conferir entradas (NF-e 55)*: a mesma conferência, só de entradas e
-        sem o botão de corrigir.
-        """
-        if not self.doc:
-            return
-        tributo = tributo or ("ICMS" if self.doc.layout == "ICMS"
-                              else "PIS_COFINS")
-        lidos = ler_nfes_da_pasta(
-            self, "Conferir itens",
-            "Selecione a pasta com os XMLs das NF-e (modelo 55)")
-        if lidos is None:
-            return
-        nfes, _erros = lidos
-        if not any(xf.norm(n.mod) == "55" for n in nfes):
-            QMessageBox.warning(
-                self, "Conferir itens",
-                "Nenhum XML de NF-e modelo 55 foi encontrado na pasta.")
-            return
-        self._dlg_conferencia = abrir_janela(self, DialogoConferencia(
-            None, self, doc=self.doc, nfes=nfes, tributo=tributo,
-            correlacoes=self.correlacoes_cfop))
 
     def escolher_modo(self):
         """O modo de execução (Quick Support, Companion ou Full System).
@@ -329,59 +303,6 @@ class ControladorGerais:
         abrir_janela(self, DialogoCorrelacoesCFOP(
             self.correlacoes_cfop, self._caminho_correl, aplicar, self))
 
-    def datas_pelo_xml(self):
-        """Acerta as datas do C100 pelo XML e passa à situação extemporânea
-        (01/07) o documento emitido antes do período — o caso da NFC-e em
-        contingência autorizada no mês seguinte. No ICMS/IPI a apuração
-        acompanha: o ICMS dessas saídas é débito especial (E110)."""
-        if not self.doc:
-            return
-        titulo = "Datas pelo XML"
-        lote = ler_pasta_xml(self, titulo,
-                             "Pasta dos XMLs do período (as subpastas entram)")
-        if lote is None:
-            return
-        achados = cf.datas_pelo_xml(self.doc, lote.nfes)
-        if not achados:
-            informar(self, titulo, "As datas de todos os %d documento(s) com "
-                     "XML conferem." % len(lote.nfes))
-            return
-        por_campo = Counter(a["campo"] for a in achados)
-        docs = len({id(a["c100"]) for a in achados})
-        texto = ("<b>%d</b> documento(s) com data diferente do XML:<br><br>"
-                 % docs)
-        rotulos = {"DT_DOC": "data de emissão (DT_DOC)",
-                   "DT_E_S": "data de saída (DT_E_S)",
-                   "COD_SIT": "<b>situação 01/07 — extemporâneo</b> "
-                              "(emitido antes do período)"}
-        for campo in ("DT_DOC", "DT_E_S", "COD_SIT"):
-            if campo in por_campo:
-                texto += "• %s: %d<br>" % (rotulos[campo], por_campo[campo])
-        if "COD_SIT" in por_campo and self.doc.layout == "ICMS":
-            texto += ("<br>O ICMS das saídas extemporâneas passa a ser "
-                      "<b>débito especial</b> no E110 (extra-apuração), e a "
-                      "apuração é recalculada.")
-        caixa = QMessageBox(self)
-        caixa.setWindowTitle(titulo)
-        caixa.setTextFormat(Qt.TextFormat.RichText)
-        caixa.setIcon(QMessageBox.Icon.Question)
-        caixa.setText(texto + "<br><br>Aplicar?")
-        b_ok = caixa.addButton("Aplicar", QMessageBox.ButtonRole.AcceptRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
-        caixa.setDefaultButton(b_ok)
-        caixa.exec()
-        if caixa.clickedButton() is not b_ok:
-            return
-        n, ndocs = cf.corrigir_datas_pelo_xml(self.doc, achados)
-        msg = "%d campo(s) alterado(s) em %d documento(s)." % (n, ndocs)
-        if self.doc.layout == "ICMS" and "COD_SIT" in por_campo:
-            ok, mudou = calcular(self, titulo, self.doc.recalcular_e110)
-            if ok and mudou:
-                msg += "\n\nApuração (E110):\n" + lista_de_mudancas(mudou)
-        self._marcar_alterado()
-        self._montar_abas()
-        informar(self, titulo, msg)
-
     def alterar_datas(self):
         """Altera datas de emissão/saída dos C100 conforme filtro de data."""
         if not self.doc:
@@ -421,7 +342,7 @@ class ControladorGerais:
             regras_guia.RECALCULAR_C190[0]: self.recalcular_c190_massa,
             diagnostico.FUNDIR_CHAVES[0]: self.fundir_chaves_repetidas,
             regras_guia.ALTERAR_DATAS[0]: self.alterar_datas,
-            diagnostico.MODULOS["data_es"][0]: self.datas_pelo_xml,
+            diagnostico.MODULOS["data_es"][0]: self.comparar_com_xmls,
             diagnostico.RECALCULAR_M[0]: self.recalcular_bloco_m,
             diagnostico.MODULOS["nat_rec"][0]: self.configurar_empresa,
             regras_guia.RECALCULAR_E110[0]: self.recalcular_apuracao_icms,
@@ -477,7 +398,7 @@ class ControladorGerais:
             "Crédito em NCM monofásico ou de alíquota zero":
                 proximo(self, "act_empresa"),
             "Data de entrada/saída antes da emissão (C100)":
-                proximo(self, "act_datas_xml"),
+                proximo(self, "act_comparar_xmls"),
         }
         # as regras do guia: o botão sai do módulo da regra, pelo mesmo mapa
         # do diagnóstico (o C190 daqui reabre a revisão depois de corrigir)
@@ -716,7 +637,7 @@ class ControladorGerais:
         metodos = dict(self._acoes_dos_modulos())
         metodos.update({
             ass.EMPRESA: self.configurar_empresa,
-            ass.XMLS: self.escolher_xmls,
+            ass.XMLS: self.comparar_com_xmls,
             ass.SALVAR: self.salvar,
             ass.VERSOES: self.versoes_do_arquivo,
             ass.PVA: self.abrir_no_pva,

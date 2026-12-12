@@ -1292,8 +1292,8 @@ class TestJanela(unittest.TestCase):
         """A ação que lê uma pasta de XMLs passa pela barra de andamento
         (leitura fora da thread da interface) e chega ao resultado; erro e
         cancelamento do trabalho voltam para a thread da interface. Os XMLs
-        ficam na sessão: a segunda função não pergunta a pasta de novo, e
-        *XMLs do período* pergunta."""
+        ficam na sessão: a segunda comparação não pergunta a pasta de novo,
+        e *Trocar XMLs…* pergunta."""
         from sped_tables.infra.paralelo import Cancelado
         from sped_tables.interface.comum import em_segundo_plano
         from tests.fabrica import nfe_xml
@@ -1308,20 +1308,20 @@ class TestJanela(unittest.TestCase):
             _esperar()
             with mock.patch.object(QFileDialog, "getExistingDirectory",
                                    staticmethod(lambda *a, **k: pasta)):
-                j.conferir_itens_xml()
-            resultado = j._dlg_conferencia.resultado
-            self.assertEqual(resultado["resumo"]["itens_conferidos"], 3)
+                j.comparar_com_xmls()
+            dlg = j._janelas["DialogoComparacaoXml"]
+            self.assertEqual(dlg.comparacao.xmls, 1)
             self.assertIn(pasta, j.sessao.origem_xmls)
             # a segunda não pergunta (o diálogo de pasta devolveria "")
             perguntas = []
             with mock.patch.object(
                     QFileDialog, "getExistingDirectory",
                     staticmethod(lambda *a, **k: perguntas.append(1) or "")):
-                j.conferir_itens_xml()
+                j.comparar_com_xmls()
                 self.assertEqual(perguntas, [])
-                self.assertEqual(j._dlg_conferencia.resultado["resumo"]
-                                 ["itens_conferidos"], 3)
-                j.escolher_xmls()
+                dlg = j._janelas["DialogoComparacaoXml"]
+                self.assertEqual(dlg.comparacao.xmls, 1)
+                dlg.trocar_xmls()
                 self.assertEqual(perguntas, [1])
             # fechar o arquivo esquece os XMLs
             j.alterado = False
@@ -1406,33 +1406,6 @@ class TestJanela(unittest.TestCase):
                 j.regenerar_c175_65()
             self.assertEqual(j.doc.documentos_65_com_c170(), [])
             self.assertTrue(any(r.reg == "C175" for r in c100.filhos))
-            j.alterado = False
-            j.close()
-        self.assertEqual(self.erros, [], self._falhas())
-
-    def test_corrigir_itens_pelo_xml_na_conferencia(self):
-        from tests.fabrica import nfe_xml
-        with PastaTemporaria() as p:
-            pasta = os.path.join(p, "xmls")
-            os.makedirs(pasta)
-            with open(os.path.join(pasta, "n.xml"), "w",
-                      encoding="utf-8") as fh:
-                fh.write(nfe_xml(itens=[{}, {"vICMS": "2.00"}, {}]))
-            j = self.ed.JanelaPrincipal()
-            self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
-            _esperar()
-            with mock.patch.object(QFileDialog, "getExistingDirectory",
-                                   staticmethod(lambda *a, **k: pasta)):
-                j.conferir_itens_xml("ICMS")
-            dlg = j._dlg_conferencia
-            self.assertTrue(dlg._b_corr.isEnabled())
-            dlg.corrigir()
-            i = j.doc._ix("C170", "VL_ICMS")
-            self.assertEqual([r.valor(i) for r in j.doc.registros
-                              if r.reg == "C170"], ["1,80", "2,00", "1,80"])
-            self.assertEqual(dlg.resultado["resumo"]["divergencias"], 0)
-            self.assertTrue(j.alterado)
-            dlg.close()
             j.alterado = False
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
@@ -1580,32 +1553,6 @@ class TestJanela(unittest.TestCase):
             referencias.definir(antes)
         self.assertEqual(self.erros, [], self._falhas())
 
-    def test_regenerar_entradas_pela_tela(self):
-        from tests.fabrica import nfe_xml
-        with PastaTemporaria() as p:
-            pasta = os.path.join(p, "xmls")
-            os.makedirs(pasta)
-            with open(os.path.join(pasta, "n.xml"), "w",
-                      encoding="utf-8") as fh:
-                fh.write(nfe_xml(itens=[{}, {"vProd": "12.00"}, {}]))
-            j = self.ed.JanelaPrincipal()
-            self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
-            _esperar()
-            with mock.patch.object(QFileDialog, "getExistingDirectory",
-                                   staticmethod(lambda *a, **k: pasta)):
-                j.regenerar_entradas()
-            # a prévia é janela solta: nada muda até a pessoa confirmar
-            self.assertFalse(j.alterado)
-            j._janelas["DialogoRegenerarEntradas"].accept()
-            i = j.doc._ix("C170", "VL_ITEM")
-            valores = [r.valor(i) for r in j.doc.registros
-                       if r.reg == "C170"]
-            self.assertEqual(valores, ["10,00", "12,00", "10,00"])
-            self.assertTrue(j.alterado)
-            j.alterado = False
-            j.close()
-        self.assertEqual(self.erros, [], self._falhas())
-
     def test_erp_pela_tela(self):
         """Com uma conexão de ERP (SQLite) vinculada à empresa: o perfil
         abre e lê a estrutura, 0200 e 0150 são corrigidos pela prévia, o
@@ -1651,9 +1598,9 @@ class TestJanela(unittest.TestCase):
             # as conferências leem os XMLs do banco, no período do arquivo
             with mock.patch.object(comum, "escolher_origem_xml",
                                    lambda *a: cfg.conexoes[0]):
-                j.conferir_itens_xml()
-            self.assertEqual(j._dlg_conferencia.resultado["resumo"]
-                             ["itens_conferidos"], 3)
+                j.comparar_com_xmls()
+            self.assertGreater(
+                j._janelas["DialogoComparacaoXml"].comparacao.xmls, 0)
             self.assertIn("ERP", j.sessao.origem_xmls)
 
             inv = DialogoImportarInventario(doc, "31082026", j)

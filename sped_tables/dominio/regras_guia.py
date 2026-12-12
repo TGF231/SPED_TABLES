@@ -822,10 +822,9 @@ REGRAS = [
                "REGRA_COMPARA_MODELO_DOCUMENTO_NFE",
                "REGRA_COMPARA_CNPJ_NFE_6001_V2",
                "REGRA_COMPARA_CNPJ_NFE_PARTICIPANTE_12001_V1"),
-          modulo="Conferir com os XMLs",
-          onde="Ferramentas → XMLs → Comparar os itens das notas com os "
-               "XMLs (a chave "
-               "certa vem do XML)"),
+          modulo="Comparar o arquivo com os XMLs",
+          onde="Ferramentas → XMLs → Comparar o arquivo com os XMLs → "
+               "Notas (a chave certa vem do XML)"),
     Regra("bloco9", AMBOS, "QTD_REG_BLC",
           "Contagem de linhas/registros (X990, 9900, 9999)", _bloco9,
           pva=("REGRA_QTD_REG_BLC_OBRIGATORIO", "REGRA_QTD_LIN_ARQUIVO",

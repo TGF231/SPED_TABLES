@@ -101,20 +101,13 @@ ACOES = (
          ARQUIVO, MENU_RAIZ, modos=(_modos.COMPANION, _modos.FULL)),
 
     # ---- 1. XMLs (o lote do período vale para todas as funções)
-    Acao("act_xmls", "Escolher os XMLs do período…", "escolher_xmls",
-         ARQUIVO, GRUPO_XML, descricao=(
-             "Indica a pasta (ou o ERP) com os XMLs das notas do mês. As "
-             "outras ferramentas de XML usam esse lote; use de novo para "
-             "trocar de pasta ou ler notas que chegaram depois.")),
-    Acao("act_conferir_itens", "Comparar os itens das notas com os XMLs…",
-         "conferir_itens_xml", ARQUIVO, GRUPO_XML, descricao=(
-             "Mostra os itens em que o arquivo e o XML da nota discordam — "
-             "valores, CST e alíquotas — no imposto do arquivo aberto, e "
-             "permite corrigir.")),
-    Acao("act_conferir_c190", "Comparar o resumo de ICMS com os XMLs "
-         "(C190)…", "conferir_c190_xml", ICMS, GRUPO_XML, descricao=(
-             "Soma os itens dos XMLs pelo CFOP, CST e alíquota do arquivo e "
-             "compara com o resumo de ICMS de cada nota.")),
+    # uma ferramenta só compara tudo: até a 1.1.0-dev.48 eram seis (escolher
+    # o lote, itens, C190, datas, redução de base e refazer as compras)
+    Acao("act_comparar_xmls", "Comparar o arquivo com os XMLs…",
+         "comparar_com_xmls", ARQUIVO, GRUPO_XML, descricao=(
+             "Lê os XMLs do período uma vez e mostra tudo o que o arquivo tem "
+             "de diferente deles — notas, itens, datas, resumos e regime —, "
+             "com o que dá para corrigir de uma vez.")),
     # NFC-e 65: gravam o C175 a partir dos XMLs dos cupons, e nenhum
     # arquivo gerado por elas passou pelo PVA — faltam os XMLs de um mês
     # real (critério 3 do ROADMAP). Somem de uma release até lá.
@@ -123,16 +116,6 @@ ACOES = (
          descricao=(
              "Monta os itens das NFC-e pelos XMLs dos cupons e mostra onde o "
              "resumo de PIS/COFINS do arquivo não bate.")),
-    Acao("act_datas_xml", "Corrigir datas e notas de outro mês pelos "
-         "XMLs…", "datas_pelo_xml", ARQUIVO, GRUPO_XML, descricao=(
-             "Acerta as datas das notas pelo XML e marca como extemporânea a "
-             "nota emitida em outro mês, como a NFC-e em contingência. No "
-             "ICMS a apuração é ajustada junto.")),
-    Acao("act_reducao_xml", "Calcular a redução de base das compras pelos "
-         "XMLs…", "reducao_c190_pelo_xml", ICMS, GRUPO_XML, descricao=(
-             "Preenche a redução de base de ICMS das compras com CST x20 ou "
-             "x70 que está zerada, pela base reduzida informada no XML de "
-             "compra.")),
     # sem arquivo aberto: é daqui que o arquivo nasce
     Acao("act_gerar_xml", "Gerar o SPED do mês a partir dos XMLs…",
          "gerar_de_xml", SEMPRE, GRUPO_XML, pronta=False, descricao=(
@@ -140,12 +123,6 @@ ACOES = (
              "programa aprendeu da empresa. Depois é abrir, conferir e "
              "mandar ao PVA."),
          modos=(_modos.COMPANION, _modos.FULL)),
-    Acao("act_regenerar_entradas", "Refazer as notas de compra a partir dos "
-         "XMLs…", "regenerar_entradas", ARQUIVO, GRUPO_XML, pronta=False,
-         descricao=(
-             "Reescreve as notas de entrada pelos XMLs, escriturando cada "
-             "produto como a empresa já faz no próprio arquivo. Mostra a "
-             "prévia antes de gravar.")),
     # NFC-e 65 no ICMS/IPI: o mesmo andaime do Contribuições, para o C190
     # sair dos itens do XML. Família NFC-e: sem ensaio no PVA, pronta=False
     Acao("act_c170_ficticios_icms", "Criar itens provisórios da NFC-e pelos "

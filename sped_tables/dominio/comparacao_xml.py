@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 
 from sped_tables.dominio import conferencia
 from sped_tables.dominio import rotinas
+from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.dominio.sped_model import (EntradaInvalida, _fmt_aliq,
                                            _fmt_val)
 
@@ -138,6 +139,10 @@ def _itens(doc, nfes, correlacoes):
                  conferencia.COMPARACOES_POR_TRIBUTO[tributo]}
     notas, itens = [], []
     vistos_c100 = set()
+    # a divergência de documento não traz o C100: casa pelo número
+    ix = [doc._ix("C100", c) for c in ("COD_MOD", "SER", "NUM_DOC")]
+    c100_por_num = {tuple(xf.norm(r.valor(i)) for i in ix): r
+                    for r in doc.registros if r.reg == "C100"}
     # o XML sem nota é o que nenhuma das duas conferências casou: cada uma
     # só procura no seu movimento, e a compra é "sem C100" nas saídas
     sem_c100 = None
@@ -148,11 +153,14 @@ def _itens(doc, nfes, correlacoes):
         for d in r["divergencias"]:
             nota = _nota(d.mod, d.serie, d.nnf)
             if d.escopo != "item":
+                c100 = c100_por_num.get(tuple(xf.norm(x) for x in
+                                              (d.mod, d.serie, d.nnf)))
                 notas.append(Diferenca(
                     NOTAS, nota, "", d.campo, _txt(d.valor_xml),
                     _txt(d.valor_sped), NO_ARQUIVO,
                     d.obs or "O total da nota no arquivo não é o do XML.",
-                    "", False, d.uid, d))
+                    "", False, d.uid if d.uid is not None else
+                    (c100.uid if c100 is not None else None), d))
                 continue
             sugestao = _sugestao_item(d)
             if d.campo in numericos and sugestao:

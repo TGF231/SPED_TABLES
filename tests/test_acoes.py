@@ -12,20 +12,10 @@ from sped_tables.interface.acoes import (
 
 # atributo: (grupo, rótulo) — copiado da spec, na ordem dela
 CATALOGO = (
-    ("act_xmls", GRUPO_XML, "Escolher os XMLs do período…"),
-    ("act_conferir_itens", GRUPO_XML,
-     "Comparar os itens das notas com os XMLs…"),
-    ("act_conferir_c190", GRUPO_XML,
-     "Comparar o resumo de ICMS com os XMLs (C190)…"),
+    ("act_comparar_xmls", GRUPO_XML, "Comparar o arquivo com os XMLs…"),
     ("act_validar_c175_65", GRUPO_XML,
      "Comparar o resumo da NFC-e com os XMLs (C175)…"),
-    ("act_datas_xml", GRUPO_XML,
-     "Corrigir datas e notas de outro mês pelos XMLs…"),
-    ("act_reducao_xml", GRUPO_XML,
-     "Calcular a redução de base das compras pelos XMLs…"),
     ("act_gerar_xml", GRUPO_XML, "Gerar o SPED do mês a partir dos XMLs…"),
-    ("act_regenerar_entradas", GRUPO_XML,
-     "Refazer as notas de compra a partir dos XMLs…"),
     ("act_c170_ficticios_icms", GRUPO_XML,
      "Criar itens provisórios da NFC-e pelos XMLs…"),
     ("act_remover_ficticios_icms", GRUPO_XML,

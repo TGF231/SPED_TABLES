@@ -111,10 +111,10 @@ MODULOS = {
                 "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → Natureza da "
                 "receita fora da tabela do CST (bebida fria do varejista → "
                 "918; o resto, conferir o CST no ERP/PDV)"),
-    "data_es": ("Corrigir datas e notas de outro mês pelos XMLs",
-                "Ferramentas → XMLs → Corrigir datas e notas de outro mês "
-                "pelos XMLs (ou Ferramentas → Notas → Alterar datas de "
-                "emissão e de entrada/saída)"),
+    "data_es": ("Comparar o arquivo com os XMLs",
+                "Ferramentas → XMLs → Comparar o arquivo com os XMLs → Datas "
+                "(ou Ferramentas → Notas → Alterar datas de emissão e de "
+                "entrada/saída)"),
     "credito_ncm": ("Dados da empresa e regime de tributação",
                     "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → CST "
                     "incoerente com o NCM (retira o crédito das entradas)"),

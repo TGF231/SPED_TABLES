@@ -4,14 +4,11 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QMessageBox
 
-from sped_tables.dominio import conferencia as cf
 from sped_tables.dominio import revisao as rev
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.interface.comum import (_br, calcular,
                                          ler_nfes_da_pasta,
-                                         ler_pasta_xml,
                                          lista_de_mudancas)
-from sped_tables.interface.dialogos.conferencia import DialogoConfC190
 from sped_tables.interface.dialogos.correcao import DialogoRecalcularICMS
 from sped_tables.interface.dialogos.inventario import DialogoImportarInventario
 from sped_tables.interface.comum import abrir_janela, informar, proximo
@@ -82,29 +79,6 @@ class ControladorIcms:
             uids = [u for u in rel._uids
                     if getattr(por_uid.get(u), "reg", "") == "C170"]
         abrir_janela(self, DialogoRecalcularICMS(self.doc, uids, self))
-
-    def conferir_c190_xml(self):
-        """Compara os C190 (ICMS analítico) com os XMLs, agrupando os itens do
-        XML pela classificação do C170 (CFOP/CST/alíquota de entrada), casada
-        por nItem — resolvendo a diferença de CFOP entre XML e SPED."""
-        if not self.doc:
-            return
-        lidos = ler_nfes_da_pasta(
-            self, "Conferir C190",
-            "Selecione a pasta com os XMLs (entradas/saídas)")
-        if lidos is None:
-            return
-        nfes, _erros = lidos
-        if not nfes:
-            QMessageBox.warning(self, "Conferir C190",
-                                "Nenhum XML encontrado na pasta.")
-            return
-        resultado = cf.conferir_c190_com_xml(self.doc, nfes)
-        r = resultado["resumo"]
-        self.statusBar().showMessage(
-            "C190 × XML: %d documentos, %d grupos, %d divergência(s)."
-            % (r["docs_casados"], r["grupos_conferidos"], r["divergencias"]))
-        abrir_janela(self, DialogoConfC190(resultado, self))
 
     def importar_inventario(self):
         """Importa planilha e gera o inventário do bloco H (H005/H010),
@@ -201,40 +175,6 @@ class ControladorIcms:
         if self.doc.layout == "ICMS":
             proximos.append(proximo(self, "act_apuracao_icms"))
         informar(self, "Refazer o resumo de ICMS das notas (C190)", msg, proximos=proximos)
-
-    def reducao_c190_pelo_xml(self):
-        """Redução de base dos C190 de entrada com CST x20/x70 zerada, pela
-        base reduzida que o XML de compra traz por item. É o caso do CST 070
-        na entrada: o ICMS veio por ST e o arquivo não tem base própria."""
-        if not self.doc or self.doc.layout != "ICMS":
-            return
-        titulo = "Redução de base pelos XMLs de compra"
-        lote = ler_pasta_xml(self, titulo, "Pasta dos XMLs de compra (as "
-                                           "subpastas entram)")
-        if lote is None:
-            return
-        achados = cf.reducao_c190_pelo_xml(self.doc,
-                                           lote.nfes + lote.sem_chave)
-        faltam = len(rev.verificar_c190_reducao(self.doc))
-        if not achados:
-            informar(
-                self, titulo,
-                "Nenhum C190 com redução zerada tem XML de compra com base "
-                "reduzida nesta pasta (%d C190 continuam com a redução "
-                "zerada)." % faltam)
-            return
-        if QMessageBox.question(
-                self, titulo,
-                "%d de %d C190 com redução zerada têm a base no XML de "
-                "compra.\n\nGravar o VL_RED_BC deles?"
-                % (len(achados), faltam)) != QMessageBox.StandardButton.Yes:
-            return
-        n = cf.corrigir_reducao_c190(self.doc, achados)
-        self._marcar_alterado()
-        self._montar_abas()
-        informar(
-            self, titulo, "%d C190 com a redução gravada; %d continuam "
-            "zerados." % (n, len(rev.verificar_c190_reducao(self.doc))))
 
     def recalcular_apuracao_icms(self):
         """Refaz os débitos do E110 pelos analíticos de saída — com o ICMS
