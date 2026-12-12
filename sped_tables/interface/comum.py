@@ -201,9 +201,12 @@ def ler_pasta_xml(pai, titulo, pergunta, reler=False):
         _status(pai, "XMLs do período: %s (já lidos)." % sessao.origem_xmls)
         return sessao.xmls
     doc = getattr(pai, "doc", None)
-    cfg = caso_erp.carregar() if doc is not None else None
+    modo = getattr(pai, "modo", None)
+    # o Quick Support não fala com o ERP: vai direto à pasta
+    com_erp = doc is not None and (modo is None or modo.tem_erp)
+    cfg = caso_erp.carregar() if com_erp else None
     cnpj = caso_erp.cnpj(doc) if doc is not None else ""
-    fontes = [] if reler else _fontes_da_empresa(cnpj, pai)
+    fontes = [] if reler or not com_erp else _fontes_da_empresa(cnpj, pai)
     if not fontes:
         conexoes = (caso_erp.conexoes_da_empresa(cfg, cnpj, "xmls")
                     if cfg is not None else [])

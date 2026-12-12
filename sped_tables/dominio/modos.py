@@ -37,6 +37,13 @@ class Modo:
         não guarda: a empresa sai do arquivo aberto."""
         return self.empresas != "nenhuma"
 
+    @property
+    def tem_erp(self):
+        """Se o modo fala com o banco do ERP (leitura de XMLs, cadastro,
+        sistemas). O Quick Support não: vai sem drivers de banco e sem a
+        configuração prévia que a ligação pede."""
+        return self.empresas != "nenhuma"
+
 
 MODOS = {
     QUICK: Modo(

@@ -138,7 +138,8 @@ ACOES = (
          "gerar_de_xml", SEMPRE, GRUPO_XML, pronta=False, descricao=(
              "Monta o arquivo do período só com os XMLs e com o que o "
              "programa aprendeu da empresa. Depois é abrir, conferir e "
-             "mandar ao PVA.")),
+             "mandar ao PVA."),
+         modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_regenerar_entradas", "Refazer as notas de compra a partir dos "
          "XMLs…", "regenerar_entradas", ARQUIVO, GRUPO_XML, pronta=False,
          descricao=(
@@ -225,12 +226,14 @@ ACOES = (
          "atualizar_0200_erp", ARQUIVO, GRUPO_CADASTROS, pronta=False,
          descricao=(
              "Lê o cadastro de produtos do ERP e atualiza NCM, CEST, código "
-             "de barras e tipo do item, mostrando antes o que muda.")),
+             "de barras e tipo do item, mostrando antes o que muda."),
+         modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_0150_erp", "Atualizar clientes e fornecedores pelo ERP "
          "(0150)…", "atualizar_0150_erp", ARQUIVO, GRUPO_CADASTROS,
          pronta=False, descricao=(
              "Lê o cadastro de clientes e fornecedores do ERP e atualiza "
-             "nome, endereço e documentos, mostrando antes o que muda.")),
+             "nome, endereço e documentos, mostrando antes o que muda."),
+         modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_cod_gen", "Preencher o gênero do produto pelo NCM…",
          "preencher_cod_gen", ICMS, GRUPO_CADASTROS, descricao=(
              "Preenche o gênero do item (COD_GEN) com os dois primeiros "
@@ -268,7 +271,8 @@ ACOES = (
     Acao("act_correlacoes_cfop", "Correlações de CFOP (entradas)…",
          "editar_correlacoes_cfop", SEMPRE, MENU_CONFIG),
     Acao("act_sistemas_erp", "Sistemas ERP (conexões e mapeamento)…",
-         "sistemas_erp", SEMPRE, MENU_CONFIG, pronta=False),
+         "sistemas_erp", SEMPRE, MENU_CONFIG, pronta=False,
+         modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_base_referencia", "Base de referência…",
          "mostrar_base_referencia", SEMPRE, MENU_CONFIG),
     Acao("act_pasta_pva", "Pasta dos PVAs (para o Abrir no PVA)…",

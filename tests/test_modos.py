@@ -53,6 +53,25 @@ class TestModoComoDado(unittest.TestCase):
             self.assertNotIn(nome, quick)
             self.assertIn(nome, full)
 
+    def test_so_companion_e_full_tem_erp(self):
+        self.assertFalse(modos.MODOS[modos.QUICK].tem_erp)
+        self.assertTrue(modos.MODOS[modos.COMPANION].tem_erp)
+        self.assertTrue(modos.MODOS[modos.FULL].tem_erp)
+
+    def test_quick_sem_erp_e_sem_gerar_pelos_xmls(self):
+        """O Quick vai sem drivers de banco e sem configuração prévia: nada
+        de ERP, nem a geração pelos XMLs (que depende da memória da
+        empresa)."""
+        from sped_tables.interface import acoes
+        quick = {a.atributo for a in acoes.visiveis("1.0.0-dev",
+                                                    modo=modos.QUICK)}
+        comp = {a.atributo for a in acoes.visiveis("1.0.0-dev",
+                                                   modo=modos.COMPANION)}
+        for nome in ("act_0200_erp", "act_0150_erp", "act_sistemas_erp",
+                     "act_gerar_xml"):
+            self.assertNotIn(nome, quick)
+            self.assertIn(nome, comp)
+
     def test_companion_e_full(self):
         self.assertEqual(modos.por_id("companion").empresas, "uma")
         self.assertEqual(modos.por_id("full").empresas, "varias")
@@ -85,6 +104,36 @@ class TestModoGravado(_ModoLimpo):
         config.gravar(modo="lixo", raiz_pva="X")
         self.assertIsNone(config.modo())
         self.assertEqual(config.ler().get("raiz_pva"), "X")
+
+
+
+class TestQuickLeXmlsSoDaPasta(_ModoLimpo):
+    def test_nao_pergunta_pelo_erp(self):
+        """Com conexão de ERP cadastrada para o CNPJ do arquivo, o Quick
+        vai direto à pasta: não oferece o banco."""
+        from unittest import mock
+        from PyQt6.QtWidgets import QFileDialog
+        from sped_tables.interface import comum
+        from tests.fabrica import icms_basico
+        from tests.test_interface import _app
+        _app()
+        os.environ["SPED_TABLES_MODO"] = modos.QUICK
+        from sped_tables.interface.janela import JanelaPrincipal
+        j = JanelaPrincipal()
+        j.abrir_caminho(icms_basico().gravar(os.environ["SPED_TABLES_DADOS"]))
+        perguntou = []
+        with mock.patch.object(comum.caso_erp, "carregar",
+                               lambda *a: object()), \
+                mock.patch.object(comum.caso_erp, "conexoes_da_empresa",
+                                  lambda *a: [object()]), \
+                mock.patch.object(comum, "escolher_origem_xml",
+                                  lambda *a: perguntou.append(1)), \
+                mock.patch.object(QFileDialog, "getExistingDirectory",
+                                  lambda *a, **k: ""):
+            self.assertIsNone(comum.ler_pasta_xml(j, "Teste", "Pasta"))
+        self.assertEqual(perguntou, [])
+        j.sessao.alterado = False
+        j.close()
 
 
 if __name__ == "__main__":
