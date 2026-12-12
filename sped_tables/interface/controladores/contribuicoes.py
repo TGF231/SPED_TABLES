@@ -143,18 +143,18 @@ class ControladorContribuicoes:
         mostra as discrepâncias com o C175 escriturado."""
         if not self.doc or self.doc.layout != "CONTRIB":
             informar(
-                self, "Validar C175 (modelo 65)",
+                self, "Comparar o resumo da NFC-e com os XMLs (C175)",
                 "Disponível apenas no EFD Contribuições.")
             return
         lidos = ler_nfes_da_pasta(
-            self, "Validar C175",
+            self, "Comparar o resumo da NFC-e com os XMLs (C175)",
             "Selecione a pasta com os XMLs das NFC-e (modelo 65)")
         if lidos is None:
             return
         nfe65 = [n for n in lidos[0] if xf.norm(n.mod) == "65"]
         if not nfe65:
             QMessageBox.warning(
-                self, "Validar C175",
+                self, "Comparar o resumo da NFC-e com os XMLs (C175)",
                 "Nenhum XML de NFC-e (modelo 65) encontrado na pasta.")
             return
         res = self.doc.gerar_c170_ficticios_65(nfe65)
@@ -171,9 +171,9 @@ class ControladorContribuicoes:
         pendentes = len(self.doc.documentos_65_com_c170())
         if not pendentes:
             informar(
-                self, "Regenerar C175",
+                self, "Refazer o resumo da NFC-e a partir dos itens (C175)",
                 "Não há C170 fictícios (modelo 65) para consolidar. Rode antes "
-                "\"Validar C175 (modelo 65) com XMLs\".")
+                "\"Comparar o resumo da NFC-e com os XMLs (C175)\".")
             return
         # o impacto em valores antes de aplicar: num arquivo real, o PDV havia
         # emitido parte das NFC-e com alíquota de não-cumulativo enquanto a
@@ -211,7 +211,8 @@ class ControladorContribuicoes:
                        "<b>não mudam</b>.")
 
         caixa = QMessageBox(self)
-        caixa.setWindowTitle("Regenerar C175")
+        caixa.setWindowTitle(
+            "Refazer o resumo da NFC-e a partir dos itens (C175)")
         caixa.setTextFormat(Qt.TextFormat.RichText)
         caixa.setIcon(QMessageBox.Icon.Warning if muda
                       else QMessageBox.Icon.Question)
@@ -224,14 +225,15 @@ class ControladorContribuicoes:
         caixa.exec()
         if caixa.clickedButton() is not b_sim:
             return
-        ok, r = calcular(self, "Regenerar C175",
-                         self.doc.regenerar_c175_de_c170_65)
+        ok, r = calcular(
+            self, "Refazer o resumo da NFC-e a partir dos itens (C175)",
+            self.doc.regenerar_c175_de_c170_65)
         if not ok:
             return
         self._marcar_alterado()
         self._montar_abas()
         informar(
-            self, "Regenerar C175",
+            self, "Refazer o resumo da NFC-e a partir dos itens (C175)",
             "C175 regenerado em %d documento(s); %d registro(s) C175 gerado(s). "
             "Os C170 fictícios foram removidos." % (r["docs"], r["c175"]))
 

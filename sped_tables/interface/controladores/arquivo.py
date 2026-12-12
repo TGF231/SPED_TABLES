@@ -226,7 +226,8 @@ class ControladorArquivo:
             parent=self)
         cx.setInformativeText(
             "Remova os fictícios antes de gravar." if icms else
-            "Rode \"Regenerar C175 (modelo 65) dos itens\" antes de gravar.")
+            "Rode \"Refazer o resumo da NFC-e a partir dos itens (C175)\" "
+            "antes de gravar.")
         b_rem = None
         if icms:
             b_rem = cx.addButton("Remover e gravar",

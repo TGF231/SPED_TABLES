@@ -460,10 +460,14 @@ def cartao_de_numero(legenda, numero="—"):
 
 def proximo(janela, atributo):
     """O botão de próximo passo de `informar`: o rótulo da ferramenta na
-    tabela de ações e a própria ação (o título da janela sai dela)."""
+    tabela de ações e a própria ação (o título da janela sai dela). `None`
+    quando a ação não existe neste modo ou nesta versão (numa release, a
+    `pronta=False` não é criada) — `informar` deixa o botão de fora."""
     from sped_tables.interface import acoes
-    return (acoes.por_atributo(atributo).rotulo,
-            getattr(janela, atributo).trigger)
+    acao = getattr(janela, atributo, None)
+    if acao is None:
+        return None
+    return (acoes.por_atributo(atributo).rotulo, acao.trigger)
 
 
 def informar(pai, titulo, texto, proximos=()):
@@ -477,6 +481,7 @@ def informar(pai, titulo, texto, proximos=()):
 
     Com anfitrião (o Quick Support), o aviso vai para a área de resultado
     da tela, sem caixa nenhuma."""
+    proximos = tuple(p for p in proximos if p)
     anfitriao = anfitriao_de(pai)
     if anfitriao is not None:
         anfitriao.resultado(titulo, texto, proximos)

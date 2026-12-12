@@ -99,6 +99,33 @@ class TestNomesUnicos(unittest.TestCase):
             j.sessao.alterado = False
             j.close()
 
+    def test_proximo_de_acao_ausente_nao_quebra(self):
+        # numa release a ação pronta=False não é criada: o botão de próximo
+        # passo dela some, em vez de levantar AttributeError no slot
+        from sped_tables.interface import comum
+
+        class Janela:
+            pass
+        self.assertIsNone(comum.proximo(Janela(), "act_remover_ficticios_icms"))
+        with PastaTemporaria() as p:
+            j = self._janela(p)
+            comum.informar(j, "Teste", "texto",
+                           proximos=(None, comum.proximo(j, "act_recalc_m")))
+            self.assertEqual(
+                [b.text() for b in j.tela_inicial.botoes_resultado()],
+                [acoes.por_atributo("act_recalc_m").rotulo])
+            j.sessao.alterado = False
+            j.close()
+
+    def test_botao_do_diagnostico_abre_com_o_nome_da_ferramenta(self):
+        with PastaTemporaria() as p:
+            j = self._janela(p)
+            modulo = diagnostico.MODULOS["nat_rec"][0]
+            j._acoes_dos_modulos()[modulo]()
+            self.assertEqual(j.tela_inicial.lbl_ferramenta.text(), modulo)
+            j.sessao.alterado = False
+            j.close()
+
 
 if __name__ == "__main__":
     unittest.main()

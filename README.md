@@ -80,15 +80,18 @@ Depois, use o botão **Abrir** da barra de ferramentas (ou **Ctrl+O**) para
 escolher o `.txt` do SPED. O programa não tem barra de menus: a barra de
 ferramentas segue o caminho do arquivo — **Abrir**, **Salvar**, **Empresas**,
 **Diagnóstico**, **Ferramentas** e **Abrir no PVA** — e o botão **Ferramentas**
-agrupa as rotinas pela etapa do trabalho:
+agrupa as ferramentas pelo assunto (o *Guia das ferramentas*, na barra,
+diz o que cada uma faz):
 
 | Submenu | O que tem |
 |---|---|
-| *XMLs do período* | escolhe (ou relê) a pasta ou o banco do ERP com os XMLs do mês |
-| **Conferir** | itens e C190 com os XMLs, C175 da NFC-e, CST por NCM, itens do 0200 sem referência |
-| **Corrigir** | rotinas da empresa, datas, redução de base, ICMS próprio nas compras com ST, alíquotas, COD_GEN/COD_CTA, registros de chave repetida, cadastro pelo ERP, inventário |
-| **Recalcular** | ICMS dos itens, C190 em massa, E110, bloco M |
-| **Gerar** | SPED a partir dos XMLs, regenerar entradas, C170 fictícios e C175 da NFC-e |
+| **XMLs** | escolher os XMLs do período, comparar itens e resumos com eles, datas e redução de base pelos XMLs, gerar o SPED e refazer as compras pelos XMLs, itens provisórios da NFC-e |
+| **ICMS Direto** | crédito das compras com ST, ICMS dos itens, resumo de ICMS (C190), apuração (E110) |
+| **PIS/COFINS Direto** | CST e alíquota em lote, CST pelo NCM, resumo da NFC-e (C175), apuração (bloco M) |
+| **Empresa e regime** | dados da empresa e regime de tributação |
+| **Cadastros** | produtos e participantes pelo ERP, gênero do produto, conta contábil, produtos sem uso |
+| **Notas** | datas, resumos repetidos na mesma nota |
+| **Inventário** | importar o inventário de estoque |
 | **Configurações** | correlações de CFOP, sistemas ERP, base de referência, pasta dos PVAs (só para o *Abrir no PVA*) |
 
 A função que não vale para o leiaute aberto **some** do menu, em vez de ficar
@@ -101,8 +104,9 @@ avisos de resultado abrem sem bloquear o resto: dá para clicar na grade, abrir
 outra ferramenta ou consultar um registro com a janela aberta ao lado, e cada
 uma tem minimizar e maximizar. Só as perguntas que precisam de resposta na
 hora (salvar antes de fechar, confirmar uma gravação) esperam o clique. O aviso
-de resultado traz o botão da **etapa seguinte** — *Recalcular bloco M* depois de
-trocar alíquotas, *Recalcular C190* depois de corrigir pelo XML —, sem ir ao
+de resultado traz o botão da **etapa seguinte** — *Refazer a apuração de PIS/COFINS do mês (bloco M)* depois de
+trocar alíquotas, *Refazer o resumo de ICMS das notas (C190)* depois de
+corrigir pelo XML —, sem ir ao
 menu.
 
 ### Modos de execução
@@ -340,7 +344,8 @@ como o ERP escriturou a nota: com ou sem despesas acessórias, IPI, ICMS-ST
 O botão **Corrigir pelo XML** grava no C170 o valor do XML das linhas
 selecionadas (ou de todas): valores, bases, alíquotas, impostos e o CFOP
 quando a correlação aponta um só. CST não é corrigido. O aviso do
-resultado traz os botões *Recalcular C190…* e *Diagnóstico*, para refazer
+resultado traz os botões *Refazer o resumo de ICMS das notas (C190)…* e
+*Diagnóstico*, para refazer
 o analítico e conferir o que a soma não fechar.
 
 ### Regenerar entradas pelos XMLs
@@ -358,8 +363,8 @@ código próprio) e o que ficou de fora:
 - nota cujo item ficaria inválido (CFOP de entrada desconhecido) **não** é
   regenerada.
 
-Depois, recalcule a apuração (*Recalcular apuração do ICMS (E110)* ou
-*Recalcular bloco M*) e rode o Diagnóstico. CT-e e saídas não entram.
+Depois, refaça a apuração (*Refazer a apuração do ICMS do mês (E110)* ou
+*Refazer a apuração de PIS/COFINS do mês (bloco M)*) e rode o Diagnóstico. CT-e e saídas não entram.
 
 ### Integração com o ERP (Firebird, SQL Server, MySQL, DBF)
 
@@ -445,7 +450,7 @@ os totais dos **C100**. Substitui o antigo *Trocar alíquotas*.
   contribuição ou sem crédito.
 
 A janela mostra antes quantos itens e documentos serão alterados. Depois,
-o aviso oferece *Recalcular bloco M*, porque a apuração continua a de antes.
+o aviso oferece *Refazer a apuração de PIS/COFINS do mês (bloco M)*, porque a apuração continua a de antes.
 
 ### Datas e extemporâneos pelos XMLs
 
@@ -799,15 +804,15 @@ A NFC-e não tem C170 no EFD ICMS/IPI, e sem itens o recálculo em massa não
 tinha de onde refazer o analítico. O fluxo, em **Ferramentas → XMLs** e **ICMS Direto**, tem três passos
 (o aviso de cada um traz o botão do seguinte):
 
-1. **Gerar C170 fictícios da NFC-e (65) com XMLs…** — escolha a pasta com os
+1. **Criar itens provisórios da NFC-e pelos XMLs…** — escolha a pasta com os
    XMLs das NFC-e (só ela, sem subpastas). Cada NFC-e do arquivo casada com o
    XML (modelo, série e número) ganha um C170 por item, com ICMS, ICMS-ST,
    IPI e **base de PIS/COFINS** — é ela que permite achar a redução de base
    no CST x70. Item com CSOSN (emitente do Simples) no lugar do CST é
    contado e avisado.
-2. **Recalcular C190 (analítico) em massa…** — além dos documentos com a
+2. **Refazer o resumo de ICMS das notas (C190)…** — além dos documentos com a
    redução zerada, refaz o C190 de toda NFC-e que tem fictícios.
-3. **Remover C170 fictícios da NFC-e (65)** — devolve as NFC-e à forma
+3. **Remover os itens provisórios da NFC-e** — devolve as NFC-e à forma
    consolidada.
 
 NFC-e com C170 é estrutura inválida nos dois leiautes: ao **salvar** com
@@ -953,9 +958,9 @@ corrige** — cada linha tem o botão que abre a função certa:
 
 ```
 Corrigir campos pelo leiaute          24313   [Abrir]
-Preencher COD_GEN pelo NCM            12478   [Abrir]
-Itens do 0200 sem referência          10312   [Abrir]
-Recalcular C190 (analítico)              66   [Abrir]
+Preencher o gênero do produto pelo NCM   12478   [Abrir]
+Produtos cadastrados que nenhuma nota usa 10312   [Abrir]
+Refazer o resumo de ICMS das notas (C190)   66   [Abrir]
 Correção manual na grade                 26   campo obrigatório em branco
 ```
 

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Ações do menu: ferramentas que valem para os dois leiautes"""
 
+import functools
 import os
 import subprocess
 from collections import Counter
@@ -412,7 +413,7 @@ class ControladorGerais:
         `Regra.modulo`) → método da janela. O diagnóstico e a revisão montam
         os botões daqui: um mapa por tela deixava módulo sem botão numa
         delas (o das datas pelos XMLs, no diagnóstico)."""
-        return {
+        mapa = {
             "Corrigir campos pelo leiaute": self.validar_campos,
             diagnostico.MODULOS["item_orfao"][0]: self.itens_sem_referencia,
             diagnostico.MODULOS["cod_cta"][0]: self.preencher_cod_cta,
@@ -425,6 +426,16 @@ class ControladorGerais:
             diagnostico.MODULOS["nat_rec"][0]: self.configurar_empresa,
             regras_guia.RECALCULAR_E110[0]: self.recalcular_apuracao_icms,
         }
+        # pelo módulo, como pela ação: o nome dele (o da ferramenta) vira o
+        # título da janela e o rótulo da próxima versão — o botão do
+        # Diagnóstico e da revisão abria com o título fixo do diálogo
+        return {mod: self._pelo_modulo(mod, fn) for mod, fn in mapa.items()}
+
+    def _pelo_modulo(self, modulo, metodo):
+        @functools.wraps(metodo)
+        def acionar(*args):
+            return self._acionar(modulo, metodo, *args)
+        return acionar
 
     def revisar_erros(self):
         """As verificações uma a uma, com a lista de ocorrências de cada —
