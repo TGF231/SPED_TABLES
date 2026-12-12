@@ -117,6 +117,14 @@ class TestResumoDoAcervo(unittest.TestCase):
         r = versoes.resumo_do_acervo()[(A, "ICMS", "202608")]
         self.assertEqual((r["validada"], r["alterado_depois"]), (True, False))
 
+    def test_remover_o_periodo_tira_do_resumo(self):
+        from sped_tables.infra import arquivos
+        versoes.registrar(self._arquivo("a"), A, "ICMS", "202608",
+                          "importacao")
+        self.assertIn((A, "ICMS", "202608"), versoes.resumo_do_acervo())
+        arquivos.remover(A, "ICMS", "202608")
+        self.assertNotIn((A, "ICMS", "202608"), versoes.resumo_do_acervo())
+
     def test_resumo_corrompido_nao_vira_resumo_parcial(self):
         versoes.registrar(self._arquivo("a"), A, "ICMS", "202607",
                           "importacao")
@@ -124,10 +132,13 @@ class TestResumoDoAcervo(unittest.TestCase):
         versoes.resumo_do_acervo()
         with open(os.path.join(versoes.raiz(), versoes.RESUMO), "w") as fh:
             fh.write("{quebrado")
-        with mock.patch.object(versoes.dados, "preservar_corrompido"):
+        with mock.patch.object(versoes.dados,
+                               "preservar_corrompido") as guardar:
             versoes.registrar(self._arquivo("b"), A, "ICMS", "202608",
                               "importacao")
             resumo = versoes.resumo_do_acervo()
+        # é um cache: refaz em silêncio, sem guardar cópia nem avisar
+        guardar.assert_not_called()
         self.assertTrue(resumo[(A, "ICMS", "202607")]["validada"])
         self.assertIn((A, "ICMS", "202608"), resumo)
 

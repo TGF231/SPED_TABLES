@@ -87,6 +87,14 @@ class TestConsulta(unittest.TestCase):
                 self.assertEqual(abrir.pedidos[1].full_url,
                                  "https://minhareceita.org/00000000000191")
 
+    def test_cancelar_nao_pergunta_a_reserva(self):
+        from sped_tables.infra.paralelo import Cancelado
+        abrir = _Abrir(socket.timeout("lento"), _ok())
+        with self.assertRaises(Cancelado):
+            cc.consultar(CNPJ_PUBLICO, abrir=abrir,
+                         cancelar=lambda: len(abrir.pedidos) > 0)
+        self.assertEqual(len(abrir.pedidos), 1)
+
     def test_nao_encontrado_nao_pergunta_a_reserva(self):
         abrir = _Abrir(_http(404))
         with self.assertRaises(cc.ConsultaFalhou) as ctx:

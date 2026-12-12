@@ -339,6 +339,57 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_full_conta_a_entrada_sem_travar_a_tela(self):
+        """Pasta de entrada na rede fora do ar: a tela inicial abre e
+        mostra que está contando; o número chega depois."""
+        import threading
+        from sped_tables.aplicacao import organizacao_xml as org_xml
+        from sped_tables.dominio import organizacao_xml as org_mod
+        from sped_tables.infra import config
+        liberar = threading.Event()
+
+        def lento(org):
+            liberar.wait(5)
+            return 7
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "full"}), \
+                mock.patch.object(org_xml, "esperando", lento):
+            config.definir_organizacao_xml(org_mod.Organizacao(
+                org_mod.APPDATA, os.path.join(p, "entrada"),
+                os.path.join(p, "xmls"), 60))
+            j = self.ed.JanelaPrincipal()
+            self.assertIn("Contando", j.tela_inicial.lbl_entrada.text())
+            liberar.set()
+            _esperar()
+            self.assertIn("7 XML", j.tela_inicial.lbl_entrada.text())
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_companion_confere_as_pastas_sem_travar_a_tela(self):
+        import threading
+        from sped_tables.aplicacao import leitura_xml
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.infra import cadastro
+        from tests.fabrica import CNPJ_TESTE
+        liberar = threading.Event()
+
+        def lento(pasta, cnpj):
+            liberar.wait(5)
+            return 3
+        with PastaTemporaria() as p, self._ambiente_companion(p), \
+                mock.patch.object(leitura_xml, "contar_no_indice", lento):
+            cadastro.definir_empresa_unica(emp_mod.Empresa(
+                cnpj=CNPJ_TESTE, nome="UNICA",
+                fontes_xml=[{"tipo": "pasta", "destino": p}]))
+            j = self.ed.JanelaPrincipal()
+            self.assertIn("conferindo", j.tela_inicial.lbl_fontes.text())
+            liberar.set()
+            _esperar()
+            self.assertIn("3 documento(s)", j.tela_inicial.lbl_fontes.text())
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_full_mostra_xmls_de_entrada_e_organiza(self):
         from tests.fabrica import CNPJ_TESTE, nfe_xml
         from sped_tables.dominio import organizacao_xml as org_mod
@@ -359,11 +410,13 @@ class TestJanela(unittest.TestCase):
             config.definir_organizacao_xml(org_mod.Organizacao(
                 org_mod.APPDATA, entrada, os.path.join(p, "xmls"), 60))
             j = self.ed.JanelaPrincipal()
+            _esperar()
             self.assertIn("1 XML", j.tela_inicial.lbl_entrada.text())
             with mock.patch.object(gerais, "informar",
                                    lambda *a, **k: avisos.append(a[2])):
                 j.organizar_xmls()
                 _esperar()
+            _esperar()
             self.assertEqual(os.listdir(entrada), [])
             self.assertIn("1 XML(s) organizado(s)", avisos[0])
             self.assertIn("0 XML", j.tela_inicial.lbl_entrada.text())
@@ -576,6 +629,27 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_abrir_outro_arquivo_limpa_painel_e_resultado(self):
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            tela = j.tela_inicial
+            j.act_alterar_pis_cofins.trigger()
+            tela.resultado("Antes", "do arquivo anterior")
+            j.sessao.alterado = False
+            outro = os.path.join(p, "outro")
+            os.makedirs(outro)
+            self.assertTrue(j.abrir_caminho(
+                contrib_basico(cod_inc_trib="2").gravar(outro)))
+            _esperar()
+            self.assertEqual(tela.area_painel.count(), 1)
+            self.assertIs(tela.area_painel.currentWidget(), tela.painel_vazio)
+            self.assertTrue(tela.cx_resultado.isHidden())
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_arquivo_fechado_com_painel_aberto_nao_quebra(self):
         with PastaTemporaria() as p, mock.patch.dict(
                 os.environ, {"SPED_TABLES_DADOS": p,
@@ -628,6 +702,27 @@ class TestJanela(unittest.TestCase):
             self.assertIsNone(j.doc)
             self.assertIn("11.222.333/0001-81", avisos[0])
             self.assertIn("00.000.000/0001-91", avisos[0])
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_companion_avisa_quando_nao_da_para_conferir_a_empresa(self):
+        from sped_tables.interface.controladores import arquivo
+        from tests.fabrica import CNPJ_TESTE
+        avisos = []
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "companion"}), \
+                mock.patch.object(arquivo, "informar",
+                                  lambda *a, **k: avisos.append(a[2])):
+            j = self._companion(p, CNPJ_TESTE)
+            caminho = contrib_basico().gravar(p)
+            with open(caminho, encoding="latin-1") as fh:
+                texto = fh.read()
+            with open(caminho, "w", encoding="latin-1", newline="") as fh:
+                fh.write(texto.replace(CNPJ_TESTE, "", 1))
+            self.assertTrue(j.abrir_caminho(caminho))
+            self.assertTrue(any("conferir" in a for a in avisos), avisos)
+            j.sessao.alterado = False
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
@@ -739,6 +834,7 @@ class TestJanela(unittest.TestCase):
                 cnpj=CNPJ_TESTE, nome="UNICA",
                 fontes_xml=[{"tipo": "pasta", "destino": sumida}]))
             j = self.ed.JanelaPrincipal()
+            _esperar()
             texto = j.tela_inicial.lbl_fontes.text()
             self.assertIn(sumida, texto)
             self.assertIn("não encontrada", texto)
@@ -767,9 +863,11 @@ class TestJanela(unittest.TestCase):
                 cnpj=CNPJ_TESTE, nome="UNICA",
                 fontes_xml=[{"tipo": "pasta", "destino": pasta}]))
             j = self.ed.JanelaPrincipal()
+            _esperar()
             self.assertIn("nada lido ainda", j.tela_inicial.lbl_fontes.text())
             leitura_xml.ler_fontes([FonteXml("pasta", pasta)], CNPJ_TESTE)
             j.tela_inicial.recarregar()
+            _esperar()
             self.assertIn("2 documento(s) da empresa já lido(s)",
                           j.tela_inicial.lbl_fontes.text())
             j.close()

@@ -145,6 +145,11 @@ class ControladorArquivo:
                                  "Não foi possível ler o arquivo:\n%s" % e)
             return False
         self._carregado(resultado)
+        if self.modo.id == modos.COMPANION and unica is not None and not cnpj:
+            informar(self, "Abrir arquivo",
+                     "O registro 0000 deste arquivo não traz CNPJ: não foi "
+                     "possível conferir que ele é da empresa %s (%s)."
+                     % (unica.nome, emp_mod.formatar_cnpj(unica.cnpj)))
         if self.modo.id == modos.COMPANION and unica is None:
             self._oferecer_cadastro_companion()
         return True

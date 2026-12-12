@@ -18,7 +18,7 @@ from sped_tables.infra import arquivos as arq_mod
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.version import APP_NAME
 from sped_tables.interface.comum import (cartao, cartao_de_numero,
-                                         definir_papel)
+                                         definir_papel, sem_travar)
 from sped_tables.interface.telas.acervo import TelaAcervo
 
 LEIAUTES = {"ICMS": "EFD ICMS/IPI", "CONTRIB": "EFD Contribuições"}
@@ -212,10 +212,21 @@ class TelaInicial(QWidget):
                 "por empresa e mês, e cada apuração lê só os da empresa.")
             self.b_organizar.setEnabled(False)
             return
-        n = org_xml.esperando(org)
-        self.lbl_entrada.setText("%d XML(s) esperando em %s"
-                                 % (n, org.pasta_entrada))
-        self.b_organizar.setEnabled(bool(n))
+        # a pasta de entrada pode ser de rede: contar não trava a tela
+        self.lbl_entrada.setText("Contando os XMLs em %s…" % org.pasta_entrada)
+        self.b_organizar.setEnabled(False)
+        self._contagem = getattr(self, "_contagem", 0) + 1
+        vez = self._contagem
+
+        def mostrar(n):
+            if vez != self._contagem or self.lbl_entrada is None:
+                return                      # chegou uma contagem mais nova
+            if isinstance(n, Exception):
+                n = 0
+            self.lbl_entrada.setText("%d XML(s) esperando em %s"
+                                     % (n, org.pasta_entrada))
+            self.b_organizar.setEnabled(bool(n))
+        sem_travar(self, lambda: org_xml.esperando(org), mostrar)
 
     def _montar_recentes(self):
         """Um cartão por arquivo recente, com o botão de abrir; o último é

@@ -165,7 +165,8 @@ class DialogoCadastroRapido(QDialog):
         try:
             dados = em_segundo_plano(
                 self, titulo, "Consultando a base pública da Receita…",
-                lambda _p, _c: consulta_cnpj.consultar(cnpj))
+                lambda _p, cancelar: consulta_cnpj.consultar(
+                    cnpj, cancelar=cancelar))
         except Cancelado:
             return
         except consulta_cnpj.ConsultaFalhou as exc:

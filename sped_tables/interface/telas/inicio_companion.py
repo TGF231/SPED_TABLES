@@ -23,7 +23,8 @@ from sped_tables.infra import arquivos as arq_mod
 from sped_tables.infra import cadastro
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import (abrir_janela, cartao,
-                                         em_segundo_plano, informar)
+                                         em_segundo_plano, informar,
+                                         sem_travar)
 from sped_tables.interface.formulario_fontes import EditorFontesXml
 from sped_tables.interface.telas.inicial import TelaInicial, _esvaziar
 from sped_tables.infra.paralelo import Cancelado
@@ -208,20 +209,38 @@ class InicioCompanion(QWidget):
                 "Nenhuma fonte ainda. Aponte as pastas e/ou o banco do ERP "
                 "onde ficam os XMLs da empresa.")
             return
-        linhas = []
-        for f in fontes:
-            if f.tipo != "pasta":
-                linhas.append("• %s" % f.descricao())
-            elif not os.path.isdir(f.destino):
-                linhas.append("• %s — não encontrada" % f.descricao())
-            else:
-                n = leitura_xml.contar_no_indice(f.destino,
-                                                 self.empresa.cnpj)
-                linhas.append(
-                    "• %s — %d documento(s) da empresa já lido(s)"
-                    % (f.descricao(), n) if n else
-                    "• %s — nada lido ainda: use Reler" % f.descricao())
-        self.lbl_fontes.setText("\n".join(linhas))
+        # pasta de rede fora do ar faz o isdir esperar: confere numa
+        # thread, e a tela mostra "conferindo…" até lá
+        self.lbl_fontes.setText("\n".join(
+            "• %s%s" % (f.descricao(),
+                        " — conferindo…" if f.tipo == "pasta" else "")
+            for f in fontes))
+        cnpj = self.empresa.cnpj
+        self._conferencia = getattr(self, "_conferencia", 0) + 1
+        vez = self._conferencia
+
+        def conferir():
+            linhas = []
+            for f in fontes:
+                if f.tipo != "pasta":
+                    linhas.append("• %s" % f.descricao())
+                elif not os.path.isdir(f.destino):
+                    linhas.append("• %s — não encontrada" % f.descricao())
+                else:
+                    n = leitura_xml.contar_no_indice(f.destino, cnpj)
+                    linhas.append(
+                        "• %s — %d documento(s) da empresa já lido(s)"
+                        % (f.descricao(), n) if n else
+                        "• %s — nada lido ainda: use Reler" % f.descricao())
+            return "\n".join(linhas)
+
+        def mostrar(texto):
+            if vez != self._conferencia:
+                return
+            if isinstance(texto, Exception):
+                texto = "Não foi possível conferir as pastas: %s" % texto
+            self.lbl_fontes.setText(texto)
+        sem_travar(self, conferir, mostrar)
 
     def _mostrar_meses(self):
         _esvaziar(self.grade_meses)

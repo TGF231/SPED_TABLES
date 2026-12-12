@@ -23,6 +23,7 @@ Sem dependência de GUI.
 """
 
 import hashlib
+import json
 import os
 import shutil
 from datetime import datetime
@@ -107,15 +108,32 @@ def _caminho_resumo():
     return os.path.join(raiz(), RESUMO)
 
 
+def _ler_resumo(caminho_resumo):
+    """O resumo, ou None (falta ou ilegível). É um cache, refeito das
+    listas: ilegível não se guarda à parte nem se avisa."""
+    try:
+        with open(caminho_resumo, encoding="utf-8") as fh:
+            bruto = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return bruto if isinstance(bruto, dict) else None
+
+
 def _atualizar_resumo(cnpj, layout, periodo, lista):
-    caminho_resumo = _caminho_resumo()
-    if not os.path.isfile(caminho_resumo):
-        return               # nasce inteiro no próximo `resumo_do_acervo`
-    resumo = dados.ler_json_do_usuario(caminho_resumo, dict)
+    resumo = _ler_resumo(_caminho_resumo())
     if resumo is None:
-        return               # ilegível: guardado à parte, nasce de novo
-    resumo["|".join((cnpj, layout, periodo))] = _situacao(lista)
-    dados.gravar_json(caminho_resumo, resumo)
+        return               # nasce inteiro no próximo `resumo_do_acervo`
+    chave = "|".join((cnpj, layout, periodo))
+    if lista is None:
+        resumo.pop(chave, None)
+    else:
+        resumo[chave] = _situacao(lista)
+    dados.gravar_json(_caminho_resumo(), resumo)
+
+
+def esquecer_no_resumo(cnpj, layout, periodo):
+    """O período saiu do acervo (`arquivos.remover`)."""
+    _atualizar_resumo(cnpj, layout, periodo, None)
 
 
 def resumo_do_acervo():
@@ -124,8 +142,7 @@ def resumo_do_acervo():
     Faltando (acervo de antes do resumo), é montado uma vez percorrendo as
     listas e gravado."""
     caminho_resumo = _caminho_resumo()
-    bruto = (dados.ler_json_do_usuario(caminho_resumo, dict)
-             if os.path.isfile(caminho_resumo) else None)
+    bruto = _ler_resumo(caminho_resumo)
     if bruto is None:
         bruto = {}
         base = raiz()

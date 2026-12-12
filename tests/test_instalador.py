@@ -15,6 +15,11 @@ from sped_tables.dominio import organizacao_xml as org_mod
 from tests.fabrica import CNPJ_TESTE, PastaTemporaria
 
 
+def _ler(caminho):
+    with open(caminho, "rb") as fh:
+        return fh.read()
+
+
 class _Base(unittest.TestCase):
     def setUp(self):
         self._tmp = PastaTemporaria()
@@ -89,9 +94,38 @@ class TestInstalar(_Base):
             self.assertEqual(fh.read(), b"versao nova")
         self.assertTrue(os.path.isfile(marca))
 
+    def test_executavel_antigo_em_uso_e_apontado(self):
+        self._instalar("quick")
+        remove = os.remove
+
+        def em_uso(caminho):
+            if caminho.endswith(instalacao.NOMES["quick"]):
+                raise PermissionError(32, "em uso", caminho)
+            remove(caminho)
+        with mock.patch.object(instalacao.os, "remove", em_uso):
+            r = self._instalar("full")
+        self.assertEqual([os.path.basename(c) for c in r.sobrou],
+                         [instalacao.NOMES["quick"]])
+
+    def test_instalacao_em_pasta_propria_e_achada_pelo_registro(self):
+        class Chave:
+            def __enter__(s):
+                return s
+
+            def __exit__(s, *a):
+                return False
+        winreg = mock.Mock(HKEY_CURRENT_USER=1,
+                           OpenKey=lambda *a: Chave(),
+                           QueryValueEx=lambda c, n: (r"D:\SPED", 1))
+        with mock.patch.dict("sys.modules", {"winreg": winreg}):
+            self.assertEqual(instalacao.local_registrado(), r"D:\SPED")
+        winreg.OpenKey = mock.Mock(side_effect=OSError)
+        with mock.patch.dict("sys.modules", {"winreg": winreg}):
+            self.assertIsNone(instalacao.local_registrado())
+
     def test_falha_no_meio_nao_deixa_instalacao_pela_metade(self):
         self._instalar("quick")
-        antes = {n: open(os.path.join(self.destino, n), "rb").read()
+        antes = {n: _ler(os.path.join(self.destino, n))
                  for n in os.listdir(self.destino)}
         original = instalacao._trocar
 
@@ -105,7 +139,7 @@ class TestInstalar(_Base):
                                    instalador=self.inst,
                                    criar_atalho=lambda a, n: None,
                                    registrar=lambda v: None, esperar=0)
-        depois = {n: open(os.path.join(self.destino, n), "rb").read()
+        depois = {n: _ler(os.path.join(self.destino, n))
                   for n in os.listdir(self.destino)}
         self.assertEqual(depois, antes)
 
@@ -249,6 +283,18 @@ class TestAssistente(_Base):
         self.assertIn("SPED Tables Quick.exe", os.listdir(self.destino))
         a.page(6).ck_abrir.setChecked(False)
         a.accept()
+
+    def test_empresa_depois_pula_a_pagina_dos_xmls(self):
+        """Sem empresa não há onde guardar as fontes: a página não aparece,
+        em vez de descartar o que a pessoa apontasse."""
+        a = self._assistente("companion")
+        a.next()
+        a.next()
+        self.assertEqual(a.currentId(), 2)
+        a.pagina_empresa.escolha.rb_depois.setChecked(True)
+        a.next()
+        self.assertEqual(a.currentId(), 5)
+        a.reject()
 
     def test_companion_agora_grava_a_empresa_ao_instalar(self):
         from PyQt6.QtWidgets import QFileDialog

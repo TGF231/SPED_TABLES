@@ -20,7 +20,7 @@ import os
 import shutil
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 NOMES = {
     "quick": "SPED Tables Quick.exe",
@@ -44,6 +44,8 @@ class Resultado:
     executavel: str
     modo: str
     pasta_dados: str
+    # o executável do modo anterior que não saiu (estava aberto)
+    sobrou: list = field(default_factory=list)
 
 
 def destino_padrao():
@@ -142,12 +144,14 @@ def instalar(modo, destino, payload, atalho=True, pasta_dados=None,
             "%s" % exc) from None
     finally:
         shutil.rmtree(novo, ignore_errors=True)
+    sobrou = []
     for outro in NOMES.values():                # o executável de outro modo
-        if outro != NOMES[modo]:
+        caminho = os.path.join(destino, outro)
+        if outro != NOMES[modo] and os.path.lexists(caminho):
             try:
-                os.remove(os.path.join(destino, outro))
+                os.remove(caminho)
             except OSError:
-                pass
+                sobrou.append(caminho)
     exe = os.path.join(destino, NOMES[modo])
     if atalho:
         (criar_atalho or _criar_atalho)(exe, ATALHO)
@@ -162,7 +166,21 @@ def instalar(modo, destino, payload, atalho=True, pasta_dados=None,
         "NoModify": 1,
         "NoRepair": 1,
     })
-    return Resultado(destino, exe, modo, pasta_dados)
+    return Resultado(destino, exe, modo, pasta_dados, sobrou)
+
+
+def local_registrado():
+    """A pasta da instalação que o registro do usuário conhece
+    (`InstallLocation`), ou None: quem instalou numa pasta própria é
+    atualizado lá, não ganha uma segunda instalação na pasta padrão."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            CHAVE_DESINSTALACAO) as chave:
+            valor, _tipo = winreg.QueryValueEx(chave, "InstallLocation")
+    except (ImportError, OSError):
+        return None
+    return str(valor) if valor else None
 
 
 def trocar_modo(novo, destino, payload, **k):

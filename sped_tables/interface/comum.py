@@ -5,7 +5,7 @@ import os
 import re
 import threading
 
-from PyQt6.QtCore import QSettings, Qt
+from PyQt6.QtCore import QObject, QSettings, Qt, pyqtSignal
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QLabel,
                              QMessageBox, QProgressDialog, QScrollArea,
                              QVBoxLayout, QWidget)
@@ -67,6 +67,35 @@ def calcular(parent, titulo, funcao, *args, **kwargs):
     except EntradaInvalida as exc:
         QMessageBox.warning(parent, titulo, str(exc))
         return False, None
+
+
+class _Entrega(QObject):
+    pronto = pyqtSignal(object)
+
+
+def sem_travar(dono, trabalho, ao_terminar):
+    """Roda `trabalho()` numa thread e entrega o resultado (ou a exceção)
+    a `ao_terminar` na thread da interface — para o que pode demorar sem
+    que a tela deva esperar, como olhar uma pasta de rede. Sem barra nem
+    Cancelar: quem chama mostra "contando…" até a entrega. Se `dono` já
+    não existir quando o trabalho acabar, o resultado se perde."""
+    entrega = _Entrega(dono)
+
+    def entregar(resultado):
+        entrega.deleteLater()
+        ao_terminar(resultado)
+    entrega.pronto.connect(entregar)
+
+    def rodar():
+        try:
+            resultado = trabalho()
+        except Exception as exc:                            # noqa: BLE001
+            resultado = exc
+        try:
+            entrega.pronto.emit(resultado)
+        except RuntimeError:                  # o dono foi destruído
+            pass
+    threading.Thread(target=rodar, daemon=True).start()
 
 
 def em_segundo_plano(pai, titulo, texto, trabalho):

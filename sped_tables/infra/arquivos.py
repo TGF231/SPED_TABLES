@@ -223,6 +223,7 @@ def remover(cnpj, layout, periodo, apagar_arquivo=True):
     restantes, removidas = [], []
     for e in carregar_indice():
         (removidas if _chave(e) == alvo else restantes).append(e)
+    versoes.esquecer_no_resumo(*alvo)
     if not removidas:
         return 0
     if apagar_arquivo:

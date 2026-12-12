@@ -156,7 +156,9 @@ class PaginaEmpresa(QWizardPage):
         return True
 
     def nextId(self):
-        return P_XMLS
+        # sem empresa, as fontes não têm onde ficar: o programa pergunta
+        # as duas coisas ao abrir
+        return P_XMLS if self.escolha.agora() else P_RESUMO
 
 
 class PaginaXmls(QWizardPage):
@@ -174,9 +176,10 @@ class PaginaXmls(QWizardPage):
         v.addWidget(self.escolha)
 
     def fontes(self):
+        """As fontes apontadas, ou None (depois, ou nenhuma)."""
         if not self.escolha.agora():
             return None
-        return fontes_xml.para_lista(self.editor.fontes())
+        return fontes_xml.para_lista(self.editor.fontes()) or None
 
     def nextId(self):
         return P_RESUMO
@@ -238,9 +241,9 @@ class PaginaResumo(QWizardPage):
             emp = a.pagina_empresa.empresa()
             linhas.append("<b>Empresa:</b> %s" % (
                 "%s (%s)" % (emp.nome, emp.cnpj) if emp else "depois"))
+            fontes = a.pagina_xmls.fontes() if emp else None
             linhas.append("<b>XMLs:</b> %s" % (
-                "%d fonte(s)" % len(a.pagina_xmls.fontes())
-                if a.pagina_xmls.fontes() is not None else "depois"))
+                "%d fonte(s)" % len(fontes) if fontes else "depois"))
         if modo == modos.FULL:
             org = a.pagina_organizacao.organizacao()
             linhas.append("<b>Pasta de entrada dos XMLs:</b> %s" % (
@@ -328,7 +331,10 @@ class Assistente(QWizard):
                 empresa = self.pagina_empresa.empresa()
                 fontes = self.pagina_xmls.fontes()
                 if empresa is not None and fontes is not None:
-                    empresa.fontes_xml = fontes
+                    # somadas às do formulário da empresa, sem repetir
+                    empresa.fontes_xml = fontes_xml.para_lista(
+                        fontes_xml.de_lista(empresa.fontes_xml)
+                        + fontes_xml.de_lista(fontes))
             instalacao.preparar_dados(
                 self.pasta_dados, modo, empresa=empresa,
                 organizacao=self.pagina_organizacao.organizacao()
@@ -336,6 +342,12 @@ class Assistente(QWizard):
         except (instalacao.InstalacaoFalhou, OSError) as exc:
             QMessageBox.critical(self, "Instalar o SPED Tables", str(exc))
             return False
+        if self.resultado.sobrou:
+            QMessageBox.warning(
+                self, "Instalar o SPED Tables",
+                "Não foi possível apagar o executável do modo anterior (ele "
+                "está aberto?):\n%s\n\nFeche-o e apague o arquivo à mão."
+                % "\n".join(self.resultado.sobrou))
         return True
 
     def _ao_terminar(self, codigo):

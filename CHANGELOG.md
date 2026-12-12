@@ -61,6 +61,22 @@
   entram na identificação.
 - *Modo de execução* no instalado fecha o programa **antes** de abrir o
   instalador (com alterações, a pessoa pode desistir).
+- Quick: abrir outro arquivo fecha as ferramentas e limpa o resultado do
+  anterior.
+- A consulta de CNPJ atende ao *Cancelar* entre a BrasilAPI e a reserva.
+- Companion: arquivo sem CNPJ no 0000 abre com o aviso de que a empresa não
+  pôde ser conferida.
+- A tela inicial não trava em pasta de rede fora do ar: a contagem dos XMLs
+  de entrada (Full) e a conferência das pastas (Companion) rodam por trás,
+  com "contando…"/"conferindo…" até lá.
+- Remover um período do acervo o tira também do resumo da lista; resumo
+  ilegível é refeito em silêncio (é cache), sem cópia à parte nem aviso.
+- Instalador: com a empresa para depois, a página dos XMLs não aparece (as
+  fontes não teriam onde ficar); as fontes apontadas somam-se às do
+  formulário da empresa; o executável do modo anterior que estiver aberto
+  é apontado em vez de ficar para trás em silêncio; e uma instalação em
+  pasta própria é achada pelo registro, em vez de ganhar outra na pasta
+  padrão.
 
 ## [1.1.0-dev.40] — 2026-12-11
 

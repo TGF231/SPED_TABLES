@@ -191,6 +191,11 @@ class InicioRapido(QWidget):
     # --------------------------------------------------------------- dados
     def recarregar(self):
         doc = self.janela.doc
+        if doc is not getattr(self, "_doc_mostrado", None):
+            # outro arquivo: o painel e o resultado eram do anterior
+            self._doc_mostrado = doc
+            self.fechar_paineis()
+            self.limpar_resultado()
         if doc is None:
             self.fechar_paineis()
             self.limpar_resultado()
@@ -218,6 +223,7 @@ class InicioRapido(QWidget):
     def _tirar(self, dlg):
         if self.area_painel.indexOf(dlg) >= 0:
             self.area_painel.removeWidget(dlg)
+            dlg.deleteLater()
         self._painel_mudou()
 
     def _painel_mudou(self, *_):

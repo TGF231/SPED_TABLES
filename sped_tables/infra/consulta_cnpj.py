@@ -65,9 +65,12 @@ def normalizar(bruto):
     }
 
 
-def consultar(cnpj, timeout=8.0, abrir=None):
+def consultar(cnpj, timeout=8.0, abrir=None, cancelar=None):
     """Os dados do CNPJ (`normalizar`, mais a `fonte`), ou `ConsultaFalhou`
-    com o motivo. CNPJ com dígito verificador errado nem sai da máquina."""
+    com o motivo. CNPJ com dígito verificador errado nem sai da máquina.
+    `cancelar()` verdadeiro entre um provedor e outro levanta `Cancelado`
+    (o pedido em curso não se interrompe: espera no máximo `timeout`)."""
+    from sped_tables.infra.paralelo import Cancelado
     cnpj = "".join(c for c in str(cnpj or "") if c.isdigit())
     if not empresas.cnpj_valido(cnpj):
         raise ConsultaFalhou("CNPJ inválido: confira os dígitos.")
@@ -81,6 +84,8 @@ def consultar(cnpj, timeout=8.0, abrir=None):
         abrir = urllib.request.urlopen
     motivo = ""
     for nome, url in PROVEDORES:
+        if cancelar is not None and cancelar():
+            raise Cancelado()
         pedido = urllib.request.Request(
             url % cnpj, headers={"User-Agent": AGENTE,
                                  "Accept": "application/json"})
@@ -105,6 +110,7 @@ def _pedir(abrir, pedido, timeout):
         with abrir(pedido, timeout=timeout) as resposta:
             corpo = resposta.read()
     except urllib.error.HTTPError as exc:
+        exc.close()                         # a resposta de erro tem conexão
         if exc.code == 404:
             raise ConsultaFalhou(
                 "CNPJ não encontrado na base pública da Receita Federal."

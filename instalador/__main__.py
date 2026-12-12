@@ -87,7 +87,8 @@ def instalar():
     from sped_tables.version import __version__
     trocar = "--trocar-modo" in sys.argv
     destino = (os.path.dirname(os.path.abspath(sys.executable)) if trocar
-               else instalacao.destino_padrao())
+               else instalacao.local_registrado()
+               or instalacao.destino_padrao())
     atual = instalacao.ler(destino)
     # as páginas leem e gravam o cadastro na pasta de dados da instalação
     os.environ["SPED_TABLES_DADOS"] = (atual or {}).get("pasta_dados") \
