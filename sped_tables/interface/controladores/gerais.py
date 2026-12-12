@@ -479,7 +479,8 @@ class ControladorGerais:
             if fn is not None:
                 acoes.setdefault(regra.rotulo, (regra.modulo + "…", fn))
         self._dlg_revisao = abrir_janela(self, DialogoRevisao(
-            por_regra, self.ir_para_registro, self, acoes=acoes))
+            por_regra, self.ir_para_registro, self, acoes=acoes,
+            doc=self.doc, ao_alterar=self._marcar_alterado))
         total = sum(len(ps) for _r, ps in por_regra)
         self.statusBar().showMessage("Revisão: %d ocorrência(s)." % total)
 

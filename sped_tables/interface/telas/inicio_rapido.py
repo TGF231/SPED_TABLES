@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
 from sped_tables.interface import acoes
 from sped_tables.interface.fluxo import LeiauteFluxo
 from sped_tables.interface import tema_tokens as megui
-from sped_tables.interface.comum import cartao, cartao_com_titulo
+from sped_tables.interface.comum import cartao_com_titulo
 from sped_tables.interface.telas.inicial import TelaInicial
 from sped_tables.version import APP_NAME
 
@@ -62,13 +62,26 @@ class InicioRapido(QWidget):
         self.pag_arquivo = self._montar_arquivo()
         self.paginas.addWidget(self.pag_arquivo)
 
-        # resultado: o aviso das ferramentas, na própria tela
-        self.cx_resultado = cartao()
+        # resultado: o aviso das ferramentas, na própria tela. Tem de se
+        # destacar do resto (a pessoa reclamou que passava despercebido):
+        # contorno de 2 px na cor de informação, a marca "Resultado · hora"
+        # e o título no corpo de título
+        self.cx_resultado = QFrame()
+        self.cx_resultado.setProperty("role", "resultado")
         vr = QVBoxLayout(self.cx_resultado)
+        vr.setContentsMargins(E["6"], E["4"], E["6"], E["4"])
+        vr.setSpacing(E["2"])
         topo = QHBoxLayout()
+        cabeca = QVBoxLayout()
+        cabeca.setSpacing(E["1"])
+        self.lbl_marca_resultado = QLabel("")
+        self.lbl_marca_resultado.setProperty("role", "resultadoMarca")
+        cabeca.addWidget(self.lbl_marca_resultado)
         self.lbl_titulo_resultado = QLabel("")
-        self.lbl_titulo_resultado.setProperty("role", "subtitulo")
-        topo.addWidget(self.lbl_titulo_resultado, 1)
+        self.lbl_titulo_resultado.setProperty("role", "cartaoNome")
+        self.lbl_titulo_resultado.setWordWrap(True)
+        cabeca.addWidget(self.lbl_titulo_resultado)
+        topo.addLayout(cabeca, 1)
         b_fechar = QPushButton("Dispensar")
         b_fechar.clicked.connect(self.limpar_resultado)
         topo.addWidget(b_fechar)
@@ -142,6 +155,7 @@ class InicioRapido(QWidget):
         rolagem.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         rolagem.setMinimumWidth(420)
+        self.rolagem_etapas = rolagem
         conteudo = QWidget()
         rolagem.setWidget(conteudo)
         self.coluna_etapas = QVBoxLayout(conteudo)
@@ -208,6 +222,12 @@ class InicioRapido(QWidget):
                 self.botoes[a.atributo] = b
             self.coluna_etapas.addWidget(caixa)
         self.coluna_etapas.addStretch(1)
+        # a coluna nunca fica mais estreita que o maior botão: abaixo disso
+        # o fluxo teria de cortar o rótulo (o "Zerar ICMS…" saía sem o Z)
+        if self.botoes:
+            maior = max(b.sizeHint().width() for b in self.botoes.values())
+            borda = 2 * (E["6"] + E["3"]) + E["4"]
+            self.rolagem_etapas.setMinimumWidth(max(420, maior + borda))
 
     # --------------------------------------------------------------- dados
     def recarregar(self):
@@ -265,6 +285,9 @@ class InicioRapido(QWidget):
                 w.reject()
 
     def resultado(self, titulo, texto, proximos=()):
+        from datetime import datetime
+        self.lbl_marca_resultado.setText(
+            "Resultado · %s" % datetime.now().strftime("%H:%M"))
         self.lbl_titulo_resultado.setText(titulo)
         self.lbl_resultado.setText(texto)
         _esvaziar(self.linha_proximos)

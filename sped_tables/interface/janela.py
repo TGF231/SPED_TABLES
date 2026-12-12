@@ -448,6 +448,10 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         alvo = next((w for w in self._blocos if w.bloco == raiz.bloco), None)
         if alvo is None:
             return False
+        # Quick Support: a grade fica atrás da tela das ferramentas — sem
+        # trocar para ela, ir ao registro não mostrava nada
+        if not self.modo.tem_cadastro and not self._vendo_registros:
+            self.ver_registros()
         # garante que o Modo Tabela esteja visível antes de navegar
         if hasattr(self, "tabs_topo"):
             self.tabs_topo.setCurrentIndex(0)

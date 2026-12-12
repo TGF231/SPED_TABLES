@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.1.0-dev.43] — 2026-12-12
+
+### Adicionado
+
+- **Corrigir na lista de ocorrências.** Escolhida uma linha, o registro
+  aparece embaixo, campo a campo, com o campo que a verificação cita marcado
+  em erro e já à vista; *Gravar a correção* grava só o que mudou (pelo mesmo
+  `alterar_campo` da grade) e marca a linha como corrigida — quem confirma é
+  o diagnóstico, rodado de novo. O texto deixou de falar de duplo-clique e
+  ganhou o botão *Ir ao registro*.
+
+### Corrigido
+
+- **Ir ao registro no Quick Support.** A grade fica atrás da tela das
+  ferramentas, e `ir_para_registro` navegava nela sem mostrá-la: o
+  duplo-clique da lista de ocorrências não levava a lugar nenhum. Agora
+  troca para a grade antes.
+- **Resultado das ferramentas com destaque** (Quick): contorno de 2 px na
+  cor de informação, a marca *Resultado · hora* e o título no corpo de
+  título — embaixo da tela, passava despercebido.
+- **Botão cortado no Quick:** a coluna das etapas não fica mais estreita
+  que o maior botão (o *Zerar ICMS próprio…* saía sem o começo).
+
 ## [1.1.0-dev.42] — 2026-12-12
 
 ### Mudado

@@ -1,17 +1,22 @@
 # -*- coding: utf-8 -*-
 """Resultados de verificação: diagnóstico, revisão, validação de campos e a lista de ocorrências."""
 
-from PyQt6.QtCore import Qt
+import re
+
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QLabel, QMessageBox,
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
+    QLineEdit, QMessageBox, QPushButton, QScrollArea, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from sped_tables.dominio import diagnostico
 from sped_tables.dominio import validacao
 from sped_tables.interface import tema
-from sped_tables.interface.comum import abrir_janela, informar
+from sped_tables.interface.comum import (abrir_janela, campo, cartao,
+                                         informar, marcar_erro)
+from sped_tables.interface.fluxo import LeiauteFluxo
 
 
 class DialogoValidacao(QDialog):
@@ -385,29 +390,47 @@ class DialogoDiagnostico(QDialog):
 
 
 class DialogoOcorrencias(QDialog):
-    """Lista item a item de **uma** regra; duplo-clique navega até o registro.
+    """Lista item a item de **uma** regra, com o registro da linha escolhida
+    aberto para corrigir ali mesmo (`doc` e `ao_alterar`) e o botão *Ir ao
+    registro*.
 
     Fica atrás de um clique de propósito: a listagem completa só ajuda quando
-    a correção é manual, registro a registro.
+    a correção é manual, registro a registro. Antes só o duplo-clique levava
+    ao registro — e no Quick Support, onde a grade não está à vista, não
+    levava a lugar nenhum.
     """
 
     COLS = ["Bloco", "Registro", "Descrição"]
+    LARGURA_CAMPO = 160
 
-    def __init__(self, titulo, problemas, ir_callback, parent=None):
+    def __init__(self, titulo, problemas, ir_callback, parent=None,
+                 doc=None, ao_alterar=None):
         super().__init__(parent)
         self.ir_callback = ir_callback
+        self.doc = doc
+        self.ao_alterar = ao_alterar
+        self.problemas = list(problemas)
+        self._editores = []          # [(índice do campo, QLineEdit)]
+        self._registro = None
         self.setWindowTitle(titulo)
-        self.resize(860, 520)
+        self.resize(860, 620)
         lay = QVBoxLayout(self)
-        dica = QLabel("%d ocorrência(s). Duplo-clique leva ao registro."
-                      % len(problemas))
+        dica = QLabel(
+            "%d ocorrência(s). Escolha uma linha para corrigir o registro "
+            "aqui ou ir até ele na grade." % len(problemas)
+            if doc is not None else
+            "%d ocorrência(s). Escolha uma linha e vá ao registro."
+            % len(problemas))
         dica.setProperty("role", "dica")
+        dica.setWordWrap(True)
         lay.addWidget(dica)
         self.tab = QTableWidget(len(problemas), len(self.COLS))
         self.tab.setHorizontalHeaderLabels(self.COLS)
         self.tab.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tab.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
+        self.tab.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection)
         self.tab.verticalHeader().setVisible(False)
         self.tab.horizontalHeader().setStretchLastSection(True)
         self.tab.horizontalHeader().setResizeContentsPrecision(200)
@@ -419,18 +442,148 @@ class DialogoOcorrencias(QDialog):
                 self.tab.setItem(i, j, it)
         self.tab.resizeColumnsToContents()
         self.tab.cellDoubleClicked.connect(self._ir)
+        self.tab.currentCellChanged.connect(
+            lambda linha, *_: self._mostrar(linha))
         lay.addWidget(self.tab, 1)
+
+        # o registro da linha escolhida, campo a campo
+        self.cx_registro = cartao()
+        cx = QVBoxLayout(self.cx_registro)
+        self.lbl_registro = QLabel("")
+        self.lbl_registro.setProperty("role", "cartaoNome")
+        cx.addWidget(self.lbl_registro)
+        rolagem = QScrollArea()
+        rolagem.setWidgetResizable(True)
+        rolagem.setFrameShape(QFrame.Shape.NoFrame)
+        rolagem.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        rolagem.setMinimumHeight(190)
+        rolagem.setMaximumHeight(260)
+        # o fundo é o do cartão, não uma faixa do viewport
+        rolagem.viewport().setAutoFillBackground(False)
+        self.rolagem = rolagem
+        corpo = QWidget()
+        corpo.setProperty("role", "campo")
+        self.fluxo = LeiauteFluxo(corpo, espaco=8)
+        self.fluxo.setContentsMargins(0, 0, 0, 0)
+        rolagem.setWidget(corpo)
+        cx.addWidget(rolagem)
+        self.lbl_status = QLabel("")
+        self.lbl_status.setProperty("role", "dica")
+        self.lbl_status.setWordWrap(True)
+        cx.addWidget(self.lbl_status)
+        self.cx_registro.setVisible(doc is not None)
+        lay.addWidget(self.cx_registro)
+
         rod = QHBoxLayout()
+        self.b_ir = QPushButton("Ir ao registro")
+        self.b_ir.clicked.connect(lambda: self._ir(self.tab.currentRow(), 0))
+        rod.addWidget(self.b_ir)
+        self.b_gravar = QPushButton("Gravar a correção")
+        self.b_gravar.setProperty("role", "accent")
+        self.b_gravar.clicked.connect(self.gravar)
+        self.b_gravar.setVisible(doc is not None)
+        rod.addWidget(self.b_gravar)
         rod.addStretch(1)
         b = QPushButton("Fechar")
         b.clicked.connect(self.close)
         rod.addWidget(b)
         lay.addLayout(rod)
+        if problemas:
+            self.tab.selectRow(0)
+            self._mostrar(0)
+        else:
+            self._mostrar(-1)
+
+    # ------------------------------------------------------------- registro
+    def _uid(self, linha):
+        it = self.tab.item(linha, 0) if linha >= 0 else None
+        return it.data(Qt.ItemDataRole.UserRole) if it is not None else None
+
+    def _mostrar(self, linha):
+        uid = self._uid(linha)
+        self.b_ir.setEnabled(uid is not None)
+        if self.doc is None:
+            return
+        while self.fluxo.count():
+            w = self.fluxo.takeAt(0).widget()
+            if w is not None:
+                w.setParent(None)
+                w.deleteLater()
+        self._editores = []
+        self.lbl_status.setText("")
+        reg = next((r for r in self.doc.registros if r.uid == uid), None) \
+            if uid is not None else None
+        self._registro = reg
+        self.b_gravar.setEnabled(reg is not None)
+        if reg is None:
+            self.lbl_registro.setText(
+                "Registro não encontrado no arquivo (já removido?)."
+                if uid is not None else "")
+            return
+        self.lbl_registro.setText("Registro %s — corrija o campo e grave"
+                                  % reg.reg)
+        nomes = self.doc.colunas(reg.reg, [reg])
+        descricao = self.problemas[linha].descricao \
+            if 0 <= linha < len(self.problemas) else ""
+        pelo_nome = pelo_valor = None
+        for i in range(1, len(reg.campos)):
+            nome = nomes[i] if i < len(nomes) else "Campo %02d" % i
+            edt = QLineEdit(reg.campos[i])
+            edt.setFixedWidth(self.LARGURA_CAMPO)
+            caixa = campo(nome, edt)
+            caixa.setFixedWidth(self.LARGURA_CAMPO)
+            self.fluxo.addWidget(caixa)
+            self._editores.append((i, edt))
+            # o campo que a descrição cita: pelo nome, senão pelo valor
+            # (valor de um dígito casaria com qualquer número do texto)
+            valor = reg.campos[i]
+            if pelo_nome is None and re.search(
+                    r"\b%s\b" % re.escape(nome), descricao):
+                pelo_nome = edt
+            if pelo_valor is None and len(valor) > 1 and re.search(
+                    r"\b%s\b" % re.escape(valor), descricao):
+                pelo_valor = edt
+        acusado = pelo_nome or pelo_valor
+        if acusado is not None:
+            marcar_erro(acusado, "Campo apontado pela verificação.")
+            acusado.setFocus()
+            # o campo acusado pode estar abaixo da dobra: rola até ele
+            # depois de o fluxo assentar
+            QTimer.singleShot(0, lambda w=acusado.parentWidget():
+                              self.rolagem.ensureWidgetVisible(w))
+
+    def gravar(self):
+        """Grava os campos alterados do registro escolhido. A conferência
+        não se refaz sozinha: quem diz se ficou certo é o diagnóstico."""
+        reg = self._registro
+        if reg is None or self.doc is None:
+            return
+        mudou = 0
+        for i, edt in self._editores:
+            novo = edt.text()
+            if novo != reg.valor(i):
+                self.doc.alterar_campo(reg, i, novo)
+                mudou += 1
+        if not mudou:
+            self.lbl_status.setText("Nada mudou neste registro.")
+            return
+        if self.ao_alterar is not None:
+            self.ao_alterar()
+        linha = self.tab.currentRow()
+        it = self.tab.item(linha, 2)
+        if it is not None:
+            it.setText("Corrigido (%d campo(s)) — rode o diagnóstico de novo "
+                       "para conferir. Era: %s"
+                       % (mudou, self.problemas[linha].descricao))
+        self.lbl_status.setText(
+            "%d campo(s) gravado(s) no %s. Salve o arquivo para manter."
+            % (mudou, reg.reg))
 
     def _ir(self, row, _col):
-        it = self.tab.item(row, 0)
-        if it is not None and self.ir_callback is not None:
-            self.ir_callback(it.data(Qt.ItemDataRole.UserRole))
+        uid = self._uid(row)
+        if uid is not None and self.ir_callback is not None:
+            self.ir_callback(uid)
 
 
 class DialogoRevisao(QDialog):
@@ -446,10 +599,14 @@ class DialogoRevisao(QDialog):
 
     COLS = ["", "Verificação", "Ocorrências", "Como corrigir"]
 
-    def __init__(self, por_regra, ir_callback, parent=None, acoes=None):
+    def __init__(self, por_regra, ir_callback, parent=None, acoes=None,
+                 doc=None, ao_alterar=None):
         """`por_regra` é `[(rotulo, [problemas])]`; `acoes` mapeia o rótulo
-        para (texto do botão, função)."""
+        para (texto do botão, função); `doc` e `ao_alterar` deixam corrigir
+        o registro na lista de ocorrências."""
         super().__init__(parent)
+        self.doc = doc
+        self.ao_alterar = ao_alterar
         problemas = [p for _r, ps in por_regra for p in ps]
         resumo = [(r, len(ps)) for r, ps in por_regra]
         self.por_regra = dict(por_regra)
@@ -524,4 +681,5 @@ class DialogoRevisao(QDialog):
                      "Sem ocorrências para listar.")
             return
         self._dlg = abrir_janela(self, DialogoOcorrencias(
-            titulo, problemas, self.ir_callback, self))
+            titulo, problemas, self.ir_callback, self, doc=self.doc,
+            ao_alterar=self.ao_alterar))

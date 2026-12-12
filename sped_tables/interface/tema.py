@@ -403,6 +403,17 @@ QLabel[role="cartaoNome"] {
     font-weight: 700; font-size: ${titulo}px;
 }
 QLabel[role="cartaoTexto"] { background: transparent; color: $ink_2; }
+/* o resultado de uma ferramenta (Quick): contorno de 2 px na cor de
+   informação para não passar despercebido embaixo da tela */
+QFrame[role="resultado"] {
+    background: $surface; border: 2px solid $info;
+    border-radius: ${raio_cartao}px;
+}
+QFrame[role="resultado"] QLabel { background: transparent; }
+QLabel[role="resultadoMarca"] {
+    color: $info; font-family: $font_mono; font-size: ${dica}px;
+    font-weight: 700;
+}
 /* o QWidget pinta o fundo da janela: a caixa do campo (comum.campo) fica
    transparente para não abrir uma faixa escura no cartão */
 QWidget[role="campo"] { background: transparent; }
