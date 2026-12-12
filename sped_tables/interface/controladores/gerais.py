@@ -734,6 +734,12 @@ class ControladorGerais:
             # o rótulo do módulo entra no registro da próxima versão
             self._acionar(acao, metodo)
 
+    def guia_das_ferramentas(self):
+        """O catálogo das ferramentas por grupo, com o que cada uma faz."""
+        from sped_tables.interface.dialogos.guia_ferramentas import (
+            DialogoGuiaFerramentas)
+        abrir_janela(self, DialogoGuiaFerramentas(self.modo.id, self))
+
     def ocorrencias_do_modulo(self, modulo):
         """*Ver ocorrências…* do assistente: a lista das ocorrências que o
         módulo acusou, uma a uma, com o registro para corrigir ali mesmo —

@@ -282,6 +282,12 @@ ACOES = (
          modos=(_modos.FULL,)),
 
     # ---- barra, depois de Ferramentas: o fim do caminho
+    # o catálogo inteiro, por grupo, com o que cada ferramenta faz — e o que
+    # está em construção (pedido da pessoa: quem não domina o SPED precisa
+    # saber o que esperar antes de clicar)
+    Acao("act_guia", "Guia das ferramentas", "guia_das_ferramentas", SEMPRE,
+         BARRA, descricao="O que cada ferramenta faz, agrupado por "
+         "assunto, e o que ainda está em construção."),
     Acao("act_abrir_pva", "Abrir no PVA", "abrir_no_pva", COM_PVA, BARRA),
 )
 
@@ -303,7 +309,20 @@ GRUPOS = ((GRUPO_XML, "XMLs"),
 MENUS = GRUPOS + ((MENU_CONFIG, "Configurações"),)
 
 # as ações da barra que vêm depois do botão Ferramentas
-DEPOIS_DO_MENU = ("act_abrir_pva",)
+DEPOIS_DO_MENU = ("act_guia", "act_abrir_pva")
+
+# o que está previsto e ainda não existe: só no Guia das ferramentas, nunca
+# como cartão ou item de menu ("em breve" seria um clique frustrado)
+EM_CONSTRUCAO = (
+    ("XMLs", "Uma leitura só dos XMLs e a comparação geral com o arquivo e "
+             "o regime da empresa."),
+    ("ICMS Direto", "Trocar CST e alíquota de ICMS em lote."),
+    ("PIS/COFINS Direto", "Comparar o SPED ICMS com o SPED PIS/COFINS."),
+    ("Cadastros", "Plano de contas."),
+    ("Notas", "CFOP, tipo de emissão, situação especial, modelo e série, "
+              "conferir cancelamento, excluir movimentos duplicados."),
+    ("CIAP", "Controle do crédito do ativo imobilizado."),
+)
 
 
 def visiveis(versao=None, modo=_modos.FULL):

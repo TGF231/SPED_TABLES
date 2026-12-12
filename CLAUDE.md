@@ -393,13 +393,25 @@ ser empacotados no executável.
 
 Uma ação é **uma linha** de `interface/acoes.py`: atributo, rótulo, método da
 janela, quando fica habilitada (`SEMPRE`, `ARQUIVO`, `ICMS`, `CONTRIB`,
-`COM_PVA`), onde aparece (`BARRA`, `MENU_RAIZ`, `MENU_CONFERIR`,
-`MENU_CORRIGIR`, `MENU_RECALCULAR`, `MENU_GERAR`, `MENU_CONFIG`) e se está
-`pronta`. A janela cria, conecta, põe no menu e habilita tudo a partir dela
+`COM_PVA`), onde aparece (`BARRA`, `MENU_RAIZ`, um dos grupos
+`GRUPO_XML`, `GRUPO_ICMS`, `GRUPO_PIS_COFINS`, `GRUPO_EMPRESA`,
+`GRUPO_CADASTROS`, `GRUPO_NOTAS`, `GRUPO_INVENTARIO`, ou `MENU_CONFIG`), se
+está `pronta` e a `descricao` — obrigatória em toda ferramenta de grupo
+(`tests/test_acoes.py`): é a dica do cartão e do menu e o texto do *Guia
+das ferramentas*. A janela cria, conecta, põe no menu e habilita tudo a partir dela
 (`_montar_acoes`, `_montar_barra_ferramentas`, `_habilitar_acoes`). O
 método vai no controlador da área (`interface/controladores/`).
 
-**Os submenus são as etapas do trabalho, não os leiautes** (1.1.0-dev.12).
+**Os submenus são grupos por assunto, não etapas nem leiautes**
+(1.1.0-dev.48; até lá eram as etapas Conferir/Corrigir/Recalcular/Gerar).
+Pedido da pessoa: Quick e Companion vão para quem não domina o SPED, e o
+nome tem de dizer o que a ferramenta faz. **Um nome só por ferramenta:** o
+módulo do Diagnóstico e do Assistente, o caminho "Ferramentas → Grupo →
+Nome" que o domínio cita, o título da janela (`abrir_janela` usa
+`_acao_em_curso`) e o botão de próximo passo (`comum.proximo(janela,
+atributo)`) saem do rótulo da tabela — `tests/test_nomes_unicos.py`
+reprova nome velho. O que está previsto e não existe vai só em
+`acoes.EM_CONSTRUCAO` (o Guia), nunca como cartão "em breve".
 A ação de um leiaute **some** quando o arquivo aberto é do outro
 (`acoes.aparece`); submenu sem ação visível some junto. Antes de criar uma
 ação, procure a que já faz quase o mesmo: havia *Conferir itens* duas vezes

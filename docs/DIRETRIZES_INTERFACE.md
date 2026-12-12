@@ -275,7 +275,8 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
   (`telas/inicio_rapido.py`, `InicioRapido`) é o *anfitrião de
   ferramentas* da janela. A home é só a grade de ferramentas em cartões
   (`CartaoFerramenta`, papel `cartaoFerramenta`: 280 px de largura,
-  agrupados por etapa — Conferir, Corrigir, Recalcular, Gerar —, saídos
+  agrupados pelos grupos por assunto de `acoes.GRUPOS`, com a descrição
+  da ferramenta na dica, saídos
   da tabela de ações), ocupando a tela inteira. `abrir_janela` põe o
   diálogo na página da ferramenta, que cobre a tela inteira, com *Voltar
   às ferramentas* (fecha a ferramenta, como o Cancelar) e o título; a

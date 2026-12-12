@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.1.0-dev.48] — 2026-12-12
+
+### Alterado
+
+- **Ferramentas agrupadas pelo assunto, com nomes que dizem o que fazem**,
+  em todos os modos. Os grupos do menu *Ferramentas* e da tela do Quick
+  deixam de ser as etapas (Conferir, Corrigir, Recalcular, Gerar) e passam
+  a ser XMLs, ICMS Direto, PIS/COFINS Direto, Empresa e regime, Cadastros,
+  Notas e Inventário. Cada ferramenta ganhou um nome claro — "Refazer o
+  resumo de ICMS das notas (C190)" no lugar de "C190 (analítico) em
+  massa" — e uma descrição curta, que aparece ao passar o mouse no cartão
+  e no item do menu.
+- **Um nome só por ferramenta**: o Diagnóstico, o Assistente, o título da
+  janela, os botões de próximo passo e os textos "onde corrigir" usam o
+  mesmo nome do menu.
+
+### Adicionado
+
+- **Guia das ferramentas**, na barra: o catálogo por grupo, com o que cada
+  ferramenta faz, para qual SPED vale e o que ainda está em construção
+  (ICMS em lote, a comparação entre os dois SPEDs, funções de Notas, plano
+  de contas e CIAP).
+
 ## [1.1.0-dev.47] — 2026-12-12
 
 ### Corrigido

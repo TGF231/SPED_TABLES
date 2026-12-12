@@ -94,7 +94,7 @@ agrupa as rotinas pela etapa do trabalho:
 A função que não vale para o leiaute aberto **some** do menu, em vez de ficar
 cinza. Os **XMLs são lidos uma vez por arquivo**: a primeira função que precisa
 deles pergunta de onde vêm, e as seguintes reaproveitam o mesmo lote — para
-trocar de pasta, *Ferramentas → XMLs do período*.
+trocar de pasta, *Ferramentas → XMLs → Escolher os XMLs do período*.
 
 **Todas as janelas são soltas.** Conferências, prévias, diagnóstico, rotinas e
 avisos de resultado abrem sem bloquear o resto: dá para clicar na grade, abrir
@@ -119,11 +119,14 @@ abre ele pergunta o modo; depois, **Configurações → Modo de execução…** 
 | **Full System** | apuração de várias empresas (o padrão e o comportamento de sempre) | várias | sim |
 
 No **Quick Support** a tela é feita das ferramentas: abra (ou solte) o
-SPED e cada ferramenta que vale para ele aparece num cartão, agrupado pela
-etapa — Conferir, Corrigir, Recalcular, Gerar. A ferramenta abre ali mesmo,
+SPED e cada ferramenta que vale para ele aparece num cartão, agrupado pelo
+assunto — XMLs, ICMS Direto, PIS/COFINS Direto, Empresa e regime,
+Cadastros, Notas, Inventário —, com o que ela faz ao passar o mouse. O
+*Guia das ferramentas*, na barra, traz o catálogo inteiro e o que ainda
+está em construção. A ferramenta abre ali mesmo,
 cobrindo a tela, com *Voltar às ferramentas* no alto, e o resultado aparece
 embaixo; *Ver registros* mostra a grade. Nada é cadastrado: a empresa sai do próprio arquivo, e o regime
-ajustado em *Empresa e rotinas* vale só enquanto ele está aberto. As telas
+ajustado em *Dados da empresa e regime de tributação* vale só enquanto ele está aberto. As telas
 próprias do Companion e do Full System chegam nas versões seguintes
 (`docs/superpowers/plans/`).
 
@@ -293,7 +296,7 @@ correspondente.
 > **Em desenvolvimento.** Falta o ensaio no PVA do arquivo gerado pela tela
 > e um mês real com CT-e — ver ROADMAP 4.4.
 
-**Ferramentas → Gerar → SPED a partir dos XMLs…** gera o **EFD
+**Ferramentas → XMLs → Gerar o SPED do mês a partir dos XMLs…** gera o **EFD
 ICMS/IPI** e o **EFD Contribuições** de um período só com os XMLs de
 entradas e saídas (NF-e 55, NFC-e 65, CT-e 57 e eventos de cancelamento).
 Funciona sem arquivo aberto.
@@ -321,7 +324,7 @@ credor anterior do ICMS vem da memória ou do campo da tela.
 
 ### ICMS próprio nas compras com ST
 
-*Ferramentas → Corrigir → Zerar ICMS próprio das compras com ST* trata as entradas com
+*Ferramentas → ICMS Direto → Tirar o crédito de ICMS das compras com ST* trata as entradas com
 CFOP 1403/2403 e CST x10/x70 que trazem base, alíquota ou valor de ICMS: o
 ICMS dessa mercadoria já foi retido por substituição tributária, e crédito
 não cabe. A função mostra quantos itens e quanto de crédito; confirmado,
@@ -342,7 +345,7 @@ o analítico e conferir o que a soma não fechar.
 
 ### Regenerar entradas pelos XMLs
 
-*Ferramentas → Gerar → Regenerar entradas pelos XMLs* refaz as notas de entrada do arquivo
+*Ferramentas → XMLs → Refazer as notas de compra a partir dos XMLs* refaz as notas de entrada do arquivo
 aberto (C100, C170 e C190) a partir dos XMLs, de uma pasta ou do banco do
 ERP. Quantidades, valores e impostos vêm do XML; **como** a empresa
 escritura cada produto (código próprio, CFOP de entrada, CST, crédito,
@@ -379,7 +382,7 @@ da empresa, **só para leitura**. A configuração tem duas partes:
 
 Com a conexão pronta:
 
-- *Ferramentas → Corrigir → Atualizar 0200 (produtos) pelo ERP* e *Atualizar 0150
+- *Ferramentas → Cadastros → Atualizar produtos pelo ERP (0200)* e *Atualizar 0150
   (participantes) pelo ERP* mostram o que mudaria, campo a campo, antes de
   gravar;
 - *Importar inventário* ganha o botão *Ler do ERP…* (estoque na data);
@@ -405,7 +408,7 @@ use `"trabalhadores": N` no `configuracao.json` da pasta de dados.
 > pelo PVA (faltam os XMLs de um mês real), então ela não entra numa versão de
 > release até isso acontecer — ver ROADMAP.
 
-**Ferramentas → Gerar → C175 consolidado pelos XMLs…** lê uma pasta de XMLs de
+**Ferramentas → XMLs → Montar o resumo da NFC-e pelos XMLs (C175)…** lê uma pasta de XMLs de
 NFC-e (modelo 65) e gera os registros **C175** dos documentos correspondentes:
 
 - **Vínculo** XML ↔ C100 pelas tags **mod + série + nNF** (lidas de dentro de
@@ -424,7 +427,7 @@ do fornecedor e a entrada do comprador, mas a ordem do item se mantém).
 
 ### Alterar CST e alíquotas de PIS/COFINS
 
-**Ferramentas → Corrigir → Alterar CST e alíquotas de PIS/COFINS…** (EFD
+**Ferramentas → PIS/COFINS Direto → Trocar CST e alíquota de PIS/COFINS em lote…** (EFD
 Contribuições) troca o CST e as alíquotas de PIS/COFINS dos itens (C170 e, nas
 saídas, C175), decide a base de cálculo e recalcula **VL_PIS**, **VL_COFINS** e
 os totais dos **C100**. Substitui o antigo *Trocar alíquotas*.
@@ -446,7 +449,7 @@ o aviso oferece *Recalcular bloco M*, porque a apuração continua a de antes.
 
 ### Datas e extemporâneos pelos XMLs
 
-**Ferramentas → Corrigir → Datas e extemporâneos pelos XMLs…** confere a
+**Ferramentas → XMLs → Corrigir datas e notas de outro mês pelos XMLs…** confere a
 `DT_DOC` (e, na saída, a `DT_E_S`) de cada C100 com o XML de mesma chave —
 a pasta escolhida entra com as subpastas. A NFC-e emitida em contingência e
 autorizada no mês seguinte é o caso típico: o ERP a escritura no mês da
@@ -467,7 +470,7 @@ que é apuração e o que é extra-apuração — confira o E116.
 
 ### Alterar datas de emissão/saída (C100)
 
-**Ferramentas → Corrigir → Alterar datas emissão/saída (C100)…** seleciona documentos por
+**Ferramentas → Notas → Alterar datas de emissão e de entrada/saída…** seleciona documentos por
 um **intervalo de datas** (avaliado sobre a data de entrada/saída *DT_E_S* ou a
 de emissão *DT_DOC*), podendo restringir por **tipo de movimento** (entrada/saída)
 e por **modelo** (campo *Somente modelos*, ex.: `55, 65`; em branco, todos). Nos
@@ -480,7 +483,7 @@ formato do arquivo (DDMMAAAA).
 
 ### Conferir itens (NF-e modelo 55) com os XMLs
 
-**Ferramentas → Conferir → Itens com XMLs…** compara cada item dos
+**Ferramentas → XMLs → Comparar os itens das notas com os XMLs…** compara cada item dos
 XMLs de compra com o **C170** correspondente do SPED, usando o mesmo motor de
 vínculo (`xml_fiscal.vincular`) — aqui no nível de item, pela chave
 **mod + série + nNF + nItem**.
@@ -527,7 +530,7 @@ comuns e pode ser ajustado à realidade da empresa.
 
 ### Conferir C190 (ICMS) com os XMLs
 
-**Ferramentas → Conferir → C190 (ICMS) com XMLs…** compara o
+**Ferramentas → XMLs → Comparar o resumo de ICMS com os XMLs (C190)…** compara o
 analítico **C190** com os XMLs, tanto nas entradas quanto nas saídas.
 
 O ponto delicado é o agrupamento: numa compra, o CFOP do XML é o de **saída do
@@ -557,7 +560,7 @@ documentos com itens.
 
 ### Recalcular ICMS dos itens (C170)
 
-**Ferramentas → Recalcular → ICMS dos itens…** fecha o fluxo de
+**Ferramentas → ICMS Direto → Recalcular o ICMS de cada item (C170)…** fecha o fluxo de
 correção pelo **Modo Relatório**: você corrige alíquota, base ou CST direto na
 grade — que já grava no registro — e pede o recálculo para os campos derivados
 voltarem a bater.
@@ -603,7 +606,7 @@ coerente, sem somar grupo por grupo na mão.
 
 Dois registros de totais com a mesma chave no mesmo documento — dois C175
 da mesma NFC-e com o mesmo CFOP, CST e alíquotas, por exemplo — o PVA
-recusa. **Ferramentas → Corrigir → Fundir registros de chave repetida…**
+recusa. **Ferramentas → Notas → Juntar resumos repetidos na mesma nota…**
 mostra cada grupo e funde os que podem ser fundidos: o primeiro fica com a
 soma dos valores e das quantidades, os outros saem, e os totais do
 documento e da apuração não mudam. A chave é a que o leiaute declara para
@@ -737,8 +740,8 @@ tem com o que comparar — sem a 4.3.10, produtos como o sabonete (NCM
 
 ### Corrigir CST de entrada pelo NCM (EFD Contribuições)
 
-No diálogo **Ferramentas → Conferir → CST por NCM (tabelas
-RFB)…**, o botão **Corrigir entradas sem crédito** retira o crédito dos itens
+No diálogo **Ferramentas → PIS/COFINS Direto → Conferir o CST de
+PIS/COFINS pelo NCM…**, o botão **Corrigir entradas sem crédito** retira o crédito dos itens
 de **entrada** cujo NCM não o admite — monofásicos e alíquota zero não geram
 crédito na revenda.
 
@@ -757,7 +760,7 @@ de rotinas por regime, com a mesma implementação.
 
 ### Recalcular C190 com redução de base zerada (em massa)
 
-**Ferramentas → Recalcular → C190 (analítico) em massa…**
+**Ferramentas → ICMS Direto → Refazer o resumo de ICMS das notas (C190)…**
 refaz o analítico dos documentos em que algum C190 tem CST terminado em **20**
 ou **70** e o `VL_RED_BC` em branco — erro que o PVA acusa. Só esses documentos
 são tocados: refazer o analítico que já está certo seria substituir registro
@@ -778,8 +781,8 @@ grupo que o apontou.
 Na **entrada com CST 070** o ICMS veio por substituição e a empresa não
 escritura base própria: a redução de base não sai do arquivo, e o
 recálculo em massa a deixa zerada (o PVA acusa `MSG_CST_ICMS_RED_BC`).
-**Ferramentas → Corrigir → Redução de base do C190 pelos XMLs de
-compra…** lê os XMLs das compras, casa cada C170 com o item do XML pelo
+**Ferramentas → XMLs → Calcular a redução de base das compras pelos
+XMLs…** lê os XMLs das compras, casa cada C170 com o item do XML pelo
 número (conferindo o valor) e grava no C190 o que não foi tributado: a
 operação menos a **base reduzida** do XML ou, quando a base vem zerada, a
 operação × o **percentual de redução** (`pRedBC`). Serve o XML autorizado
@@ -793,7 +796,7 @@ quando um único C100 serve.
 > ensaio no PVA — ver ROADMAP.
 
 A NFC-e não tem C170 no EFD ICMS/IPI, e sem itens o recálculo em massa não
-tinha de onde refazer o analítico. O fluxo, em **Ferramentas → Gerar** e **Recalcular**, tem três passos
+tinha de onde refazer o analítico. O fluxo, em **Ferramentas → XMLs** e **ICMS Direto**, tem três passos
 (o aviso de cada um traz o botão do seguinte):
 
 1. **Gerar C170 fictícios da NFC-e (65) com XMLs…** — escolha a pasta com os
@@ -813,7 +816,7 @@ antes de gravar.
 
 ### Itens do 0200 sem referência
 
-**Ferramentas → Conferir → Itens do 0200 sem referência…** aplica a regra do Guia
+**Ferramentas → Cadastros → Produtos cadastrados que nenhuma nota usa…** aplica a regra do Guia
 Prático: *"Não informar item, se não referenciado em pelo menos um dos demais
 blocos."* Varre o arquivo inteiro atrás de cada código do cadastro, lista os que
 ninguém cita e remove sob confirmação.
@@ -836,7 +839,7 @@ errar, feche o arquivo sem salvar.
 
 ### Preencher conta contábil (COD_CTA)
 
-**Ferramentas → Corrigir → Preencher conta contábil (COD_CTA)…** resolve o erro
+**Ferramentas → Cadastros → Preencher a conta contábil que falta…** resolve o erro
 *"O campo é obrigatório para EFD ICMS/IPI com Perfil igual a 'A' ou 'B'"* no
 **H010** — e em qualquer outro registro que tenha o campo.
 
@@ -856,7 +859,7 @@ aparecem num seletor.
 
 ### Recalcular o bloco M (EFD Contribuições)
 
-**Ferramentas → Recalcular → Bloco M (apuração PIS/COFINS)…** refaz a
+**Ferramentas → PIS/COFINS Direto → Refazer a apuração de PIS/COFINS do mês (bloco M)…** refaz a
 apuração a partir dos documentos: as contribuições (M200/M210 e
 M600/M610) pelas receitas tributadas de saída, e os **créditos** (M100/M105 e
 M500/M505) pelas entradas — um grupo por alíquota, com a natureza da base
@@ -1116,7 +1119,7 @@ informação fiscal, não formatação.
 
 ### Preencher COD_GEN pelo NCM (0200)
 
-**Ferramentas → Corrigir → Preencher COD_GEN pelo NCM (0200)…** preenche o
+**Ferramentas → Cadastros → Preencher o gênero do produto pelo NCM…** preenche o
 gênero do item a partir do próprio NCM — são os **dois primeiros dígitos**
 (Tabela 4.2.1). Como é derivável, não depende de a planilha trazer a coluna, e
 não erra o zero à esquerda: o NCM é normalizado antes do corte.
@@ -1190,7 +1193,7 @@ itens), validar valor a valor exige um artifício. O fluxo, em **Ferramentas**
 
 ### Importar inventário (bloco H) de planilha
 
-**Ferramentas → Corrigir → Importar inventário (bloco H) de planilha ou ERP…** lê
+**Ferramentas → Inventário → Importar o inventário de estoque (bloco H)…** lê
 uma planilha **XLSX** ou **CSV** com o inventário e gera os registros do bloco H:
 **H001** (com movimento), **H005** (data, motivo e valor total), um **H010** por
 item — com unidade, quantidade, valor unitário, valor total, indicador de
@@ -1241,7 +1244,7 @@ descrição, unidade, tipo e NCM da planilha) e os existentes **não são
 duplicados**; unidades ainda não declaradas geram registros **0190**.
 
 ### Verificar CST por NCM (tabelas da RFB)
-**Ferramentas → Conferir → CST por NCM (tabelas RFB)…**
+**Ferramentas → PIS/COFINS Direto → Conferir o CST de PIS/COFINS pelo NCM…**
 classifica cada item **C170** pelo NCM e aponta CST de PIS/COFINS incoerentes,
 separando entradas e saídas. A classificação usa as tabelas oficiais do
 EFD-Contribuições: **produtos de alíquota zero** (CST 06) e **monofásicos**.
@@ -1350,7 +1353,7 @@ clientes.
 
 ### Configuração por empresa e rotinas de correção
 
-**Ferramentas → Corrigir → Empresa e rotinas…** abre o cadastro da empresa do
+**Ferramentas → Empresa e regime → Dados da empresa e regime de tributação…** abre o cadastro da empresa do
 arquivo (identificada pelo **CNPJ do registro 0000**) e as rotinas que
 dependem dele — nos dois leiautes.
 
