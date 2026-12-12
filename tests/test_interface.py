@@ -664,6 +664,30 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_cartoes_tem_a_mesma_altura_e_cabem_o_nome(self):
+        # o nome de duas linhas deixava cartões da mesma linha com alturas
+        # diferentes (72 e 85 px): o sizeHint do rótulo com quebra de
+        # linha não usa a largura real do cartão
+        from sped_tables.interface.cartao_ferramenta import CartaoFerramenta
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, icms_basico())
+            j.show()
+            _esperar()
+            cartoes = list(j.tela_inicial.botoes.values())
+            alturas = {c.height() for c in cartoes}
+            self.assertEqual(len(alturas), 1, alturas)
+            for c in cartoes:
+                m = c.layout().contentsMargins()
+                largura = CartaoFerramenta.LARGURA - m.left() - m.right()
+                self.assertGreaterEqual(
+                    c.height(), c.lbl_nome.heightForWidth(largura)
+                    + m.top() + m.bottom(), c.lbl_nome.text())
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_voltar_fecha_a_ferramenta_e_mostra_os_cartoes(self):
         with PastaTemporaria() as p, mock.patch.dict(
                 os.environ, {"SPED_TABLES_DADOS": p,

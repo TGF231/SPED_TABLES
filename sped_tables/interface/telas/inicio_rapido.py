@@ -235,6 +235,13 @@ class InicioRapido(QWidget):
                 self.botoes[a.atributo] = c
             self.coluna_etapas.addLayout(grade)
         self.coluna_etapas.addStretch(1)
+        # todos da mesma altura, a do nome mais comprido: a grade não fica
+        # serrilhada
+        if self.botoes:
+            altura = max(c.altura_do_conteudo()
+                         for c in self.botoes.values())
+            for c in self.botoes.values():
+                c.setFixedHeight(altura)
 
     # --------------------------------------------------------------- dados
     def recarregar(self):

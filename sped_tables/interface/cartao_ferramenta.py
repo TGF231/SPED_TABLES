@@ -38,6 +38,16 @@ class CartaoFerramenta(QFrame):
         v.addWidget(self.lbl_nome)
         v.addStretch(1)
 
+    def altura_do_conteudo(self):
+        """A altura que o nome pede na largura real do cartão (o sizeHint
+        do rótulo com quebra de linha usa uma largura de palpite)."""
+        self.ensurePolished()
+        self.lbl_nome.ensurePolished()
+        m = self.layout().contentsMargins()
+        largura = self.LARGURA - m.left() - m.right()
+        return max(self.ALTURA, self.lbl_nome.heightForWidth(largura)
+                   + m.top() + m.bottom())
+
     def mouseReleaseEvent(self, evento):
         if evento.button() == Qt.MouseButton.LeftButton \
                 and self.rect().contains(evento.position().toPoint()) \

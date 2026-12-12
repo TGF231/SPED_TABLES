@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.0-dev.47] — 2026-12-12
+
+### Corrigido
+
+- **Cartões das ferramentas com alturas diferentes** (Quick). O cartão de
+  nome com duas linhas saía mais alto que os outros da mesma linha, e a
+  grade ficava serrilhada. Agora todos têm a altura que o nome mais
+  comprido pede.
+
 ## [1.1.0-dev.46] — 2026-12-12
 
 ### Alterado
