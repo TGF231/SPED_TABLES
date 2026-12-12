@@ -272,3 +272,20 @@ def _copiar(doc, origem, pai, depois):
     for f in sorted(origem.filhos, key=lambda x: x.ordem):
         ant = _copiar(doc, f, novo, ant)
     return novo
+
+
+def so_das_chaves(plano, chaves):
+    """Cópia do plano que refaz só as notas de `chaves` (as escolhidas na
+    comparação com os XMLs). O cadastro gerado fica inteiro: o que as notas
+    restantes não usam é inofensivo, e o que usam não pode faltar."""
+    gerado = plano.gerado
+    i = gerado._ix("C100", "CHV_NFE") if gerado is not None else None
+
+    def chave(c100):
+        return "" if i is None else (c100.valor(i) or "").strip()
+
+    novo = copy.copy(plano)
+    novo.substituir = [(a, g) for a, g in plano.substituir
+                       if chave(g) in chaves]
+    novo.incluir = [g for g in plano.incluir if chave(g) in chaves]
+    return novo

@@ -159,5 +159,68 @@ class TestComparar(unittest.TestCase):
         self.assertTrue(c.avisos)
 
 
+
+class TestCorrigir(unittest.TestCase):
+    def _doc_e_xml(self):
+        doc = _doc(icms_basico())
+        xml = nfe_xml(itens=[{"vICMS": "2.00"}, {"CST": "20"}, {}],
+                      dhemi="2026-08-03T10:00:00-03:00")
+        return doc, xml, empresas.empresa_do_arquivo(doc)
+
+    def test_corrigir_seguras_aplica_e_some(self):
+        doc, xml, emp = self._doc_e_xml()
+        res = cx.corrigir_seguras(doc, _nfes(xml), emp)
+        self.assertEqual(res.aplicadas[cx.ITENS], 1)
+        self.assertEqual(res.aplicadas[cx.DATAS], 1)
+        self.assertEqual((res.parou_em, res.erro), ("", ""))
+        c = cx.comparar(doc, _nfes(xml), emp)
+        self.assertEqual(c.seguras(), [])
+        self.assertTrue([d for d in c.da_secao(cx.ITENS)
+                         if d.campo.startswith("CST")])
+
+    def test_ordem_fixa_datas_antes_de_itens(self):
+        doc, xml, emp = self._doc_e_xml()
+        ordem = []
+        datas = conferencia.corrigir_datas_pelo_xml
+        itens = conferencia.corrigir_pelo_xml
+        with mock.patch.object(conferencia, "corrigir_datas_pelo_xml",
+                               lambda *a: ordem.append("datas") or datas(*a)), \
+                mock.patch.object(conferencia, "corrigir_pelo_xml",
+                                  lambda *a: ordem.append("itens") or itens(*a)):
+            cx.corrigir_seguras(doc, _nfes(xml), emp)
+        self.assertEqual(ordem, ["datas", "itens"])
+
+    def test_correcao_recusada_para_e_diz_onde(self):
+        from sped_tables.dominio.sped_model import CamposInvalidos
+        doc, xml, emp = self._doc_e_xml()
+
+        def recusa(*_a):
+            raise CamposInvalidos([])
+        with mock.patch.object(conferencia, "corrigir_pelo_xml", recusa):
+            res = cx.corrigir_seguras(doc, _nfes(xml), emp)
+        self.assertEqual(res.parou_em, cx.ITENS)
+        self.assertTrue(res.erro)
+        self.assertEqual(res.aplicadas[cx.DATAS], 1)
+        self.assertEqual(cx.comparar(doc, _nfes(xml), emp).da_secao(cx.DATAS),
+                         [])
+
+    def test_corrigir_regime_so_as_selecionadas(self):
+        recebidas = []
+        falsa = rotinas.Rotina(
+            id="falsa", nome="Falsa", descricao="", layouts=("ICMS",),
+            verificar=lambda doc, emp: [],
+            corrigir=lambda doc, emp, oc: recebidas.extend(oc))
+        doc = _doc(icms_basico())
+        o1, o2 = object(), object()
+        difs = [cx.Diferenca(cx.REGIME, "", "", "", "", "", cx.NO_ARQUIVO,
+                             "", "", False, None, o, "falsa")
+                for o in (o1, o2)]
+        with mock.patch.object(rotinas, "ROTINAS", [falsa]):
+            res = cx.corrigir(doc, empresas.empresa_do_arquivo(doc),
+                              difs[:1])
+        self.assertEqual(recebidas, [o1])
+        self.assertEqual(res.aplicadas[cx.REGIME], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

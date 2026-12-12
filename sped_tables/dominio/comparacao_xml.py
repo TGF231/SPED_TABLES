@@ -28,7 +28,8 @@ from dataclasses import dataclass, field
 
 from sped_tables.dominio import conferencia
 from sped_tables.dominio import rotinas
-from sped_tables.dominio.sped_model import _fmt_aliq, _fmt_val
+from sped_tables.dominio.sped_model import (EntradaInvalida, _fmt_aliq,
+                                           _fmt_val)
 
 NOTAS = "notas"
 ITENS = "itens"
@@ -295,3 +296,82 @@ def comparar(doc, nfes, empresa, correlacoes=None, classificador=None):
         diferencas += _reducao(doc, nfes)
     diferencas += regime
     return Comparacao(diferencas, secoes, avisos, len(nfes))
+
+
+# ------------------------------------------------------------ correção
+
+# a ordem do "corrigir o que é seguro": a data muda a situação do documento
+# (extemporâneo) antes de o item ser tocado, e a redução depende do C190 que
+# os itens corrigidos não alteram
+ORDEM_SEGURA = (DATAS, ITENS, REDUCAO)
+
+
+@dataclass
+class Correcao:
+    aplicadas: dict = field(default_factory=dict)
+    parou_em: str = ""
+    erro: str = ""
+
+
+def _aplicar_secao(doc, empresa, secao, difs):
+    """Aplica as diferenças de uma seção pela função de correção da
+    conferência que as achou. Devolve quantas foram gravadas."""
+    origens = [d.origem for d in difs]
+    if secao == ITENS:
+        res = conferencia.corrigir_pelo_xml(doc, origens)
+        return sum(res["campos"].values())
+    if secao == DATAS:
+        n, _docs = conferencia.corrigir_datas_pelo_xml(doc, origens)
+        return n
+    if secao == REDUCAO:
+        return conferencia.corrigir_reducao_c190(doc, origens) or 0
+    if secao == REGIME:
+        por_id = {r.id: r for r in rotinas.ROTINAS}
+        n = 0
+        for rid in dict.fromkeys(d.rotina for d in difs):
+            r = por_id.get(rid)
+            if r is None or r.corrigir is None:
+                continue
+            escolhidas = [d.origem for d in difs if d.rotina == rid]
+            r.corrigir(doc, empresa, escolhidas)
+            n += len(escolhidas)
+        return n
+    return 0        # notas e C190 não se corrigem linha a linha
+
+
+def corrigir(doc, empresa, diferencas):
+    """Aplica as diferenças escolhidas, seção a seção, na ordem segura e o
+    regime por último. Notas e C190 não têm correção por linha."""
+    res = Correcao()
+    for secao in ORDEM_SEGURA + (REGIME,):
+        difs = [d for d in diferencas if d.secao == secao]
+        if not difs:
+            continue
+        try:
+            res.aplicadas[secao] = _aplicar_secao(doc, empresa, secao, difs)
+        except EntradaInvalida as exc:
+            res.parou_em, res.erro = secao, str(exc)
+            break
+    return res
+
+
+def corrigir_seguras(doc, nfes, empresa, correlacoes=None,
+                     classificador=None):
+    """O "corrigir o que é seguro": em `ORDEM_SEGURA`, compara de novo (o
+    que a seção anterior gravou muda o que a seguinte encontra) e aplica
+    as seguras daquela seção. Para na primeira correção recusada; o que já
+    foi gravado fica, e `parou_em`/`erro` dizem onde parou."""
+    res = Correcao()
+    for secao in ORDEM_SEGURA:
+        if secao not in secoes_do_leiaute(doc.layout):
+            continue
+        c = comparar(doc, nfes, empresa, correlacoes, classificador)
+        difs = [d for d in c.da_secao(secao) if d.segura]
+        if not difs:
+            continue
+        try:
+            res.aplicadas[secao] = _aplicar_secao(doc, empresa, secao, difs)
+        except EntradaInvalida as exc:
+            res.parou_em, res.erro = secao, str(exc)
+            break
+    return res

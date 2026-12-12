@@ -65,6 +65,19 @@ class TestRegenerarIcms(unittest.TestCase):
         self.assertIn("|9900|C100|2|", self.doc.gerar_texto())
         self.assertEqual(len(_linhas(self.doc, "0200")), 4)
 
+    def test_so_das_chaves(self):
+        """A comparação refaz só as notas escolhidas."""
+        lote = _lote(
+            nfe_xml(itens=[{}, {"vProd": "12.00", "vBC": "12.00",
+                                "vICMS": "2.16"}, {}]),
+            nfe_xml(nnf="124", chave=CHAVE_2, itens=[{"cProd": "P9"}]))
+        plano = regeneracao.planejar(self.doc, lote)
+        so = regeneracao.so_das_chaves(plano, {CHAVE_1})
+        self.assertEqual((len(so.substituir), len(so.incluir)), (1, 0))
+        so = regeneracao.so_das_chaves(plano, {CHAVE_2})
+        self.assertEqual((len(so.substituir), len(so.incluir)), (0, 1))
+        self.assertEqual(len(plano.incluir), 1)        # o original fica
+
     def test_nota_sem_xml_fica_e_item_invalido_barra_a_nota(self):
         # nota de outro fornecedor, CFOP e CST nunca vistos, sem correlação
         nova = nfe_xml(nnf="999", chave=CHAVE_3, cfop="6403",
