@@ -41,6 +41,14 @@ class TestCartaoFerramenta(unittest.TestCase):
             QTest.keyClick(self.c, tecla)
         self.assertEqual(len(self.emitidos), 3)
 
+    def test_tecla_segurada_nao_repete(self):
+        from PyQt6.QtCore import QEvent
+        from PyQt6.QtGui import QKeyEvent
+        ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return,
+                       Qt.KeyboardModifier.NoModifier, "", True)
+        self.c.keyPressEvent(ev)
+        self.assertEqual(self.emitidos, [])
+
     def test_desabilitado_nao_emite(self):
         self.c.setEnabled(False)
         QTest.mouseClick(self.c, Qt.MouseButton.LeftButton)

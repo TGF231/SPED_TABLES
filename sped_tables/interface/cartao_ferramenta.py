@@ -48,6 +48,10 @@ class CartaoFerramenta(QFrame):
         super().mouseReleaseEvent(evento)
 
     def keyPressEvent(self, evento):
+        # tecla segurada não repete a ferramenta (recálculo sem diálogo)
+        if evento.key() in _TECLAS and evento.isAutoRepeat():
+            evento.accept()
+            return
         if evento.key() in _TECLAS and self.isEnabled():
             self.clicado.emit()
             evento.accept()

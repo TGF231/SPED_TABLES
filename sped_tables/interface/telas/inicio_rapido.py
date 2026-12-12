@@ -19,7 +19,7 @@ página da ferramenta aqui dentro, e o aviso de resultado vira o toast.
 from PyQt6.QtCore import (QEasingCurve, QEvent, QPoint, QPropertyAnimation,
                           QRect, Qt, QTimer)
 from PyQt6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QPushButton,
+    QApplication, QFrame, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -274,6 +274,16 @@ class InicioRapido(QWidget):
         self.lbl_ferramenta.setText(dlg.windowTitle())
         self.paginas.setCurrentWidget(self.pag_ferramenta)
         self.janela.mostrar_ferramentas()
+        # o foco entra na ferramenta (aberta pelo menu ou pela barra ele
+        # ficaria fora, e o Esc não voltaria)
+        foco = QApplication.focusWidget()
+        if foco is None or not dlg.isAncestorOf(foco):
+            w = dlg.nextInFocusChain()
+            while w is not dlg and not (
+                    dlg.isAncestorOf(w) and w.isVisible() and w.isEnabled()
+                    and w.focusPolicy() & Qt.FocusPolicy.TabFocus):
+                w = w.nextInFocusChain()
+            w.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _tirar(self, dlg):
         if self.area_painel.indexOf(dlg) >= 0:

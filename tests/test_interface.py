@@ -680,6 +680,26 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_ferramenta_aberta_pelo_menu_recebe_o_foco_e_esc_volta(self):
+        from PyQt6.QtTest import QTest
+        from PyQt6.QtCore import Qt
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            tela = j.tela_inicial
+            j.show()
+            j.act_alterar_pis_cofins.trigger()
+            _esperar()
+            dlg = j._janelas["DialogoAlterarPisCofins"]
+            foco = QApplication.focusWidget()
+            self.assertTrue(foco is dlg or dlg.isAncestorOf(foco))
+            QTest.keyClick(foco, Qt.Key.Key_Escape)
+            self.assertIs(tela.paginas.currentWidget(), tela.pag_arquivo)
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_ferramenta_sobre_ferramenta_volta_para_a_de_baixo(self):
         from PyQt6.QtWidgets import QDialog
         with PastaTemporaria() as p, mock.patch.dict(
