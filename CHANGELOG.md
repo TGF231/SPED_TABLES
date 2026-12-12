@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.1.0-dev.42] — 2026-12-12
+
+### Mudado
+
+- **Tema MegUI 2.0.** `tema_tokens.py` trocado pelo gerado do MegUI 2.0:
+  raio de 6 px nas marcas, 8 px nos campos, 12 px nos cartões e **pílula**
+  (metade da altura) em todo botão, aba e na ação primária; controles de
+  36 px na densidade normal; barra de título e faixa de 44 px; corpo de
+  14 px. A família passa a Inter / JetBrains Mono; enquanto as fontes não
+  forem empacotadas no executável, vale a reserva (Segoe UI).
+- **Cartões no modelo do megstation.com** (`comum.cartao_com_titulo`):
+  número em mono no alto (`01`), nome em negrito e texto curto. Usados nas
+  etapas do Quick, nos três passos do Companion e na escolha do modo no
+  instalador (um cartão por modo, lado a lado).
+
+### Corrigido
+
+- **Quick sem barra de rolagem horizontal.** Os botões de cada etapa ficavam
+  numa grade de duas colunas mais larga que a coluna, cortados à direita e
+  com rolagem lateral. Agora seguem em fluxo (`interface/fluxo.py`,
+  `LeiauteFluxo`) e quebram linha conforme a largura; a rolagem é só
+  vertical.
+- **Canto inferior direito.** A barra de status desenhava a alça de
+  redimensionar (um quadrado no canto) por cima da moldura própria, que já
+  redimensiona pelas bordas. A alça saiu, nos três modos.
+- **Quick: o lado direito não fica mais vazio** — sem ferramenta aberta,
+  mostra um cartão com a ordem de trabalho (conferir, corrigir, recalcular,
+  validar no PVA).
+
 ## [1.1.0-dev.41] — 2026-12-11
 
 ### Adicionado

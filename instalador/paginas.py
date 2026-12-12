@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 
 from instalador import instalacao
 from sped_tables.dominio import fontes_xml, modos
+from sped_tables.interface.comum import cartao_com_titulo
 
 P_MODO, P_PASTA, P_EMPRESA, P_XMLS, P_ORGANIZACAO, P_RESUMO, P_PRONTO = \
     range(7)
@@ -63,14 +64,20 @@ class PaginaModo(QWizardPage):
         self.setSubTitle("O modo decide o que o programa mostra. Dá para "
                          "trocar depois, reabrindo este instalador.")
         v = QVBoxLayout(self)
+        # um cartão por modo, lado a lado (o cartão do megstation.com)
+        linha = QHBoxLayout()
         self.grupo = QButtonGroup(self)
         self.botoes = {}
-        for modo in modos.MODOS.values():
-            rb = QRadioButton(modo.rotulo)
+        for n, modo in enumerate(modos.MODOS.values(), 1):
+            quadro, interno = cartao_com_titulo("%02d" % n, modo.rotulo,
+                                                modo.descricao)
+            interno.addStretch(1)
+            rb = QRadioButton("Usar este modo")
             self.grupo.addButton(rb)
             self.botoes[modo.id] = rb
-            v.addWidget(rb)
-            v.addWidget(_dica(modo.descricao))
+            interno.addWidget(rb)
+            linha.addWidget(quadro, 1)
+        v.addLayout(linha)
         self.botoes[atual if atual in self.botoes else modos.PADRAO] \
             .setChecked(True)
         v.addStretch(1)

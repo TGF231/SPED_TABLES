@@ -412,6 +412,32 @@ def rolavel(widget):
     return area
 
 
+def cartao_com_titulo(numero, nome, texto=""):
+    """O cartão do megstation.com, a referência da pessoa para os cartões:
+    o número em mono pequeno no alto (`01`), o nome em negrito e, se houver,
+    um texto curto. Devolve `(quadro, leiaute)`: o leiaute já tem o
+    cabeçalho, e o conteúdo do cartão vai embaixo dele."""
+    from sped_tables.interface import tema_tokens as megui
+    e = megui.ESPACO
+    quadro = cartao()
+    lay = QVBoxLayout(quadro)
+    lay.setContentsMargins(e["6"], e["4"], e["6"], e["6"])
+    lay.setSpacing(e["2"])
+    num = QLabel(numero)
+    num.setProperty("role", "cartaoNum")
+    lay.addWidget(num)
+    titulo = QLabel(nome)
+    titulo.setProperty("role", "cartaoNome")
+    titulo.setWordWrap(True)
+    lay.addWidget(titulo)
+    if texto:
+        sub = QLabel(texto)
+        sub.setProperty("role", "cartaoTexto")
+        sub.setWordWrap(True)
+        lay.addWidget(sub)
+    return quadro, lay
+
+
 def cartao_de_numero(legenda, numero="—"):
     """Cartão com um número em destaque e a legenda embaixo. Devolve
     `(quadro, rótulo do número, rótulo da legenda)`."""

@@ -76,6 +76,9 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         self.tabs_bloco.setTabPosition(QTabWidget.TabPosition.North)
         self.tabs_bloco.currentChanged.connect(self._bloco_aberto)
         self.setStatusBar(QStatusBar())
+        # sem a alça do canto: a moldura própria já redimensiona pelas
+        # bordas, e a alça desenhava um quadrado no canto inferior direito
+        self.statusBar().setSizeGripEnabled(False)
         self._habilitar_acoes()
 
         self._montar_modo_topo()

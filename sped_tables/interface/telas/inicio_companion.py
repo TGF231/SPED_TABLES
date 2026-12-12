@@ -22,7 +22,7 @@ from sped_tables.dominio import fontes_xml
 from sped_tables.infra import arquivos as arq_mod
 from sped_tables.infra import cadastro
 from sped_tables.interface import tema_tokens as megui
-from sped_tables.interface.comum import (abrir_janela, cartao,
+from sped_tables.interface.comum import (abrir_janela, cartao, cartao_com_titulo,
                                          em_segundo_plano, informar,
                                          sem_travar)
 from sped_tables.interface.formulario_fontes import EditorFontesXml
@@ -102,23 +102,28 @@ class InicioCompanion(QWidget):
                       "está pronto.")
         dica.setProperty("role", "dica")
         v.addWidget(dica)
-        for n, texto in ((1, "Cadastre a empresa — pelo SPED, por um XML "
-                          "ou pela consulta do CNPJ."),
-                         (2, "Diga onde ficam os XMLs (pastas e/ou banco do "
-                          "ERP)."),
-                         (3, "Pronto: abra o SPED do mês ou gere pelos "
-                          "XMLs.")):
-            quadro = cartao()
-            linha = QHBoxLayout(quadro)
-            rotulo = QLabel("%d. %s" % (n, texto))
-            rotulo.setWordWrap(True)
-            linha.addWidget(rotulo, 1)
+        # os três passos lado a lado, no cartão do megstation.com
+        passos = QHBoxLayout()
+        passos.setSpacing(E["4"])
+        for n, nome, texto in (
+                (1, "Cadastrar a empresa",
+                 "Pelo SPED, por um XML ou pela consulta do CNPJ."),
+                (2, "Dizer onde ficam os XMLs",
+                 "Pastas e/ou banco do ERP; o mesmo documento não entra "
+                 "duas vezes."),
+                (3, "Trabalhar o mês",
+                 "Abrir o SPED do mês ou gerar pelos XMLs.")):
+            quadro, interno = cartao_com_titulo("%02d" % n, nome, texto)
+            interno.addStretch(1)
             if n == 1:
                 self.b_cadastrar = QPushButton("Cadastrar a empresa…")
                 self.b_cadastrar.setProperty("role", "accent")
                 self.b_cadastrar.clicked.connect(self.cadastrar)
-                linha.addWidget(self.b_cadastrar)
-            v.addWidget(quadro)
+                interno.addWidget(self.b_cadastrar, 0,
+                                  Qt.AlignmentFlag.AlignLeft)
+            passos.addWidget(quadro, 1)
+        v.addLayout(passos)
+        v.addStretch(1)
         return pag
 
     def _montar_empresa(self):

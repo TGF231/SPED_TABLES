@@ -323,11 +323,14 @@ os tokens de `tema.atual()` (`ok`, `warn`, `bad`, `info`, `produto`,
 escuro, e `tests/test_tema.py` reprova. Só existe um `setStyleSheet` no
 projeto — o global, em `main()`.
 
-O tema é o **MegUI** (1.1.0-dev.17): `interface/tema_tokens.py` é
+O tema é o **MegUI** (1.1.0-dev.17; **MegUI 2.0** desde a 1.1.0-dev.42):
+`interface/tema_tokens.py` é
 **gerado** pelo gerador do MegUI a partir do `megui.tokens.json` — não se
 edita à mão; tema novo é arquivo novo copiado por cima. Dali vêm as cores dos
-dois temas, a tipografia (Atkinson Hyperlegible Next / IBM Plex Mono, pesos
-400 e 700 só), a escala de espaço, as densidades (multiplicador e altura de
+dois temas, a tipografia (Inter / JetBrains Mono, pesos 400, 600 e 700 —
+as fontes ainda não vão no executável: vale a reserva Segoe UI), os raios
+(`RAIOS`: marca 6, campo 8, cartão 12, pílula = metade da altura em botão,
+aba e ação primária), a escala de espaço, as densidades (multiplicador e altura de
 controle), o raio e as medidas de layout; o `tema.py` monta a `Paleta` e o
 QSS a partir deles, e **nenhuma medida do QSS é literal** (só larguras de
 borda). O que o MegUI ainda não declara fica em `tema._EXTENSAO` — limite de

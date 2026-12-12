@@ -109,9 +109,10 @@ def _de_megui(m):
         on_inverse_surface=m.surface, **_EXTENSAO[m.nome])
 
 
-# raio do cartão e da ação principal — maior que o dos controles, como nos
-# painéis do Figma UI3; fica aqui até entrar no JSON do MegUI
-RAIO_CARTAO = 8
+# MegUI 2.0: cartão 12, campo 8, marca pequena 6 (`RAIO`) e pílula no que
+# se clica (raio = metade da altura, calculado com a densidade)
+RAIO_CARTAO = megui.RAIOS["cartao"]
+RAIO_CAMPO = megui.RAIOS["campo"]
 
 CLARO = _de_megui(megui.CLARO)
 ESCURO = _de_megui(megui.ESCURO)
@@ -235,7 +236,7 @@ QToolButton {
     background: transparent;
     color: $ink_2;
     border: 1px solid transparent;
-    border-radius: ${raio}px;
+    border-radius: ${raio_pilula}px;
     padding: $pad_botao;
     min-height: ${min_controle}px;
 }
@@ -283,7 +284,7 @@ QTabBar::tab {
     background: transparent;
     color: $ink_2;
     border: 1px solid transparent;
-    border-radius: ${raio}px;
+    border-radius: ${raio_pilula}px;
     padding: $pad_aba;
     margin: ${esp_meio}px ${esp_meio}px ${esp_meio}px 0;
 }
@@ -391,6 +392,16 @@ QFrame[role="cartao"] {
     background: $surface; border: 1px solid $border;
     border-radius: ${raio_cartao}px;
 }
+/* o cabeçalho do cartão do megstation.com: número em mono, nome, texto */
+QLabel[role="cartaoNum"] {
+    background: transparent; color: $accent_linha;
+    font-family: $font_mono; font-size: ${dica}px;
+}
+QLabel[role="cartaoNome"] {
+    background: transparent; color: $ink;
+    font-weight: 700; font-size: ${titulo}px;
+}
+QLabel[role="cartaoTexto"] { background: transparent; color: $ink_2; }
 /* o QWidget pinta o fundo da janela: a caixa do campo (comum.campo) fica
    transparente para não abrir uma faixa escura no cartão */
 QWidget[role="campo"] { background: transparent; }
@@ -410,7 +421,7 @@ QPushButton {
     background: transparent;
     color: $ink;
     border: 1px solid $border_2;
-    border-radius: ${raio}px;
+    border-radius: ${raio_pilula}px;
     padding: $pad_botao;
     min-height: ${min_controle}px;
 }
@@ -431,7 +442,7 @@ QPushButton[role="accent"]:disabled {
 QPushButton[role="primario"] {
     background: $accent; color: $on_accent; border: 1px solid $accent;
     font-weight: 700; font-size: ${titulo}px;
-    border-radius: ${raio_cartao}px; padding: ${esp_3}px ${esp_6}px;
+    border-radius: ${raio_pilula_grande}px; padding: ${esp_3}px ${esp_6}px;
 }
 QPushButton[role="primario"]:hover { background: $accent_hover; border-color: $accent_hover; }
 QPushButton[role="primario"]:focus { border: 2px solid $focus; padding: ${esp_3_foco}px ${esp_6}px; }
@@ -470,7 +481,7 @@ QPlainTextEdit, QTextEdit {
     background: $surface_2;
     color: $ink;
     border: 1px solid transparent;
-    border-radius: ${raio}px;
+    border-radius: ${raio_campo}px;
     padding: $pad_campo;
     min-height: ${min_controle}px;
     selection-background-color: $accent_soft;
@@ -492,13 +503,13 @@ QSpinBox::up-button, QDoubleSpinBox::up-button, QDateEdit::up-button,
 QDateTimeEdit::up-button {
     subcontrol-origin: border; subcontrol-position: top right;
     width: ${esp_6}px; border: none; background: transparent;
-    border-top-right-radius: ${raio}px;
+    border-top-right-radius: ${raio_campo}px;
 }
 QSpinBox::down-button, QDoubleSpinBox::down-button, QDateEdit::down-button,
 QDateTimeEdit::down-button {
     subcontrol-origin: border; subcontrol-position: bottom right;
     width: ${esp_6}px; border: none; background: transparent;
-    border-bottom-right-radius: ${raio}px;
+    border-bottom-right-radius: ${raio_campo}px;
 }
 QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
 QDateEdit::up-button:hover, QDateTimeEdit::up-button:hover,
@@ -533,7 +544,7 @@ QComboBox {
     background: $surface_2;
     color: $ink;
     border: 1px solid transparent;
-    border-radius: ${raio}px;
+    border-radius: ${raio_campo}px;
     padding: $pad_campo;
     min-height: ${min_controle}px;
 }
@@ -660,7 +671,11 @@ def valores(paleta=None, densidade_nome=None):
         font_ui=FONT_UI, font_mono=FONT_MONO, fonte=tipo["corpo"]["px"],
         corpo=tipo["corpo"]["px"], dica=tipo["dica"]["px"],
         destaque=tipo["destaque"]["px"], titulo=tipo["titulo"]["px"],
-        raio=megui.RAIO, raio_cartao=RAIO_CARTAO,
+        raio=megui.RAIO, raio_cartao=RAIO_CARTAO, raio_campo=RAIO_CAMPO,
+        # pílula: metade da altura (o Qt não aceita 999 px como o CSS)
+        raio_pilula=controle // 2,
+        raio_pilula_grande=(round(tipo["titulo"]["px"] * tipo["titulo"]
+                                  ["altura"]) + 2 * _esp("3", nome) + 2) // 2,
         esp_3_foco=_esp("3", nome) - 1,
         fonte_celula=tipo["dica"]["px"],
         min_controle=controle - 2 * pads["botao"][0] - 2,

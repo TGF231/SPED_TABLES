@@ -15,13 +15,14 @@ painel aqui dentro, e o aviso de resultado vai para a área de resultado.
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
+    QFrame, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from sped_tables.interface import acoes
+from sped_tables.interface.fluxo import LeiauteFluxo
 from sped_tables.interface import tema_tokens as megui
-from sped_tables.interface.comum import cartao
+from sped_tables.interface.comum import cartao, cartao_com_titulo
 from sped_tables.interface.telas.inicial import TelaInicial
 from sped_tables.version import APP_NAME
 
@@ -30,7 +31,6 @@ ETAPAS = ((acoes.MENU_CONFERIR, "Conferir"),
           (acoes.MENU_CORRIGIR, "Corrigir"),
           (acoes.MENU_RECALCULAR, "Recalcular"),
           (acoes.MENU_GERAR, "Gerar"))
-COLUNAS = 2
 
 
 def _esvaziar(leiaute):
@@ -138,6 +138,9 @@ class InicioRapido(QWidget):
         rolagem = QScrollArea()
         rolagem.setWidgetResizable(True)
         rolagem.setFrameShape(QFrame.Shape.NoFrame)
+        # os botões refluem (LeiauteFluxo): a rolagem é só vertical
+        rolagem.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         rolagem.setMinimumWidth(420)
         conteudo = QWidget()
         rolagem.setWidget(conteudo)
@@ -151,12 +154,27 @@ class InicioRapido(QWidget):
         self.lbl_painel.setProperty("role", "subtitulo")
         lado.addWidget(self.lbl_painel)
         self.area_painel = QStackedWidget()
-        self.painel_vazio = QLabel(
-            "Escolha uma ferramenta: ela abre aqui, e o resultado aparece "
-            "embaixo.")
-        self.painel_vazio.setProperty("role", "dica")
-        self.painel_vazio.setWordWrap(True)
-        self.painel_vazio.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # não existe tela vazia (MegUI): sem ferramenta aberta, o lado
+        # direito diz o que vai aparecer nele e em que ordem trabalhar
+        self.painel_vazio = QWidget()
+        lv = QVBoxLayout(self.painel_vazio)
+        lv.setContentsMargins(0, 0, 0, 0)
+        guia, interno = cartao_com_titulo(
+            "—", "Nenhuma ferramenta aberta",
+            "Escolha uma ferramenta à esquerda: ela abre aqui, ao lado do "
+            "arquivo, e o resultado aparece embaixo.")
+        for passo in (
+                "1. Conferir: compara o arquivo com os XMLs e o cadastro.",
+                "2. Corrigir: cada correção mostra a prévia antes de gravar.",
+                "3. Recalcular: refaz totais e apurações depois das "
+                "correções.",
+                "4. Salvar e abrir no PVA para validar."):
+            lbl = QLabel(passo)
+            lbl.setProperty("role", "cartaoTexto")
+            lbl.setWordWrap(True)
+            interno.addWidget(lbl)
+        lv.addWidget(guia)
+        lv.addStretch(1)
         self.area_painel.addWidget(self.painel_vazio)
         self.area_painel.currentChanged.connect(self._painel_mudou)
         lado.addWidget(self.area_painel, 1)
@@ -168,22 +186,25 @@ class InicioRapido(QWidget):
         _esvaziar(self.coluna_etapas)
         self.botoes = {}
         modo = self.janela.modo.id
+        cartoes = []
         for onde, titulo in ETAPAS:
             lista = [a for a in acoes.visiveis(modo=modo)
                      if a.onde == onde and acoes.aparece(a, layout)
                      and acoes.habilitada(a, layout)]
             if not lista:
                 continue
-            caixa = QGroupBox(titulo)
-            grade = QGridLayout(caixa)
-            grade.setSpacing(E["2"])
-            for n, a in enumerate(lista):
+            caixa, interno = cartao_com_titulo("%02d" % (len(cartoes) + 1),
+                                               titulo)
+            cartoes.append(caixa)
+            grade = LeiauteFluxo(espaco=E["2"])
+            interno.addLayout(grade)
+            for a in lista:
                 b = QPushButton(a.rotulo.rstrip("…").rstrip("."))
                 b.setToolTip(a.rotulo)
                 b.clicked.connect(
                     lambda _m=False, at=a.atributo:
                     getattr(self.janela, at).trigger())
-                grade.addWidget(b, n // COLUNAS, n % COLUNAS)
+                grade.addWidget(b)
                 self.botoes[a.atributo] = b
             self.coluna_etapas.addWidget(caixa)
         self.coluna_etapas.addStretch(1)

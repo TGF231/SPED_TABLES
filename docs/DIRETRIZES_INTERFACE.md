@@ -76,10 +76,15 @@ estilo: é decidida em Python, e `alternar_tema()` remonta as abas.
 
 ## 3. Tipografia
 
-- **Atkinson Hyperlegible Next** na interface (recuo: Segoe UI) e **IBM Plex
-  Mono** em código e numeral de papel `mono` (recuo: Cascadia Mono,
-  Consolas).
-- Quatro corpos: dica 11 px, corpo 13 px, título 17 px, destaque 22 px.
+- **Inter** na interface (recuo: Segoe UI, que é o que aparece enquanto a
+  fonte não for empacotada) e **JetBrains Mono** em código e numeral de
+  papel `mono` (recuo: Cascadia Mono, Consolas). MegUI 2.0, 1.1.0-dev.42.
+- Quatro corpos: dica 12 px, corpo 14 px, título 18 px, destaque 24 px.
+- **Cartão** (`comum.cartao_com_titulo`, o modelo do megstation.com): número
+  em mono no alto (`01`, papel `cartaoNum`), nome em negrito
+  (`cartaoNome`), texto curto (`cartaoTexto`); raio 12. Botões em grupo
+  dentro de área com rolagem usam `fluxo.LeiauteFluxo` — nunca rolagem
+  horizontal.
 - **Dois pesos só**: 400 e 700. Hierarquia por peso e cor antes de tamanho.
 - Sem itálico; `letter-spacing` só no papel `secao`.
 
