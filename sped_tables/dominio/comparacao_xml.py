@@ -1,0 +1,297 @@
+# -*- coding: utf-8 -*-
+"""A comparação geral do arquivo com os XMLs do período.
+
+**Não confere nada por conta própria.** Chama as conferências que já
+existem (`conferencia.*` e as rotinas de regime de `rotinas`) e traduz cada
+achado numa `Diferenca` — seção, nota, item, campo, os dois valores, **de
+que lado está o erro** e se a correção é **segura**. Quem corrige é a mesma
+função de correção de cada conferência: conferir e corrigir continuam sendo
+o mesmo código (regra do projeto).
+
+O lado e a segurança saem das tabelas deste módulo, não de adivinhação:
+
+* **no XML** — o CSOSN do fornecedor do Simples no CST da compra;
+* **no arquivo** — valor, base, alíquota, imposto, data, redução zerada e
+  nota do XML que falta no arquivo: o XML é o documento emitido, e o
+  arquivo tem de refleti-lo;
+* **a conferir** — CFOP e CST de entrada divergentes (escolha de quem
+  escritura, não cópia do XML) e item do arquivo sem item no XML;
+* **sem XML** — nota do arquivo sem XML no lote (pode ser o lote
+  incompleto, não erro).
+
+"Segura" é exatamente o que a correção de hoje aplica sem pedir decisão:
+valores, bases, alíquotas e impostos do item, o CFOP quando a correlação
+aponta um só, as datas e a redução de base. CST nunca.
+"""
+
+from dataclasses import dataclass, field
+
+from sped_tables.dominio import conferencia
+from sped_tables.dominio import rotinas
+from sped_tables.dominio.sped_model import _fmt_aliq, _fmt_val
+
+NOTAS = "notas"
+ITENS = "itens"
+C190 = "c190"
+DATAS = "datas"
+REDUCAO = "reducao"
+REGIME = "regime"
+
+TITULOS = {
+    NOTAS: "Notas",
+    ITENS: "Itens",
+    C190: "Resumo de ICMS (C190)",
+    DATAS: "Datas",
+    REDUCAO: "Redução de base",
+    REGIME: "Regime da empresa",
+}
+_ORDEM = (NOTAS, ITENS, C190, DATAS, REDUCAO, REGIME)
+_SO_ICMS = (C190, REDUCAO)
+
+NO_XML = "no_xml"
+NO_ARQUIVO = "no_arquivo"
+A_CONFERIR = "a_conferir"
+SEM_XML = "sem_xml"
+
+LADOS = {
+    NO_XML: "No XML",
+    NO_ARQUIVO: "No arquivo",
+    A_CONFERIR: "A conferir",
+    SEM_XML: "Sem XML",
+}
+
+# a rotina de regime cujo achado é erro do fornecedor, não do arquivo
+_ROTINAS_DO_XML = {"csosn_cst": NO_XML}
+
+
+def secoes_do_leiaute(layout):
+    """As seções que valem para o leiaute, na ordem da tela. O resumo de
+    ICMS (C190) e a redução de base só existem no EFD ICMS/IPI."""
+    return tuple(s for s in _ORDEM if layout == "ICMS" or s not in _SO_ICMS)
+
+
+@dataclass
+class Diferenca:
+    secao: str
+    nota: str
+    item: str
+    campo: str
+    valor_xml: str
+    valor_arquivo: str
+    lado: str
+    explicacao: str
+    sugestao: str
+    segura: bool
+    uid: object
+    origem: object          # o achado que a função de correção consome
+    rotina: str = ""        # id da rotina (só no regime)
+
+
+@dataclass
+class Comparacao:
+    diferencas: list
+    secoes: tuple
+    avisos: list = field(default_factory=list)
+    xmls: int = 0
+
+    def da_secao(self, secao):
+        return [d for d in self.diferencas if d.secao == secao]
+
+    def seguras(self):
+        return [d for d in self.diferencas if d.segura]
+
+
+# ------------------------------------------------------------ utilidades
+
+def _txt(v):
+    return "" if v is None else conferencia._fmt(v)
+
+
+def _nota(mod, serie, num):
+    mod, serie, num = (str(x or "").strip() for x in (mod, serie, num))
+    return ("%s %s/%s" % (mod, serie, num)).strip()
+
+
+def _nota_c100(doc, c100):
+    return _nota(*(c100.valor(doc._ix("C100", c)) for c in
+                   ("COD_MOD", "SER", "NUM_DOC")))
+
+
+def _sugestao_item(d):
+    if d.sugestao is None or d.sugestao == "":
+        return ""
+    if d.campo == "CFOP":
+        return str(d.sugestao)
+    if d.campo.startswith("ALIQ_"):
+        return _fmt_aliq(d.sugestao)
+    return _fmt_val(d.sugestao)
+
+
+# ------------------------------------------------------------ as seções
+
+def _itens(doc, nfes, correlacoes):
+    """Notas e itens: a conferência de itens nas entradas e nas saídas, no
+    tributo do leiaute aberto. Devolve `(notas, itens)`."""
+    tributo = "ICMS" if doc.layout == "ICMS" else "PIS_COFINS"
+    numericos = {rot for rot, _f, _c, _t in
+                 conferencia.COMPARACOES_POR_TRIBUTO[tributo]}
+    notas, itens = [], []
+    vistos_c100 = set()
+    # o XML sem nota é o que nenhuma das duas conferências casou: cada uma
+    # só procura no seu movimento, e a compra é "sem C100" nas saídas
+    sem_c100 = None
+    for mov in ("entrada", "saida"):
+        r = conferencia.conferir_itens_xml(
+            doc, nfes, movimento=mov, tributo=tributo,
+            correlacoes_cfop=correlacoes, avisar_cfop_sem_regra=False)
+        for d in r["divergencias"]:
+            nota = _nota(d.mod, d.serie, d.nnf)
+            if d.escopo != "item":
+                notas.append(Diferenca(
+                    NOTAS, nota, "", d.campo, _txt(d.valor_xml),
+                    _txt(d.valor_sped), NO_ARQUIVO,
+                    d.obs or "O total da nota no arquivo não é o do XML.",
+                    "", False, d.uid, d))
+                continue
+            sugestao = _sugestao_item(d)
+            if d.campo in numericos and sugestao:
+                lado, segura = NO_ARQUIVO, True
+                expl = "O valor do arquivo não é o do XML."
+            elif d.campo == "CFOP" and sugestao:
+                lado, segura = A_CONFERIR, True
+                expl = "A correlação de CFOP aponta um só CFOP de entrada."
+            else:
+                lado, segura = A_CONFERIR, False
+                expl = ("CST e CFOP de entrada são escolha de quem "
+                        "escritura: confira." if d.campo not in numericos
+                        else "O XML não traz esse valor.")
+            if d.obs:
+                expl = "%s %s" % (expl, d.obs)
+            itens.append(Diferenca(
+                ITENS, nota, str(d.nitem or ""), d.campo, _txt(d.valor_xml),
+                _txt(d.valor_sped), lado, expl, sugestao, segura, d.uid, d))
+        for nfe, it in r["sem_c170"]:
+            itens.append(Diferenca(
+                ITENS, _nota(nfe.mod, nfe.serie, nfe.nnf),
+                str(getattr(it, "nitem", "") or ""), "", "item no XML", "",
+                NO_ARQUIVO, "O item está no XML e falta no arquivo.", "",
+                False, None, (nfe, it)))
+        for c170 in r["sem_xml"]:
+            item = c170.valor(doc._ix("C170", "NUM_ITEM")) or ""
+            nota = _nota_c100(doc, c170.pai) if c170.pai is not None else ""
+            itens.append(Diferenca(
+                ITENS, nota, item, "", "", "item no arquivo", A_CONFERIR,
+                "O item está no arquivo e não no XML.", "", False,
+                c170.uid, c170))
+        ids = {id(n): n for n in r["docs_sem_c100"]}
+        sem_c100 = ids if sem_c100 is None else {
+            k: n for k, n in sem_c100.items() if k in ids}
+        for c100 in r["docs_sem_xml"]:
+            if c100.uid in vistos_c100:
+                continue
+            vistos_c100.add(c100.uid)
+            notas.append(Diferenca(
+                NOTAS, _nota_c100(doc, c100), "", "", "", "nota no arquivo",
+                SEM_XML, "Não há XML desta nota no lote (pode faltar no "
+                "lote, não é necessariamente erro).", "", False, c100.uid,
+                c100))
+    for nfe in (sem_c100 or {}).values():
+        notas.append(Diferenca(
+            NOTAS, _nota(nfe.mod, nfe.serie, nfe.nnf), "", "", "nota no XML",
+            "", NO_ARQUIVO, "A nota está no XML e falta no arquivo.", "",
+            False, None, nfe))
+    return notas, itens
+
+
+def _c190(doc, nfes):
+    r = conferencia.conferir_c190_com_xml(doc, nfes)
+    out = []
+    for d in r["divergencias"]:
+        out.append(Diferenca(
+            C190, _nota(d.mod, d.serie, d.nnf), str(d.nitem or ""), d.campo,
+            _txt(d.valor_xml), _txt(d.valor_sped), NO_ARQUIVO,
+            "O resumo do arquivo não é a soma dos itens do XML: refaça o "
+            "resumo de ICMS das notas.", "", False, d.uid, d))
+    for mod, num, grupo in r["grupos_so_c190"]:
+        out.append(Diferenca(
+            C190, _nota(mod, "", num), grupo, "", "", "grupo no arquivo",
+            NO_ARQUIVO, "O grupo do resumo não tem itens no XML.", "",
+            False, None, (mod, num, grupo)))
+    for mod, num, grupo in r["grupos_so_xml"]:
+        out.append(Diferenca(
+            C190, _nota(mod, "", num), grupo, "", "grupo no XML", "",
+            NO_ARQUIVO, "Os itens do XML formam um grupo que falta no "
+            "resumo.", "", False, None, (mod, num, grupo)))
+    return out
+
+
+def _datas(doc, nfes):
+    out = []
+    for a in conferencia.datas_pelo_xml(doc, nfes):
+        out.append(Diferenca(
+            DATAS, _nota_c100(doc, a["c100"]), "", a["campo"], a["esperado"],
+            a["atual"], NO_ARQUIVO,
+            "A situação do documento passa a extemporânea." if
+            a["campo"] == "COD_SIT" else "A data do arquivo não é a do XML.",
+            a["esperado"], True, a["c100"].uid, a))
+    return out
+
+
+def _reducao(doc, nfes):
+    out = []
+    for a in conferencia.reducao_c190_pelo_xml(doc, nfes):
+        c190 = a["c190"]
+        nota = _nota_c100(doc, c190.pai) if c190.pai is not None else ""
+        out.append(Diferenca(
+            REDUCAO, nota, "", "VL_RED_BC", a["esperado"], a["atual"],
+            NO_ARQUIVO, "A redução de base está zerada; o XML da compra "
+            "diz quanto foi reduzido.", a["esperado"], True, c190.uid, a))
+    return out
+
+
+def _regime(doc, empresa, classificador):
+    """As rotinas de regime da empresa. Devolve `(diferencas, avisos)`."""
+    if empresa is None:
+        return [], ["Sem empresa: o regime não foi conferido."]
+    out, avisos = [], []
+    for r in rotinas.aplicaveis(doc, empresa):
+        if r.requer == "tabelas_ncm" and classificador is None:
+            avisos.append("%s: precisa das tabelas do NCM, ficou de fora."
+                          % r.nome)
+            continue
+        ocorrencias, erro = rotinas.executar(doc, empresa, r,
+                                             classificador=classificador)
+        if erro:
+            avisos.append("%s: %s" % (r.nome, erro))
+            continue
+        lado = _ROTINAS_DO_XML.get(r.id, NO_ARQUIVO)
+        for o in ocorrencias:
+            expl = o.detalhe or r.nome
+            if r.id == "csosn_cst":
+                expl = ("O fornecedor do Simples mandou CSOSN no lugar do "
+                        "CST. %s" % (o.detalhe or "")).strip()
+            out.append(Diferenca(
+                REGIME, o.doc, o.item, o.campo, "", o.atual, lado, expl,
+                o.esperado, False, o.uid, o, r.id))
+    return out, avisos
+
+
+def comparar(doc, nfes, empresa, correlacoes=None, classificador=None):
+    """Compara o arquivo aberto com os XMLs do lote. **Não altera nada.**"""
+    secoes = secoes_do_leiaute(doc.layout)
+    if not nfes:
+        return Comparacao([], secoes,
+                          ["Nenhum XML foi lido para este arquivo."], 0)
+    notas, itens = _itens(doc, nfes, correlacoes)
+    regime, avisos = _regime(doc, empresa, classificador)
+    # o CSOSN que a rotina aponta não aparece de novo como CST do item
+    do_regime = {(d.uid, d.campo) for d in regime}
+    itens = [d for d in itens if (d.uid, d.campo) not in do_regime]
+    diferencas = notas + itens
+    if C190 in secoes:
+        diferencas += _c190(doc, nfes)
+    diferencas += _datas(doc, nfes)
+    if REDUCAO in secoes:
+        diferencas += _reducao(doc, nfes)
+    diferencas += regime
+    return Comparacao(diferencas, secoes, avisos, len(nfes))

@@ -1,0 +1,163 @@
+# -*- coding: utf-8 -*-
+"""A comparação geral do arquivo com os XMLs: uma lista de diferenças por
+seção, com o lado do erro e se a correção é segura (spec
+2026-12-12-comparacao-com-xmls-design)."""
+
+import os
+import unittest
+from unittest import mock
+
+from sped_tables.dominio import comparacao_xml as cx
+from sped_tables.dominio import conferencia, empresas, rotinas, xml_fiscal
+from sped_tables.dominio.sped_model import SpedDocument
+from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico, nfe_xml
+
+
+def _doc(m):
+    with PastaTemporaria() as p:
+        return SpedDocument.carregar(m.gravar(p))
+
+
+def _nfes(*textos):
+    with PastaTemporaria() as p:
+        for i, t in enumerate(textos):
+            with open(os.path.join(p, "n%d.xml" % i), "w",
+                      encoding="utf-8") as fh:
+                fh.write(t)
+        nfes, _erros = xml_fiscal.ler_pasta(p)
+    return nfes
+
+
+def _comparar(doc, *xmls, empresa=None, **k):
+    emp = empresa if empresa is not None else empresas.empresa_do_arquivo(doc)
+    return cx.comparar(doc, _nfes(*xmls), emp, **k)
+
+
+SEM_REGIME = (cx.NOTAS, cx.ITENS, cx.C190, cx.DATAS, cx.REDUCAO)
+
+
+class TestSecoes(unittest.TestCase):
+    def test_secoes_por_leiaute(self):
+        self.assertEqual(cx.secoes_do_leiaute("ICMS"),
+                         (cx.NOTAS, cx.ITENS, cx.C190, cx.DATAS, cx.REDUCAO,
+                          cx.REGIME))
+        self.assertEqual(cx.secoes_do_leiaute("CONTRIB"),
+                         (cx.NOTAS, cx.ITENS, cx.DATAS, cx.REGIME))
+
+    def test_titulos_e_lados(self):
+        self.assertEqual(cx.TITULOS[cx.C190], "Resumo de ICMS (C190)")
+        self.assertEqual(cx.LADOS[cx.NO_XML], "No XML")
+
+
+class TestComparar(unittest.TestCase):
+    def test_nota_igual_nada_a_apontar(self):
+        c = _comparar(_doc(icms_basico()), nfe_xml())
+        for s in SEM_REGIME:
+            self.assertEqual(c.da_secao(s), [], s)
+        self.assertEqual(c.xmls, 1)
+
+    def test_valor_divergente_e_seguro_e_no_arquivo(self):
+        c = _comparar(_doc(icms_basico()),
+                      nfe_xml(itens=[{}, {"vICMS": "2.00"}, {}]))
+        (d,) = [d for d in c.da_secao(cx.ITENS) if d.campo == "VL_ICMS"]
+        self.assertEqual(d.item, "2")
+        self.assertEqual(d.lado, cx.NO_ARQUIVO)
+        self.assertTrue(d.segura)
+        self.assertEqual(d.sugestao, "2,00")
+        self.assertIsInstance(d.origem, conferencia.Divergencia)
+        self.assertIn(d, c.seguras())
+
+    def test_cst_divergente_precisa_de_decisao(self):
+        c = _comparar(_doc(icms_basico()),
+                      nfe_xml(itens=[{"CST": "20"}, {}, {}]))
+        (d,) = [d for d in c.da_secao(cx.ITENS) if d.campo.startswith("CST")]
+        self.assertEqual(d.lado, cx.A_CONFERIR)
+        self.assertFalse(d.segura)
+
+    def test_nota_sem_c100_e_c100_sem_xml(self):
+        c = _comparar(_doc(icms_basico()), nfe_xml(
+            nnf="999",
+            chave="31260811444777000161550010000009991000009990"))
+        lados = sorted(d.lado for d in c.da_secao(cx.NOTAS))
+        self.assertEqual(lados, sorted([cx.NO_ARQUIVO, cx.SEM_XML]))
+        self.assertFalse(any(d.segura for d in c.da_secao(cx.NOTAS)))
+
+    def test_data_divergente_e_segura(self):
+        c = _comparar(_doc(icms_basico()),
+                      nfe_xml(dhemi="2026-08-03T10:00:00-03:00"))
+        (d,) = c.da_secao(cx.DATAS)
+        self.assertEqual(d.campo, "DT_DOC")
+        self.assertEqual((d.valor_xml, d.valor_arquivo),
+                         ("03082026", "05082026"))
+        self.assertEqual(d.lado, cx.NO_ARQUIVO)
+        self.assertTrue(d.segura)
+        self.assertIsInstance(d.origem, dict)
+
+    def test_contagem_igual_a_das_conferencias(self):
+        m = icms_basico()
+        # uma saída sem XML: entra pela conferência de saídas
+        m.reg("C100", IND_OPER="1", IND_EMIT="0", COD_PART="F1",
+              COD_MOD="55", COD_SIT="00", SER="1", NUM_DOC="777",
+              CHV_NFE="31260800000000000000550010000007771000007770",
+              DT_DOC="10082026", DT_E_S="10082026", VL_DOC="10,00")
+        doc = _doc(m)
+        xml = nfe_xml(itens=[{"vICMS": "2.00"}, {"vProd": "11.00"}, {}],
+                      dhemi="2026-08-03T10:00:00-03:00")
+        c = _comparar(doc, xml)
+        nfes = _nfes(xml)
+        esperado = 0
+        for mov in ("entrada", "saida"):
+            r = conferencia.conferir_itens_xml(doc, nfes, movimento=mov,
+                                               tributo="ICMS")
+            esperado += (len([d for d in r["divergencias"]
+                              if d.escopo == "item"])
+                         + len(r["sem_c170"]) + len(r["sem_xml"]))
+        self.assertEqual(len(c.da_secao(cx.ITENS)), esperado)
+        self.assertEqual(len(c.da_secao(cx.DATAS)),
+                         len(conferencia.datas_pelo_xml(doc, nfes)))
+        self.assertTrue(any(d.lado == cx.SEM_XML and d.nota.endswith("777")
+                            for d in c.da_secao(cx.NOTAS)))
+
+    def test_contribuicoes_sem_c190_e_sem_reducao(self):
+        doc = _doc(contrib_basico())
+        c = _comparar(doc, nfe_xml())
+        self.assertNotIn(cx.C190, c.secoes)
+        self.assertNotIn(cx.REDUCAO, c.secoes)
+
+    def test_csosn_vai_para_regime_e_e_do_xml(self):
+        doc = _doc(icms_basico(itens=[
+            {"COD_ITEM": "P1", "CST_ICMS": "101", "ALIQ_ICMS": "0",
+             "VL_BC_ICMS": "0", "VL_ICMS": "0"},
+            {"COD_ITEM": "P2"}, {"COD_ITEM": "P3"}]))
+        c = _comparar(doc, nfe_xml(itens=[{"CSOSN": "101"}, {}, {}]))
+        regime = [d for d in c.da_secao(cx.REGIME) if d.rotina == "csosn_cst"]
+        self.assertTrue(regime)
+        for d in regime:
+            self.assertEqual(d.lado, cx.NO_XML)
+            self.assertFalse(d.segura)
+            self.assertIsInstance(d.origem, rotinas.Ocorrencia)
+        uids = {d.uid for d in regime}
+        self.assertFalse([d for d in c.da_secao(cx.ITENS)
+                          if d.uid in uids and d.campo == "CST_ICMS"])
+
+    def test_rotina_sem_tabela_vira_aviso(self):
+        falsa = rotinas.Rotina(
+            id="falsa", nome="Rotina que pede tabela", descricao="",
+            layouts=("ICMS", "CONTRIB"),
+            verificar=lambda doc, empresa, classificador=None: [],
+            requer="tabelas_ncm")
+        with mock.patch.object(rotinas, "aplicaveis",
+                               lambda doc, emp: [falsa]):
+            c = _comparar(_doc(icms_basico()), nfe_xml())
+        self.assertTrue(any("Rotina que pede tabela" in a for a in c.avisos))
+
+    def test_lote_sem_xml(self):
+        doc = _doc(icms_basico())
+        c = cx.comparar(doc, [], empresas.empresa_do_arquivo(doc))
+        self.assertEqual(c.xmls, 0)
+        self.assertEqual(c.diferencas, [])
+        self.assertTrue(c.avisos)
+
+
+if __name__ == "__main__":
+    unittest.main()
