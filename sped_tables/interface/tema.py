@@ -403,6 +403,18 @@ QLabel[role="cartaoNome"] {
     font-weight: 700; font-size: ${titulo}px;
 }
 QLabel[role="cartaoTexto"] { background: transparent; color: $ink_2; }
+/* a ferramenta do Quick em cartão: o cartão que se clica; o contorno
+   responde ao hover e ao foco, o nome fica no corpo em 600 */
+QFrame[role="cartaoFerramenta"] {
+    background: $surface; border: 1px solid $border;
+    border-radius: ${raio_cartao}px;
+}
+QFrame[role="cartaoFerramenta"]:hover { border-color: $field_border; }
+QFrame[role="cartaoFerramenta"]:focus { border: 1px solid $accent_linha; }
+QFrame[role="cartaoFerramenta"] QLabel {
+    font-size: ${corpo}px; font-weight: 600;
+}
+QFrame[role="cartaoFerramenta"]:disabled QLabel { color: $ink_3; }
 /* o resultado de uma ferramenta (Quick): contorno de 2 px na cor de
    informação para não passar despercebido embaixo da tela */
 QFrame[role="resultado"] {
