@@ -50,7 +50,7 @@ from sped_tables.interface.dialogos.regeneracao import (
 from sped_tables.interface.dialogos.geracao import DialogoGerarDeXml
 from sped_tables.interface.telas.assistente import PainelAssistente
 from sped_tables.interface.dialogos.verificacao import (
-    DialogoDiagnostico, DialogoRevisao, DialogoValidacao,
+    DialogoDiagnostico, DialogoOcorrencias, DialogoRevisao, DialogoValidacao,
 )
 
 
@@ -707,12 +707,16 @@ class ControladorGerais:
         metodos.update({
             ass.EMPRESA: self.configurar_empresa,
             ass.XMLS: self.escolher_xmls,
-            ass.REVISAR: self.revisar_erros,
             ass.SALVAR: self.salvar,
             ass.VERSOES: self.versoes_do_arquivo,
             ass.PVA: self.abrir_no_pva,
             ass.VALIDADA: self._validada_pelo_assistente,
         })
+        # *Ver ocorrências…* de cada módulo que o diagnóstico conhece
+        for mod in {m for m, _o in diagnostico.MODULOS.values()} | {
+                diagnostico.MODULO_MANUAL}:
+            metodos[ass.revisar(mod)] = \
+                lambda m=mod: self.ocorrencias_do_modulo(m)
         return metodos
 
     def _acionar_do_assistente(self, acao):
@@ -730,6 +734,23 @@ class ControladorGerais:
         else:
             # o rótulo do módulo entra no registro da próxima versão
             self._acionar(acao, metodo)
+
+    def ocorrencias_do_modulo(self, modulo):
+        """*Ver ocorrências…* do assistente: a lista das ocorrências que o
+        módulo acusou, uma a uma, com o registro para corrigir ali mesmo —
+        sem passar pelo resumo da revisão, que mostrava outras
+        verificações e não as do cartão."""
+        est = self._estado_do_assistente()
+        if not self.doc or est["achados"] is None:
+            return
+        problemas = [rev.Problema(uid, reg, reg[:1], verificacao, desc,
+                                  grav)
+                     for uid, reg, verificacao, desc, grav in
+                     diagnostico.ocorrencias_do_modulo(est["achados"],
+                                                       modulo)]
+        abrir_janela(self, DialogoOcorrencias(
+            modulo, problemas, self.ir_para_registro, self, doc=self.doc,
+            ao_alterar=self._marcar_alterado), chave="ocorrencias_modulo")
 
     def _validada_pelo_assistente(self):
         chave = self.sessao.chave()

@@ -41,6 +41,13 @@ VERSOES = "assistente:versoes"
 PVA = "assistente:pva"
 VALIDADA = "assistente:validada"
 
+
+def revisar(modulo):
+    """Ação de *Ver ocorrências…* de um módulo sem correção automática: a
+    lista abre já com as ocorrências **dele**, não o resumo da revisão."""
+    return "%s:%s" % (REVISAR, modulo)
+
+
 RECALCULAR_M = "Recalcular bloco M (apuração PIS/COFINS)"
 RECALCULOS = {
     "ICMS": (regras_guia.RECALCULAR_C190[0], regras_guia.RECALCULAR_E110[0]),
@@ -197,7 +204,8 @@ def _correcao(achados, ctx):
             tarefas.append(Tarefa(mod, mod, "%s — %s. Não há correção "
                                   "automática: veja as ocorrências e corrija "
                                   "na grade ou no ERP." % (qtd, onde),
-                                  PENDENTE, REVISAR, "Ver ocorrências…", n))
+                                  PENDENTE, revisar(mod), "Ver ocorrências…",
+                                  n))
     for mod in ctx.get("vistos") or ():
         if mod not in presentes and mod not in TODOS_RECALCULOS:
             tarefas.append(Tarefa(mod, mod, "Corrigido: o diagnóstico não "

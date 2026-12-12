@@ -583,7 +583,12 @@ Três decisões que evitam estrago:
   diz isso com todas as letras. Isso vale também para o domínio que vem das
   **tabelas da base** (`CAMPOS_DE_DECISAO`, `dominio_de_tabela`): até a 0.53.0
   o `CST_ICMS` = `0` recebia a sugestão "esvaziar" por ser "só zeros", e a
-  normalização em lote apagava o CST de itens do C170/C190.
+  normalização em lote apagava o CST de itens do C170/C190. Desde a
+  1.1.0-dev.44 o CST gravado como número (`0`, `60`) ganha uma
+  **proposta** (`Ocorrencia.proposta`, `Dominio.propor`) com os zeros
+  repostos: vem preenchida na coluna *Corrigir para* da tela da validação
+  e só vai para o arquivo quando a pessoa grava — o `normalizar` nunca a
+  usa.
 - **`normalizar()` sem lista usa os mesmos domínios do diagnóstico**
   (`dominios_do_documento`). Com os embutidos, o que o diagnóstico acusava
   pelas tabelas da base ficava sem conserto.

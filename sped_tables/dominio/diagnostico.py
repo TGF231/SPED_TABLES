@@ -188,10 +188,10 @@ def _so_identificacao(doc, r):
 
 class Achado:
     __slots__ = ("tipo", "reg", "campo", "detalhe", "quantidade", "uid",
-                 "gravidade")
+                 "gravidade", "ocorrencias")
 
     def __init__(self, tipo, reg, campo, detalhe, quantidade=1, uid=None,
-                 gravidade="erro"):
+                 gravidade="erro", ocorrencias=()):
         self.tipo = tipo
         self.reg = reg
         self.campo = campo
@@ -199,6 +199,15 @@ class Achado:
         self.quantidade = quantidade
         self.uid = uid
         self.gravidade = gravidade
+        # `(uid, registro, descrição)` de cada ocorrência, quando a
+        # verificação as conhece uma a uma: é o que a lista do assistente
+        # mostra para corrigir ali mesmo
+        self.ocorrencias = list(ocorrencias)
+
+
+def _dos_problemas(ps):
+    """`ocorrencias` a partir dos `Problema` de uma verificação."""
+    return [(p.uid, p.reg, p.descricao) for p in ps]
 
 
 def _cadastros(doc, estrutura):
@@ -281,8 +290,11 @@ def verificar(doc):
             tipo = "municipio"       # conserto é o cadastro no ERP
         grupos.setdefault((tipo, o.reg, o.campo, o.motivo), []).append(o)
     for (tipo, reg, campo, motivo), lista in grupos.items():
-        achados.append(Achado(tipo, reg, campo, motivo, len(lista),
-                              lista[0].uid))
+        achados.append(Achado(
+            tipo, reg, campo, motivo, len(lista), lista[0].uid,
+            ocorrencias=[(o.uid, o.reg, "%s = %s: %s" % (o.campo, o.valor,
+                                                         motivo))
+                         for o in lista]))
 
     # ---- regras do guia e verificações próprias --------------------------
     # antes do retorno sem descritor: nenhuma delas depende do PVA instalado
@@ -295,20 +307,21 @@ def verificar(doc):
 
     # ---- quantidade de campos por registro -------------------------------
     esperado = _num_campos_descritor(estrutura)
-    fora = Counter()
-    exemplo = {}
+    fora = {}
     for r in doc.registros:
         n = esperado.get(r.reg)
         # o leiaute do arquivo pode ser anterior ao do PVA: campo a menos no
         # fim é omissão legítima. A mais, não: aí sobra pipe.
         if n and len(r.campos) > n:
-            fora[r.reg] += 1
-            exemplo.setdefault(r.reg, r.uid)
-    for reg, n in fora.items():
+            fora.setdefault(r.reg, []).append(r)
+    for reg, regs in fora.items():
+        texto = ("registro com mais campos que o leiaute (%d previstos)"
+                 % esperado[reg])
         achados.append(Achado(
-            "num_campos", reg, "",
-            "registro com mais campos que o leiaute (%d previstos)"
-            % esperado[reg], n, exemplo[reg]))
+            "num_campos", reg, "", texto, len(regs), regs[0].uid,
+            ocorrencias=[(r.uid, reg, "%s: %d campos" % (texto,
+                                                         len(r.campos)))
+                         for r in regs]))
 
     # os dois laços abaixo percorriam o arquivo inteiro uma vez **por tipo de
     # registro do descritor** (~270 no ICMS): num arquivo de 45 mil linhas,
@@ -318,8 +331,7 @@ def verificar(doc):
         por_tipo.setdefault(r.reg, []).append(r)
 
     # ---- campo obrigatório em branco -------------------------------------
-    faltando = Counter()
-    ex_obr = {}
+    faltando = {}
     for reg, d in estrutura.items():
         if reg not in por_tipo:
             continue
@@ -344,18 +356,17 @@ def verificar(doc):
                     continue
                 tipo = "cst_pis_vazio" if _cst_pis_de_entrada(doc, r, nome) \
                     else "obrigatorio"
-                faltando[(tipo, reg, nome)] += 1
-                ex_obr.setdefault((tipo, reg, nome), r.uid)
-    for (tipo, reg, campo), n in faltando.items():
-        achados.append(Achado(tipo, reg, campo,
-                              "campo obrigatório em branco", n,
-                              ex_obr[(tipo, reg, campo)]))
+                faltando.setdefault((tipo, reg, nome), []).append(r.uid)
+    for (tipo, reg, campo), uids in faltando.items():
+        achados.append(Achado(
+            tipo, reg, campo, "campo obrigatório em branco", len(uids),
+            uids[0], ocorrencias=[(u, reg, "%s: campo obrigatório em branco"
+                                   % campo) for u in uids]))
 
     # ---- referências declaradas no descritor -----------------------------
     indice = _cadastros(doc, estrutura)
     refs = referencias.do_descritor(estrutura)
-    ausentes = Counter()
-    ex_ref = {}
+    ausentes = {}
     usados = {}
     for (reg, campo), (alvo, campo_alvo) in refs.items():
         i = doc._ix(reg, campo)
@@ -370,13 +381,14 @@ def verificar(doc):
                 continue
             usados.setdefault((alvo, campo_alvo), set()).add(v)
             if v not in cadastro:
-                ausentes[(reg, campo, alvo)] += 1
-                ex_ref.setdefault((reg, campo, alvo), r.uid)
-    for (reg, campo, alvo), n in ausentes.items():
+                ausentes.setdefault((reg, campo, alvo), []).append((r.uid, v))
+    for (reg, campo, alvo), lista in ausentes.items():
         achados.append(Achado(
             "cod_cta" if campo == "COD_CTA" else "ref_ausente", reg, campo,
-            "código informado não existe no %s" % alvo, n,
-            ex_ref[(reg, campo, alvo)]))
+            "código informado não existe no %s" % alvo, len(lista),
+            lista[0][0],
+            ocorrencias=[(u, reg, "%s = %s: não existe no %s"
+                          % (campo, v, alvo)) for u, v in lista]))
 
     # ---- cadastro sem uso (o outro lado da referência) -------------------
     for (alvo, campo_alvo), vistos in usados.items():
@@ -469,7 +481,8 @@ def _achados_proprios(doc):
         if ps:
             achados.append(Achado(
                 tipo, reg or ps[0].reg, campo, texto, len(ps), ps[0].uid,
-                grav or getattr(ps[0], "gravidade", "erro")))
+                grav or getattr(ps[0], "gravidade", "erro"),
+                _dos_problemas(ps)))
     # chave repetida: o C190 vai para o recálculo (refaz pelos itens ou
     # funde), o registro de totais para a fusão, o resto é manual
     repetidos = {}
@@ -479,11 +492,12 @@ def _achados_proprios(doc):
         texto = "chave repetida no mesmo registro-pai"
         if tipo == "chave_manual":
             texto += " (não dá para fundir: %s)" % g.motivo
-        n, uid, _t = repetidos.get((tipo, g.reg),
-                                   (0, g.registros[1].uid, texto))
-        repetidos[(tipo, g.reg)] = (n + len(g.registros) - 1, uid, texto)
-    for (tipo, reg), (n, uid, texto) in repetidos.items():
-        achados.append(Achado(tipo, reg, "", texto, n, uid))
+        n, uid, _t, oc = repetidos.get((tipo, g.reg),
+                                       (0, g.registros[1].uid, texto, []))
+        oc.extend((r.uid, g.reg, texto) for r in g.registros[1:])
+        repetidos[(tipo, g.reg)] = (n + len(g.registros) - 1, uid, texto, oc)
+    for (tipo, reg), (n, uid, texto, oc) in repetidos.items():
+        achados.append(Achado(tipo, reg, "", texto, n, uid, ocorrencias=oc))
     # gênero diferente do NCM é erro; vazio, só aviso — o PVA não o cobra
     # (num arquivo real, 1.355 vazios e nenhuma mensagem)
     gen = tentar(revisao.verificar_cod_gen_0200)
@@ -492,7 +506,8 @@ def _achados_proprios(doc):
         lista = [p for p in gen if p.gravidade == grav]
         if lista:
             achados.append(Achado("cod_gen", "0200", "COD_GEN", texto,
-                                  len(lista), lista[0].uid, gravidade=grav))
+                                  len(lista), lista[0].uid, gravidade=grav,
+                                  ocorrencias=_dos_problemas(lista)))
     # CST x02 sem alíquota: o CSOSN de entrada vai para a rotina que o
     # converte, pelo mesmo critério dela; o resto é correção manual
     por_uid = {r.uid: r for r in doc.registros}
@@ -514,12 +529,13 @@ def _achados_proprios(doc):
             achados.append(Achado(
                 tipo, "C170", "ALIQ_ICMS", "CST terminado em 02 (monofásico "
                 "de combustível) com alíquota zerada", len(lista),
-                lista[0].uid))
+                lista[0].uid, ocorrencias=_dos_problemas(lista)))
     r0900 = tentar(revisao.verificar_0900_ausente)
     if r0900:
         achados.append(Achado("reg_0900", "0900", "",
                               "registro 0900 ausente e prazo de entrega "
-                              "vencido", 1, r0900[0].uid, "aviso"))
+                              "vencido", 1, r0900[0].uid, "aviso",
+                              _dos_problemas(r0900)))
     return achados
 
 
@@ -537,7 +553,7 @@ def _achados_do_guia(doc):
                 "guia_" + regra.id, ps[0].reg, regra.campo, regra.rotulo,
                 len(ps), ps[0].uid,
                 "erro" if any(p.gravidade == "erro" for p in ps)
-                else "aviso"))
+                else "aviso", _dos_problemas(ps)))
     return achados
 
 
@@ -610,13 +626,39 @@ def impedem_importacao(achados):
     return sorted(por_tipo.items(), key=lambda x: -x[1])
 
 
+# o módulo de quem não tem correção automática nem lugar próprio
+MODULO_MANUAL = "Correção manual na grade"
+
+
+def modulo_do_achado(a):
+    return MODULOS.get(a.tipo, (MODULO_MANUAL, ""))[0]
+
+
+def ocorrencias_do_modulo(achados, modulo):
+    """As ocorrências, uma a uma, dos achados que `modulo` corrige —
+    `[(uid, registro, verificação, descrição, gravidade)]`. Achado que não
+    as conhece uma a uma (bloco sem encerramento, cadastro sem uso) entra
+    uma vez, com o exemplo que tiver."""
+    out = []
+    for a in achados:
+        if modulo_do_achado(a) != modulo:
+            continue
+        if a.ocorrencias:
+            out.extend((uid, reg, a.detalhe, desc, a.gravidade)
+                       for uid, reg, desc in a.ocorrencias)
+        else:
+            out.append((a.uid, a.reg, a.detalhe,
+                        "%s (%d)" % (a.detalhe, a.quantidade), a.gravidade))
+    return out
+
+
 def resumo_por_modulo(achados):
     """Agrupa os achados pelo módulo que os corrige.
     `[(modulo, onde, total, [achados])]`, do maior para o menor."""
     por_mod = {}
     onde_de = {}
     for a in achados:
-        mod, onde = MODULOS.get(a.tipo, ("Correção manual na grade", ""))
+        mod, onde = MODULOS.get(a.tipo, (MODULO_MANUAL, ""))
         por_mod.setdefault(mod, []).append(a)
         onde_de.setdefault(mod, onde)
     saida = [(m, onde_de[m], sum(x.quantidade for x in lst), lst)

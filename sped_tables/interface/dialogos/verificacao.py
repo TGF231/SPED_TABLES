@@ -24,10 +24,13 @@ class DialogoValidacao(QDialog):
 
     o que tem **conserto mecânico** (zero à esquerda perdido, texto de vazio)
     é normalizado em lote pelo botão; o que exige **decisão fiscal** fica na
-    lista, e o duplo-clique leva até o registro para corrigir à mão.
+    lista, com a coluna *Corrigir para* — já preenchida quando há um valor
+    provável (`Ocorrencia.proposta`) — para gravar ali mesmo.
     """
 
-    COLS = ["Bloco", "Registro", "Campo", "Valor", "Problema", "Sugestão"]
+    COLS = ["Bloco", "Registro", "Campo", "Valor", "Problema", "Sugestão",
+            "Corrigir para"]
+    COL_CORRIGIR = 6
     LIMITE = 20000          # além disto a tabela vira peso morto
 
     def __init__(self, doc, achados, ir_callback, parent=None,
@@ -64,19 +67,25 @@ class DialogoValidacao(QDialog):
         filtros.addWidget(self.cb_campo, 1)
         lay.addLayout(filtros)
 
-        dica = QLabel("Dê duplo-clique numa linha para ir ao registro.")
+        dica = QLabel("Digite o valor certo em <b>Corrigir para</b> e grave. "
+                      "O valor provável já vem preenchido — confira antes.")
         dica.setProperty("role", "dica")
         lay.addWidget(dica)
 
         self.tab = QTableWidget(0, len(self.COLS))
         self.tab.setHorizontalHeaderLabels(self.COLS)
-        self.tab.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        gatilhos = QAbstractItemView.EditTrigger
+        self.tab.setEditTriggers(gatilhos.DoubleClicked
+                                 | gatilhos.SelectedClicked
+                                 | gatilhos.EditKeyPressed
+                                 | gatilhos.AnyKeyPressed)
         self.tab.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
         self.tab.verticalHeader().setVisible(False)
         self.tab.horizontalHeader().setStretchLastSection(True)
         self.tab.horizontalHeader().setResizeContentsPrecision(200)
         self.tab.cellDoubleClicked.connect(self._ir)
+        self.tab.itemChanged.connect(self._contar_correcoes)
         lay.addWidget(self.tab, 1)
 
         rod = QHBoxLayout()
@@ -84,6 +93,10 @@ class DialogoValidacao(QDialog):
         self.b_norm.clicked.connect(self._normalizar)
         rod.addWidget(self.b_norm)
         rod.addStretch(1)
+        self.b_gravar = QPushButton()
+        self.b_gravar.setProperty("role", "accent")
+        self.b_gravar.clicked.connect(self._gravar)
+        rod.addWidget(self.b_gravar)
         b_ir = QPushButton("Ir para o registro")
         b_ir.clicked.connect(self._ir_selecionado)
         rod.addWidget(b_ir)
@@ -135,20 +148,33 @@ class DialogoValidacao(QDialog):
             "conserto automático e <b>%d</b> que dependem de decisão sua."
             % (len(self.achados), auto, len(self.achados) - auto))
         mostrados = lista[:self.LIMITE]
+        self._mostrados = mostrados
+        self.tab.blockSignals(True)
         self.tab.setSortingEnabled(False)
         self.tab.setRowCount(len(mostrados))
+        so_leitura = (Qt.ItemFlag.ItemIsSelectable
+                      | Qt.ItemFlag.ItemIsEnabled)
         for i, o in enumerate(mostrados):
             vals = [o.bloco, o.reg, o.campo, o.valor, o.motivo,
                     ("(esvaziar)" if o.sugestao == "" else o.sugestao)
-                    if o.sugestao is not None else "—"]
+                    if o.sugestao is not None else "—",
+                    o.proposta or o.sugestao or ""]
             for j, v in enumerate(vals):
                 it = QTableWidgetItem(str(v))
                 if j == 0:
                     it.setData(Qt.ItemDataRole.UserRole, o.uid)
+                    it.setData(Qt.ItemDataRole.UserRole + 1, i)
                 if j == 5:
                     it.setForeground(QColor(pal.ok if o.sugestao is not None
                                             else pal.warn))
+                if j == self.COL_CORRIGIR:
+                    it.setToolTip("Valor que vai para o arquivo ao gravar.")
+                    if o.proposta:
+                        it.setForeground(QColor(pal.info))
+                else:
+                    it.setFlags(so_leitura)
                 self.tab.setItem(i, j, it)
+        self.tab.blockSignals(False)
         # o indicador -1 antes de ligar preserva a ordem de montagem
         self.tab.horizontalHeader().setSortIndicator(
             -1, Qt.SortOrder.AscendingOrder)
@@ -162,6 +188,28 @@ class DialogoValidacao(QDialog):
         n_auto = sum(1 for o in lista if o.sugestao is not None)
         self.b_norm.setText("Normalizar %d campo(s) desta lista" % n_auto)
         self.b_norm.setEnabled(n_auto > 0)
+        self._contar_correcoes()
+
+    def _correcoes(self):
+        """`(Ocorrencia, novo)` das linhas cuja coluna *Corrigir para* traz
+        um valor diferente do atual. Coluna vazia não grava nada: esvaziar
+        é o *Normalizar*."""
+        out = []
+        for linha in range(self.tab.rowCount()):
+            chave = self.tab.item(linha, 0)
+            it = self.tab.item(linha, self.COL_CORRIGIR)
+            if chave is None or it is None:
+                continue
+            o = self._mostrados[chave.data(Qt.ItemDataRole.UserRole + 1)]
+            novo = it.text().strip()
+            if novo and novo != o.valor:
+                out.append((o, novo))
+        return out
+
+    def _contar_correcoes(self, *_):
+        n = len(self._correcoes())
+        self.b_gravar.setText("Gravar %d correção(ões)" % n)
+        self.b_gravar.setEnabled(n > 0)
 
     # -------------------------------------------------------------- ações
     def _normalizar(self):
@@ -188,26 +236,39 @@ class DialogoValidacao(QDialog):
             return
 
         res = validacao.normalizar(self.doc, lista)
+        self._depois_de_gravar("Normalizar campos", res)
+
+    def _gravar(self):
+        correcoes = self._correcoes()
+        if not correcoes:
+            return
+        res = validacao.corrigir(self.doc, correcoes)
+        self._depois_de_gravar("Corrigir campos", res)
+
+    def _depois_de_gravar(self, titulo, res):
         jan = self.parent()
         if jan is not None:
             if hasattr(jan, "_marcar_alterado"):
                 jan._marcar_alterado()
             if hasattr(jan, "_montar_abas"):
                 jan._montar_abas()
-        # revalida: o que sobrou é o que precisa de decisão humana
+        # revalida: o que sobrou é o que precisa de decisão humana — e o
+        # valor digitado que ainda não serve volta para a lista
         dom, _i = validacao.dominios_do_documento(self.doc)
         self.achados = validacao.validar(self.doc, dominios_pva=dom)
         self._montar_combo_campos()
         self._repovoar()
         informar(
-            self, "Normalizar campos",
+            self, titulo,
             "%d campo(s) corrigido(s).\n\n%s"
             % (res["campos"],
                "\n".join("• %s: %d" % (c, n)
                          for c, n in sorted(res["por_campo"].items(),
                              key=lambda x: -x[1]))))
 
-    def _ir(self, row, _col):
+    def _ir(self, row, col):
+        if col == self.COL_CORRIGIR:
+            return                        # o duplo-clique ali edita
         it = self.tab.item(row, 0)
         if it is not None and self.ir_callback is not None:
             self.ir_callback(it.data(Qt.ItemDataRole.UserRole))

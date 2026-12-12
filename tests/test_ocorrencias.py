@@ -80,5 +80,35 @@ class TestIrAoRegistroNoQuick(unittest.TestCase):
             j.close()
 
 
+
+class TestVerOcorrenciasDoAssistente(unittest.TestCase):
+    """O *Ver ocorrências…* do cartão abre as ocorrências **dele**, uma a
+    uma — antes abria o resumo da revisão, com outras verificações."""
+
+    def test_abre_a_lista_do_modulo(self):
+        _app()
+        with tempfile.TemporaryDirectory() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "full"}):
+            from sped_tables.dominio import assistente as ass
+            from sped_tables.interface.janela import JanelaPrincipal
+            m = fabrica.icms_basico()
+            alvo = next(c for c in m.linhas if c[0] == "C170")
+            alvo[m.tabela["C170"].index("COD_ITEM")] = "NAO_EXISTE"
+            j = JanelaPrincipal()
+            j.abrir_caminho(m.gravar(p))
+            _esperar()
+            j._etapas_do_assistente(rediagnosticar=True)
+            j._acionar_do_assistente(ass.revisar("Correção manual na grade"))
+            dlg = j._janelas["ocorrencias_modulo"]
+            c170 = next(r for r in j.doc.registros if r.reg == "C170")
+            self.assertIn(c170.uid, [x.uid for x in dlg.problemas])
+            self.assertTrue(any("NAO_EXISTE" in x.descricao
+                                for x in dlg.problemas))
+            dlg.close()
+            j.sessao.alterado = False
+            j.close()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.1.0-dev.44] — 2026-12-12
+
+### Adicionado
+
+- **Corrigir na tela da validação de campos.** A lista de *Validar campos
+  pelo leiaute* ganhou a coluna *Corrigir para*, editável, e o botão
+  *Gravar N correção(ões)*: o campo que exige decisão fiscal se corrige ali
+  mesmo, sem ir ao registro. Depois de gravar a validação roda de novo, e o
+  valor digitado que ainda não serve volta para a lista.
+- **CST do ICMS sem os zeros à esquerda.** O ERP que guarda o CST como
+  número grava `0` no lugar de `000` e `60` no lugar de `060`; a validação
+  dizia "campo vazio disfarçado". Agora diz que faltam os zeros e traz o
+  valor provável já preenchido em *Corrigir para* (`Ocorrencia.proposta`).
+  Continua sendo decisão de quem confere: o *Normalizar* em lote não grava
+  proposta, só sugestão.
+
+### Corrigido
+
+- **Ver ocorrências… do assistente abre as ocorrências do cartão.** O
+  botão da tarefa sem correção automática (*Correção manual na grade*)
+  abria o resumo da revisão de erros, com outras verificações e outros
+  números, e exigia mais um *Ver ocorrências…* lá dentro — e os problemas
+  do cartão nem apareciam. Agora abre direto a lista daquelas ocorrências,
+  uma a uma, com o registro para corrigir ali mesmo. Para isso o achado do
+  diagnóstico passou a guardar as ocorrências (`Achado.ocorrencias`,
+  `diagnostico.ocorrencias_do_modulo`), não só a contagem e um exemplo.
+
 ## [1.1.0-dev.43] — 2026-12-12
 
 ### Adicionado

@@ -101,6 +101,38 @@ class TestDecisaoFiscal(unittest.TestCase):
         # completar o zero seria escolher a origem da mercadoria
         self.assertIsNone(d.avaliar("60")[1])
 
+    def test_cst_icms_sem_zeros_vira_proposta_e_nao_sugestao(self):
+        # o ERP gravou o CST como número: 0 é o 000. A pessoa confirma na
+        # tela; o normalizar em lote não grava
+        d = validacao.dominio_de_tabela("CST_ICMS", "CST do ICMS",
+                                        {"000", "060"}, "t", "1")
+        self.assertEqual(d.propor("0"), "000")
+        self.assertEqual(d.propor("60"), "060")
+        self.assertIsNone(d.propor("7"))          # 007 não existe
+        self.assertIn("zeros à esquerda", d.avaliar("0")[0])
+
+    def test_proposta_chega_na_ocorrencia_e_normalizar_ignora(self):
+        doc = _com("C170", CST_ICMS="0")
+        (o,) = _achados(doc, "CST_ICMS")
+        self.assertIsNone(o.sugestao)
+        self.assertEqual(o.proposta, "000")
+        self.assertEqual(validacao.normalizar(doc, [o])["campos"], 0)
+
+    def test_corrigir_grava_o_valor_confirmado(self):
+        doc = _com("C170", CST_ICMS="0")
+        (o,) = _achados(doc, "CST_ICMS")
+        r = validacao.corrigir(doc, [(o, o.proposta)])
+        self.assertEqual(r["por_campo"], {"CST_ICMS": 1})
+        self.assertEqual(_achados(doc, "CST_ICMS"), [])
+
+    def test_corrigir_respeita_campo_mudado_depois(self):
+        doc = _com("C170", CST_ICMS="0")
+        (o,) = _achados(doc, "CST_ICMS")
+        reg = next(r for r in doc.registros if r.reg == "C170")
+        reg.set_valor(o.indice, "060")
+        self.assertEqual(validacao.corrigir(doc, [(o, "000")])["campos"], 0)
+        self.assertEqual(reg.valor(o.indice), "060")
+
     def test_cfop_nao_e_sugerido(self):
         d = validacao.dominio_de_tabela("CFOP", "CFOP", {"1102", "5102"})
         self.assertIsNone(d.avaliar("0000")[1])

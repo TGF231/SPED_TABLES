@@ -59,10 +59,10 @@ class Ocorrencia:
     """Um campo com valor fora do domínio."""
 
     __slots__ = ("uid", "reg", "bloco", "campo", "indice", "valor", "motivo",
-                 "sugestao")
+                 "sugestao", "proposta")
 
     def __init__(self, uid, reg, bloco, campo, indice, valor, motivo,
-                 sugestao=None):
+                 sugestao=None, proposta=None):
         self.uid = uid
         self.reg = reg
         self.bloco = bloco
@@ -71,6 +71,9 @@ class Ocorrencia:
         self.valor = valor
         self.motivo = motivo
         self.sugestao = sugestao      # None = exige decisão humana
+        # campo de decisão: o valor provável, que a pessoa confirma na tela
+        # da validação — o normalizar em lote nunca o grava
+        self.proposta = proposta
 
 
 # ---------------------------------------------------------------- domínios
@@ -122,6 +125,29 @@ class Dominio:
     def diagnostico(self, _v):
         """Motivo específico do valor; por padrão, o rótulo do domínio."""
         return self.rotulo
+
+    def propor(self, _v):
+        """Valor provável para um campo de decisão, que a pessoa confirma.
+        Por padrão, nenhum."""
+        return None
+
+
+def _cst_icms_sem_zeros(v, serve):
+    """O CST do ICMS gravado como número: `0` é o `000`, `60` o `060`. O ERP
+    guardou o código num campo inteiro e os zeros à esquerda sumiram. O
+    número é o mesmo — não se escolhe origem nenhuma —, mas o CST continua
+    sendo decisão fiscal: vira **proposta** que a pessoa confirma, nunca
+    conserto em lote."""
+    if RE_SO_DIGITOS.match(v) and len(v) < 3:
+        cand = v.zfill(3)
+        if serve(cand):
+            return cand
+    return None
+
+
+def _motivo_cst_sem_zeros(v, cand):
+    return ("CST do ICMS com %d dígito(s) — o ERP gravou como número e "
+            "perdeu os zeros à esquerda (provável %s)" % (len(v), cand))
 
 
 class DominioTabela(Dominio):
@@ -198,7 +224,13 @@ class DominioCstIcms(Dominio):
         if len(v) == 3 and v in CSOSN:
             return ("CSOSN do Simples (%s) sem o dígito de origem — informe o "
                     "CST da sua própria operação" % v)
+        cand = self.propor(v)
+        if cand:
+            return _motivo_cst_sem_zeros(v, cand)
         return self.rotulo
+
+    def propor(self, v):
+        return _cst_icms_sem_zeros(v, self._serve)
 
 
 def _valida_cst_icms(v):
@@ -310,7 +342,13 @@ class DominioTabelaCstIcms(DominioTabela):
         if motivo and len(v) == 3 and v in CSOSN:
             motivo = ("CSOSN do Simples (%s) sem o dígito de origem — informe "
                       "o CST da sua própria operação" % v)
+        cand = self.propor(v) if motivo else None
+        if cand:
+            motivo = _motivo_cst_sem_zeros(v, cand)
         return motivo, None
+
+    def propor(self, v):
+        return _cst_icms_sem_zeros(v, self._serve)
 
 
 class DominioFormato(Dominio):
@@ -523,8 +561,9 @@ def validar(doc, tipos=None, dominios_pva=None):
             if (r.reg, nome) in CADASTRO_NO_ERP:
                 # esvaziar só troca um erro por outro (campo obrigatório)
                 motivo, sugestao = CADASTRO_NO_ERP[(r.reg, nome)], None
+            proposta = dom.propor(v) if sugestao is None else None
             achados.append(Ocorrencia(r.uid, r.reg, r.bloco, nome, i, v,
-                                      motivo, sugestao))
+                                      motivo, sugestao, proposta))
             apontados.add(i)
         # o "vazio" por extenso é lixo em **qualquer** campo — inclusive no
         # de texto livre, cujo domínio aceita "NULL" como descrição. Até a
@@ -565,6 +604,29 @@ CADASTRO_NO_ERP = {
     ("0150", "COD_MUN"): "participante com município zerado ou inexistente "
                          "— corrija a cidade no cadastro dele no ERP",
 }
+
+
+def corrigir(doc, correcoes):
+    """Grava os valores que a pessoa digitou na tela da validação.
+
+    `correcoes` é uma lista de `(Ocorrencia, novo_valor)`. Como no
+    `normalizar`, campo que mudou desde a verificação fica como está.
+    Devolve `{"campos": n, "por_campo": {...}}`.
+    """
+    por_uid = {r.uid: r for r in doc.registros}
+    por_campo = {}
+    n = 0
+    for o, novo in correcoes:
+        novo = (novo or "").strip()
+        r = por_uid.get(o.uid)
+        if r is None or o.indice >= len(r.campos) or novo == o.valor:
+            continue
+        if (r.campos[o.indice] or "").strip() != o.valor:
+            continue
+        doc.alterar_campo(r, o.indice, novo)
+        por_campo[o.campo] = por_campo.get(o.campo, 0) + 1
+        n += 1
+    return {"campos": n, "por_campo": por_campo}
 
 
 def normalizar(doc, achados=None, campos_alvo=None):

@@ -47,7 +47,8 @@ class TestAssistente(unittest.TestCase):
             Achado("obrigatorio", "C100", "COD_PART", "", 5),
             Achado("nulo", "0200", "COD_GEN", "", 2)])
         t = por_id["correcao"].tarefas
-        self.assertEqual([x.acao for x in t], [CAMPOS, ass.REVISAR])
+        self.assertEqual([x.acao for x in t],
+                         [CAMPOS, ass.revisar("Correção manual na grade")])
         self.assertEqual(t[0].botao, "Corrigir…")
         self.assertEqual(t[0].quantidade, 2)
         # sem correção automática: o caminho está no texto
