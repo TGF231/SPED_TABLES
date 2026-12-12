@@ -14,7 +14,7 @@ from sped_tables.interface.comum import (_br, calcular,
 from sped_tables.interface.dialogos.conferencia import DialogoConfC190
 from sped_tables.interface.dialogos.correcao import DialogoRecalcularICMS
 from sped_tables.interface.dialogos.inventario import DialogoImportarInventario
-from sped_tables.interface.comum import abrir_janela, informar
+from sped_tables.interface.comum import abrir_janela, informar, proximo
 
 
 class ControladorIcms:
@@ -136,7 +136,7 @@ class ControladorIcms:
         docs = [c for lista in alvos.values() for c in lista]
         if not docs:
             informar(
-                self, "Recalcular C190",
+                self, "Refazer o resumo de ICMS das notas (C190)",
                 "Nenhum C190 com CST x20/x70 está com a redução de base "
                 "zerada ou com chave repetida, nenhuma NFC-e tem C170 "
                 "fictícios e todo C190 confere com os itens do documento.")
@@ -151,7 +151,7 @@ class ControladorIcms:
                         % (len(alvos[m]), frase)
                         for m, frase in motivos if alvos.get(m))
         caixa = QMessageBox(self)
-        caixa.setWindowTitle("Recalcular C190")
+        caixa.setWindowTitle("Refazer o resumo de ICMS das notas (C190)")
         caixa.setTextFormat(Qt.TextFormat.RichText)
         caixa.setIcon(QMessageBox.Icon.Question)
         caixa.setText(
@@ -172,7 +172,7 @@ class ControladorIcms:
         if caixa.clickedButton() is not b_ok:
             return
 
-        ok, res = calcular(self, "Recalcular C190",
+        ok, res = calcular(self, "Refazer o resumo de ICMS das notas (C190)",
                            self.doc.consolidar_c190_em_massa, docs)
         if not ok:
             return
@@ -197,11 +197,10 @@ class ControladorIcms:
         if self.doc.documentos_65_com_c170():
             msg += ("\n\nFalta remover os C170 fictícios das NFC-e: com "
                     "eles o arquivo é recusado pelo PVA.")
-            proximos.append(("Remover C170 fictícios",
-                             self.remover_c170_ficticios_icms))
+            proximos.append(proximo(self, "act_remover_ficticios_icms"))
         if self.doc.layout == "ICMS":
-            proximos.append(("Recalcular E110", self.recalcular_apuracao_icms))
-        informar(self, "Recalcular C190", msg, proximos=proximos)
+            proximos.append(proximo(self, "act_apuracao_icms"))
+        informar(self, "Refazer o resumo de ICMS das notas (C190)", msg, proximos=proximos)
 
     def reducao_c190_pelo_xml(self):
         """Redução de base dos C190 de entrada com CST x20/x70 zerada, pela
@@ -296,13 +295,13 @@ class ControladorIcms:
                 "NFC-e com C170 é estrutura inválida: o arquivo não deve ser "
                 "gravado com os fictícios.")
         informar(self, titulo, msg, proximos=(
-            ("Recalcular C190…", self.recalcular_c190_massa),))
+            proximo(self, "act_recalc_c190_massa"),))
 
     def remover_c170_ficticios_icms(self):
         """Devolve as NFC-e à forma consolidada (sem C170)."""
         if not self.doc or self.doc.layout != "ICMS":
             return
-        titulo = "Remover C170 fictícios"
+        titulo = "Remover os itens provisórios da NFC-e"
         if not self.doc.documentos_65_com_c170():
             informar(
                 self, titulo, "Nenhuma NFC-e (65) tem C170 no arquivo.")

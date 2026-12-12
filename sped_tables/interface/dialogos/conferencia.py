@@ -13,7 +13,7 @@ from sped_tables.infra import cadastro
 from sped_tables.dominio import conferencia as cf
 from sped_tables.interface import tema
 from sped_tables.interface.comum import _br
-from sped_tables.interface.comum import definir_papel, informar
+from sped_tables.interface.comum import definir_papel, informar, proximo
 
 
 class DialogoDiscrepanciasC175(QDialog):
@@ -33,7 +33,7 @@ class DialogoDiscrepanciasC175(QDialog):
             "Foram criados <b>%d</b> itens C170 fictícios em <b>%d</b> "
             "documento(s) modelo 65, a partir dos XMLs. Edite-os no <b>Modo "
             "Relatório</b> (fonte C170) se precisar corrigir algum item e, ao "
-            "final, use <b>Ferramentas → Gerar → Regenerar C175 (modelo 65)</b> para "
+            "final, use <b>Ferramentas → PIS/COFINS Direto → Refazer o resumo da NFC-e a partir dos itens (C175)</b> para "
             "consolidar o C175 correto e remover os fictícios.<br>"
             "As linhas abaixo mostram onde a soma dos itens diverge do C175 "
             "atualmente escriturado." % (resumo.get("itens", 0),
@@ -164,8 +164,8 @@ def _proximos(jan, doc):
     if jan is None or doc is None:
         return ()
     passos = []
-    if doc.layout == "ICMS" and hasattr(jan, "recalcular_c190_massa"):
-        passos.append(("Recalcular C190…", jan.recalcular_c190_massa))
+    if doc.layout == "ICMS" and hasattr(jan, "act_recalc_c190_massa"):
+        passos.append(proximo(jan, "act_recalc_c190_massa"))
     if hasattr(jan, "diagnosticar"):
         passos.append(("Diagnóstico", jan.diagnosticar))
     return passos

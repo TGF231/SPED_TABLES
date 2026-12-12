@@ -27,8 +27,9 @@ from sped_tables.infra import (assistente_estado, cadastro, config, dados,
 from sped_tables.infra import versoes
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.infra import memoria as memoria_infra
+from sped_tables.interface import acoes as acoes_tab
 from sped_tables.interface.comum import (abrir_janela, calcular,
-                                         em_segundo_plano, informar,
+                                         em_segundo_plano, informar, proximo,
                                          ler_nfes_da_pasta,
                                          lista_de_mudancas,
                                          ler_pasta_xml)
@@ -108,17 +109,15 @@ class ControladorGerais:
             res = regeneracao.aplicar(doc, plano)
             self._marcar_alterado()
             self._montar_abas()
-            if doc.layout == "ICMS":
-                proximo = ("Recalcular E110", self.recalcular_apuracao_icms)
-            else:
-                proximo = ("Recalcular bloco M…", self.recalcular_bloco_m)
+            passo = proximo(self, "act_apuracao_icms"
+                            if doc.layout == "ICMS" else "act_recalc_m")
             informar(
                 self, titulo,
                 "Entradas regeneradas: %d substituída(s), %d incluída(s), %d "
                 "cadastro(s) novo(s).\n\nA apuração ainda é a de antes: "
                 "recalcule e confira com o Diagnóstico."
                 % (res["substituidos"], res["incluidos"], res["cadastro"]),
-                proximos=(proximo, ("Diagnóstico", self.diagnosticar)))
+                proximos=(passo, ("Diagnóstico", self.diagnosticar)))
         abrir_janela(self, DialogoRegenerarEntradas(doc, plano, self),
                      ao_aceitar=aplicar)
 
@@ -412,19 +411,18 @@ class ControladorGerais:
         """Módulo de correção (o rótulo de `diagnostico.MODULOS` e de
         `Regra.modulo`) → método da janela. O diagnóstico e a revisão montam
         os botões daqui: um mapa por tela deixava módulo sem botão numa
-        delas (o "Datas e extemporâneos pelos XMLs" no diagnóstico)."""
+        delas (o das datas pelos XMLs, no diagnóstico)."""
         return {
             "Corrigir campos pelo leiaute": self.validar_campos,
-            "Itens do 0200 sem referência": self.itens_sem_referencia,
-            "Preencher conta contábil (COD_CTA)": self.preencher_cod_cta,
-            "Preencher COD_GEN pelo NCM": self.preencher_cod_gen,
+            diagnostico.MODULOS["item_orfao"][0]: self.itens_sem_referencia,
+            diagnostico.MODULOS["cod_cta"][0]: self.preencher_cod_cta,
+            diagnostico.MODULOS["cod_gen"][0]: self.preencher_cod_gen,
             regras_guia.RECALCULAR_C190[0]: self.recalcular_c190_massa,
             diagnostico.FUNDIR_CHAVES[0]: self.fundir_chaves_repetidas,
             regras_guia.ALTERAR_DATAS[0]: self.alterar_datas,
-            "Datas e extemporâneos pelos XMLs": self.datas_pelo_xml,
-            "Recalcular bloco M (apuração PIS/COFINS)":
-                self.recalcular_bloco_m,
-            "Empresa e rotinas": self.configurar_empresa,
+            diagnostico.MODULOS["data_es"][0]: self.datas_pelo_xml,
+            diagnostico.RECALCULAR_M[0]: self.recalcular_bloco_m,
+            diagnostico.MODULOS["nat_rec"][0]: self.configurar_empresa,
             regras_guia.RECALCULAR_E110[0]: self.recalcular_apuracao_icms,
         }
 
@@ -441,33 +439,34 @@ class ControladorGerais:
         # painel vira uma lista de reclamações sem saída
         acoes = {
             "C190 CST x20/x70 com VL_RED_BC zerado":
-                ("Recalcular C190…", self._corrigir_c190_da_revisao),
+                (acoes_tab.por_atributo("act_recalc_c190_massa").rotulo,
+                 self._corrigir_c190_da_revisao),
             "Chave duplicada no mesmo registro-pai":
-                ("Fundir repetidos…", self.fundir_chaves_repetidas),
+                proximo(self, "act_fundir_chaves"),
             "Data de saída fora do período":
-                ("Alterar datas…", self.alterar_datas),
+                proximo(self, "act_alterar_datas"),
             "COD_GEN incoerente com o NCM (0200)":
-                ("Preencher COD_GEN…", self.preencher_cod_gen),
+                proximo(self, "act_cod_gen"),
             "0200 não utilizados / duplicados":
-                ("Itens sem referência…", self.itens_sem_referencia),
+                proximo(self, "act_itens_sem_ref"),
             "TIPO_ITEM fora da tabela (0200)":
                 ("Corrigir campos…", self.validar_campos),
             "M210/M610 com receita bruta divergente":
-                ("Recalcular bloco M…", self.recalcular_bloco_m),
+                proximo(self, "act_recalc_m"),
             "M210/M610 com base de cálculo divergente":
-                ("Recalcular bloco M…", self.recalcular_bloco_m),
+                proximo(self, "act_recalc_m"),
             "M105/M505 fora da base de crédito dos documentos":
-                ("Recalcular bloco M…", self.recalcular_bloco_m),
+                proximo(self, "act_recalc_m"),
             "E110 com débitos diferentes dos analíticos":
-                ("Recalcular E110…", self.recalcular_apuracao_icms),
+                proximo(self, "act_apuracao_icms"),
             "CST 02 (monofásico) sem alíquota (C170)":
-                ("Empresa e rotinas…", self.configurar_empresa),
+                proximo(self, "act_empresa"),
             "Natureza da receita fora da tabela do CST (M410/M810)":
-                ("Empresa e rotinas…", self.configurar_empresa),
+                proximo(self, "act_empresa"),
             "Crédito em NCM monofásico ou de alíquota zero":
-                ("Empresa e rotinas…", self.configurar_empresa),
+                proximo(self, "act_empresa"),
             "Data de entrada/saída antes da emissão (C100)":
-                ("Datas pelos XMLs…", self.datas_pelo_xml),
+                proximo(self, "act_datas_xml"),
         }
         # as regras do guia: o botão sai do módulo da regra, pelo mesmo mapa
         # do diagnóstico (o C190 daqui reabre a revisão depois de corrigir)
@@ -493,7 +492,7 @@ class ControladorGerais:
         refs = self.doc.referencias_de_itens()
         nao_usados = self.doc.itens_0200_nao_utilizados(refs)
         if not nao_usados:
-            informar(self, "Itens do 0200 sem referência",
+            informar(self, "Produtos cadastrados que nenhuma nota usa",
                      "Todos os %d item(ns) do cadastro são referenciados em "
                      "algum registro do arquivo." % len(refs["codigos"]))
             return
@@ -510,7 +509,7 @@ class ControladorGerais:
         motivo na prévia."""
         if not self.doc:
             return
-        titulo = "Fundir registros de chave repetida"
+        titulo = "Juntar resumos repetidos na mesma nota"
         grupos = self.doc.chaves_repetidas()
         if not grupos:
             estrutura, _i = referencias.atual().estrutura(

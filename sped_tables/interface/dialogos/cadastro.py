@@ -39,7 +39,7 @@ class DialogoItensNaoUsados(QDialog):
         self.refs = refs
         self.nao_usados = nao_usados
         self.ir_callback = ir_callback
-        self.setWindowTitle("Itens do 0200 sem referência")
+        self.setWindowTitle("Produtos cadastrados que nenhuma nota usa")
         self.resize(860, 560)
         lay = QVBoxLayout(self)
 
@@ -198,7 +198,7 @@ class DialogoCodCta(QDialog):
     def __init__(self, doc, parent=None):
         super().__init__(parent)
         self.doc = doc
-        self.setWindowTitle("Preencher conta contábil (COD_CTA)")
+        self.setWindowTitle("Preencher a conta contábil que falta")
         self.resize(620, 420)
         lay = QVBoxLayout(self)
 

@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QMessageBox
 
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.interface.comum import (_br, abrir_janela, calcular,
-                                         informar, ler_nfes_da_pasta)
+                                         informar, ler_nfes_da_pasta, proximo)
 from sped_tables.interface.dialogos.cadastro import DialogoEmpresa
 from sped_tables.interface.dialogos.conferencia import DialogoDiscrepanciasC175
 from sped_tables.interface.dialogos.correcao import (
@@ -291,7 +291,7 @@ class ControladorContribuicoes:
                 "A apuração (bloco M) ainda é a de antes."
                 % (res["itens"], res["c100"], _br(res["vl_pis"]),
                    _br(res["vl_cofins"])),
-                proximos=(("Recalcular bloco M…", self.recalcular_bloco_m),))
+                proximos=(proximo(self, "act_recalc_m"),))
         abrir_janela(self, dlg, ao_aceitar=aplicar)
 
     def configurar_empresa(self):

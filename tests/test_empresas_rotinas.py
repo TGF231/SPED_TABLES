@@ -341,7 +341,7 @@ class TestCstPisVazio(unittest.TestCase):
         self.assertIn(("cst_pis_vazio", "CST_PIS"), tipos)
         self.assertNotIn(("obrigatorio", "CST_PIS"), tipos)
         self.assertEqual(diagnostico.MODULOS["cst_pis_vazio"][0],
-                         "Empresa e rotinas")
+                         "Dados da empresa e regime de tributação")
 
 
 if __name__ == "__main__":

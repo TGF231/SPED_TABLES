@@ -43,12 +43,17 @@ log = logging.getLogger("sped_tables")
 
 # registros de totais (C175, C181, D190…) com a chave repetida: somados
 # num só pela fusão (`SpedDocument.fundir_chaves_repetidas`)
-FUNDIR_CHAVES = ("Fundir registros de chave repetida",
-                 "Ferramentas → Corrigir → Fundir registros de chave "
-                 "repetida")
+FUNDIR_CHAVES = ("Juntar resumos repetidos na mesma nota",
+                 "Ferramentas → Notas → Juntar resumos repetidos na mesma "
+                 "nota")
 
-# Achado -> módulo que corrige. O texto é o nome do item de menu, para a
-# pessoa saber exatamente onde clicar.
+RECALCULAR_M = ("Refazer a apuração de PIS/COFINS do mês (bloco M)",
+                "Ferramentas → PIS/COFINS Direto → Refazer a apuração de "
+                "PIS/COFINS do mês (bloco M)")
+
+# Achado -> módulo que corrige. O texto é o nome da ferramenta na tabela de
+# ações (`interface/acoes.py`), para a pessoa saber exatamente onde clicar;
+# `tests/test_nomes_unicos.py` confere nome e caminho.
 MODULOS = {
     # os três pela mesma tela, aberta daqui: é a validação de leiaute, e o
     # botão de normalizar dela esvazia o "NULL" e completa o zero que falta
@@ -64,14 +69,17 @@ MODULOS = {
     "sem_pipe_final": ("Salvar",
                        "linha sem o | final: lida inteira, e o | é "
                        "acrescentado ao salvar — confira o último campo"),
-    "item_orfao": ("Itens do 0200 sem referência",
-                   "Ferramentas → Conferir → Itens do 0200 sem referência"),
+    "item_orfao": ("Produtos cadastrados que nenhuma nota usa",
+                   "Ferramentas → Cadastros → Produtos cadastrados que "
+                   "nenhuma nota usa"),
     "ref_ausente": ("Correção manual na grade",
                     "o código citado não existe no cadastro correspondente"),
-    "cod_cta": ("Preencher conta contábil (COD_CTA)",
-                "Ferramentas → Corrigir → Preencher conta contábil"),
-    "cod_gen": ("Preencher COD_GEN pelo NCM",
-                "Ferramentas → Corrigir → Preencher COD_GEN pelo NCM"),
+    "cod_cta": ("Preencher a conta contábil que falta",
+                "Ferramentas → Cadastros → Preencher a conta contábil que "
+                "falta"),
+    "cod_gen": ("Preencher o gênero do produto pelo NCM",
+                "Ferramentas → Cadastros → Preencher o gênero do produto "
+                "pelo NCM"),
     "municipio": ("Cadastro do participante no ERP",
                   "corrija a cidade no cadastro do participante no ERP "
                   "(o município do CNPJ está na consulta pública do "
@@ -79,8 +87,8 @@ MODULOS = {
     "red_bc": regras_guia.RECALCULAR_C190,
     "obrigatorio": ("Correção manual na grade",
                     "campo obrigatório em branco"),
-    "cst_pis_vazio": ("Empresa e rotinas",
-                      "Ferramentas → Corrigir → Empresa e rotinas → CST de "
+    "cst_pis_vazio": ("Dados da empresa e regime de tributação",
+                      "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → CST de "
                       "PIS/COFINS em branco (entradas): o CST sai do regime, "
                       "do CFOP e do NCM"),
     "num_campos": ("Correção manual na grade",
@@ -91,34 +99,33 @@ MODULOS = {
                      "chave repetida no mesmo nível"),
     "data_periodo": regras_guia.ALTERAR_DATAS,
     "bloco": ("Correção manual na grade", "bloco aberto sem encerramento"),
-    "cst_aliq_02": ("Empresa e rotinas",
-                    "Ferramentas → Corrigir → Empresa e rotinas → CSOSN do "
+    "cst_aliq_02": ("Dados da empresa e regime de tributação",
+                    "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → CSOSN do "
                     "Simples no CST do ICMS (a conversão é configurada no "
                     "cadastro da empresa)"),
     # x02 que a rotina do CSOSN não toca: saída, ou combustível de verdade
     "cst_aliq_02_manual": ("Correção manual na grade",
                            "CST x02 (monofásico de combustível) sem "
                            "alíquota: informe a alíquota ou corrija o CST"),
-    "nat_rec": ("Empresa e rotinas",
-                "Ferramentas → Corrigir → Empresa e rotinas → Natureza da "
+    "nat_rec": ("Dados da empresa e regime de tributação",
+                "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → Natureza da "
                 "receita fora da tabela do CST (bebida fria do varejista → "
                 "918; o resto, conferir o CST no ERP/PDV)"),
-    "data_es": ("Datas e extemporâneos pelos XMLs",
-                "Ferramentas → Corrigir → Datas e extemporâneos pelos XMLs "
-                "(ou Alterar datas)"),
-    "credito_ncm": ("Empresa e rotinas",
-                    "Ferramentas → Corrigir → Empresa e rotinas → CST "
+    "data_es": ("Corrigir datas e notas de outro mês pelos XMLs",
+                "Ferramentas → XMLs → Corrigir datas e notas de outro mês "
+                "pelos XMLs (ou Ferramentas → Notas → Alterar datas de "
+                "emissão e de entrada/saída)"),
+    "credito_ncm": ("Dados da empresa e regime de tributação",
+                    "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → CST "
                     "incoerente com o NCM (retira o crédito das entradas)"),
     "apuracao_icms": regras_guia.RECALCULAR_E110,
     "ind_emit": ("Correção manual na grade",
                  "saída escriturada como documento de terceiro"),
-    "cfop_credito": ("Empresa e rotinas",
-                     "Ferramentas → Corrigir → Empresa e rotinas → Crédito em "
+    "cfop_credito": ("Dados da empresa e regime de tributação",
+                     "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → Crédito em "
                      "CFOP que não dá direito"),
-    "apuracao_m": ("Recalcular bloco M (apuração PIS/COFINS)",
-                   "Ferramentas → Recalcular → Bloco M"),
-    "credito_m": ("Recalcular bloco M (apuração PIS/COFINS)",
-                  "Ferramentas → Recalcular → Bloco M"),
+    "apuracao_m": RECALCULAR_M,
+    "credito_m": RECALCULAR_M,
     "m400": ("Correção manual na grade",
              "M400/M800 sem receita correspondente nos documentos"),
     "reg_0900": ("Correção manual na grade",

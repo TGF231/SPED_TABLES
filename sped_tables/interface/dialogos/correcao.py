@@ -655,7 +655,7 @@ class DialogoChavesRepetidas(QDialog):
     def __init__(self, doc, grupos, ir_callback, parent=None):
         super().__init__(parent)
         self.ir_callback = ir_callback
-        self.setWindowTitle("Fundir registros de chave repetida")
+        self.setWindowTitle("Juntar resumos repetidos na mesma nota")
         self.resize(900, 520)
         lay = QVBoxLayout(self)
         info = QLabel(

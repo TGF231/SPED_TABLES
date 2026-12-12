@@ -736,15 +736,17 @@ def _unidade_0190(doc, regra):
 ICMS, CONTRIB, AMBOS = ("ICMS",), ("CONTRIB",), ("ICMS", "CONTRIB")
 # módulos que corrigem: `diagnostico.MODULOS` usa os mesmos, e a interface
 # liga o botão pelo rótulo — uma grafia só
-RECALCULAR_C190 = ("Recalcular C190 (analítico)",
-                   "Ferramentas → Recalcular → C190 em massa")
+RECALCULAR_C190 = ("Refazer o resumo de ICMS das notas (C190)",
+                   "Ferramentas → ICMS Direto → Refazer o resumo de ICMS "
+                   "das notas (C190)")
 RECALCULAR_TOTAIS = ("Recalcular totais do C100",
                      "Grade do C100 → 🔄 Recalcular totais")
-RECALCULAR_E110 = ("Recalcular apuração do ICMS (E110)",
-                   "Ferramentas → Recalcular → Apuração do ICMS "
-                   "(E110)")
-ALTERAR_DATAS = ("Alterar datas emissão/saída (C100)",
-                 "Ferramentas → Corrigir → Alterar datas")
+RECALCULAR_E110 = ("Refazer a apuração do ICMS do mês (E110)",
+                   "Ferramentas → ICMS Direto → Refazer a apuração do "
+                   "ICMS do mês (E110)")
+ALTERAR_DATAS = ("Alterar datas de emissão e de entrada/saída",
+                 "Ferramentas → Notas → Alterar datas de emissão e de "
+                 "entrada/saída")
 
 REGRAS = [
     Regra("cfop_operacao", AMBOS, "CFOP",
@@ -821,7 +823,8 @@ REGRAS = [
                "REGRA_COMPARA_CNPJ_NFE_6001_V2",
                "REGRA_COMPARA_CNPJ_NFE_PARTICIPANTE_12001_V1"),
           modulo="Conferir com os XMLs",
-          onde="Ferramentas → Conferir → Itens com XMLs (a chave "
+          onde="Ferramentas → XMLs → Comparar os itens das notas com os "
+               "XMLs (a chave "
                "certa vem do XML)"),
     Regra("bloco9", AMBOS, "QTD_REG_BLC",
           "Contagem de linhas/registros (X990, 9900, 9999)", _bloco9,

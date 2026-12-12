@@ -273,7 +273,7 @@ class TestDiagnostico(unittest.TestCase):
         achados, _info = diagnostico.verificar(_doc(m))
         a = next(a for a in achados if a.tipo == "guia_c190_soma")
         self.assertEqual(diagnostico.MODULOS[a.tipo][0],
-                         "Recalcular C190 (analítico)")
+                         "Refazer o resumo de ICMS das notas (C190)")
 
 
 class TestRevisaoDeCodigo(unittest.TestCase):

@@ -48,7 +48,7 @@ def revisar(modulo):
     return "%s:%s" % (REVISAR, modulo)
 
 
-RECALCULAR_M = "Recalcular bloco M (apuração PIS/COFINS)"
+RECALCULAR_M = diagnostico.RECALCULAR_M[0]
 RECALCULOS = {
     "ICMS": (regras_guia.RECALCULAR_C190[0], regras_guia.RECALCULAR_E110[0]),
     "CONTRIB": (RECALCULAR_M,),
@@ -60,13 +60,13 @@ TODOS_RECALCULOS = frozenset(m for ms in RECALCULOS.values() for m in ms)
 # da empresa. O que não está aqui é correção manual e vem depois.
 ORDEM_CORRECAO = (
     "Corrigir campos pelo leiaute",
-    "Itens do 0200 sem referência",
-    "Preencher conta contábil (COD_CTA)",
-    "Preencher COD_GEN pelo NCM",
+    "Produtos cadastrados que nenhuma nota usa",
+    "Preencher a conta contábil que falta",
+    "Preencher o gênero do produto pelo NCM",
     diagnostico.FUNDIR_CHAVES[0],
     regras_guia.ALTERAR_DATAS[0],
-    "Datas e extemporâneos pelos XMLs",
-    "Empresa e rotinas",
+    "Corrigir datas e notas de outro mês pelos XMLs",
+    "Dados da empresa e regime de tributação",
 )
 
 
@@ -121,13 +121,13 @@ def _configuracao(ctx):
     if ctx.get("empresa"):
         t = Tarefa("empresa", "Empresa cadastrada",
                    "O regime e as rotinas de correção saem do cadastro.",
-                   FEITA, EMPRESA, "Empresa e rotinas…")
+                   FEITA, EMPRESA, "Dados da empresa e regime de tributação…")
     else:
         t = Tarefa("empresa", "Cadastrar a empresa",
                    "A empresa deste arquivo não está no cadastro. O regime "
                    "de PIS/COFINS, a conversão do CSOSN e as rotinas de "
                    "correção dependem dele.",
-                   PENDENTE, EMPRESA, "Empresa e rotinas…")
+                   PENDENTE, EMPRESA, "Dados da empresa e regime de tributação…")
     return [t]
 
 

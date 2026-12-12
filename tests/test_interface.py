@@ -679,7 +679,7 @@ class TestJanela(unittest.TestCase):
             self.assertFalse(tela.cx_resultado.isHidden())
             self.assertIn("1 item(ns) alterado(s)",
                           tela.lbl_resultado.text())
-            self.assertIn("Recalcular bloco M…",
+            self.assertIn("Refazer a apuração de PIS/COFINS do mês (bloco M)…",
                           [b.text() for b in tela.botoes_resultado()])
             self.assertNotIn("informar:Alterar PIS/COFINS", j._janelas)
             # aplicar fecha a ferramenta: a tela volta para os cartões

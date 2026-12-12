@@ -3068,7 +3068,7 @@ class SpedDocument:
                 len(fora),
                 "não é o capítulo do NCM (ex.: item %s receberia %s onde o "
                 "NCM pede %s). É o sintoma de LEFT(NCM;2) sobre célula que "
-                "perdeu o zero à esquerda — use \"Preencher COD_GEN pelo "
+                "perdeu o zero à esquerda — use \"Preencher o gênero do produto pelo "
                 "NCM\", que deriva do próprio arquivo" % (c, novo, certo),
                 True)
 

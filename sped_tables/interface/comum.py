@@ -313,6 +313,11 @@ def abrir_janela(pai, dlg, ao_aceitar=None, chave=None):
     o `ao_aceitar` — é igual."""
     dlg.setModal(False)
     dlg.setWindowModality(Qt.WindowModality.NonModal)
+    # a ferramenta aberta pela tabela de ações tem o nome dela no título:
+    # um nome só, no cartão, no menu e na janela
+    em_curso = getattr(pai, "_acao_em_curso", "")
+    if em_curso:
+        dlg.setWindowTitle(em_curso)
     anfitriao = anfitriao_de(pai)
     hospedado = anfitriao is not None and anfitriao.recebe(dlg)
     if not hospedado:
@@ -451,6 +456,14 @@ def cartao_de_numero(legenda, numero="—"):
     interno.addWidget(valor)
     interno.addWidget(texto)
     return quadro, valor, texto
+
+
+def proximo(janela, atributo):
+    """O botão de próximo passo de `informar`: o rótulo da ferramenta na
+    tabela de ações e a própria ação (o título da janela sai dela)."""
+    from sped_tables.interface import acoes
+    return (acoes.por_atributo(atributo).rotulo,
+            getattr(janela, atributo).trigger)
 
 
 def informar(pai, titulo, texto, proximos=()):

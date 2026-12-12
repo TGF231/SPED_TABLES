@@ -18,8 +18,8 @@ def _ctx(**mudancas):
     ctx = {"empresa": True, "xmls": None, "origem_xmls": "",
            "alterado": False, "corrigido": False, "recalculados": set(),
            "validada": False, "vistos": [],
-           "com_acao": {CAMPOS, "Empresa e rotinas", C190, E110,
-                        ass.RECALCULAR_M}}
+           "com_acao": {CAMPOS, "Dados da empresa e regime de tributação",
+                        C190, E110, ass.RECALCULAR_M}}
     ctx.update(mudancas)
     return ctx
 
