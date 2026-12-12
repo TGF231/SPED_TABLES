@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0-dev.50] — 2026-12-12
+
+### Alterado
+
+- **Resumo da NFC-e na comparação com os XMLs.** Nova seção que confere o
+  resumo das NFC-e — C175 no EFD Contribuições, C190 no EFD ICMS/IPI —
+  contra os itens dos XMLs dos cupons, nos dois leiautes. No ICMS/IPI é ela
+  que acha a redução de base do CST x70 zerada. O botão *Refazer pelos XMLs
+  o resumo das NFC-e selecionadas* grava o resumo com o mesmo cálculo e não
+  deixa item provisório no arquivo, nem quando falha (fora de release até o
+  ensaio no PVA).
+- A seção *Resumo de ICMS (C190)* deixa de fora a NFC-e (que tem seção
+  própria) e a nota sem itens — antes acusava cada grupo dela como "sem
+  itens no XML".
+
+### Removido
+
+- *Comparar o resumo da NFC-e com os XMLs (C175)*, *Criar itens
+  provisórios da NFC-e pelos XMLs*, *Remover os itens provisórios da
+  NFC-e*, *Montar o resumo da NFC-e pelos XMLs (C175)* e *Refazer o resumo
+  da NFC-e a partir dos itens (C175)*: viraram a seção nova.
+
 ## [1.1.0-dev.49] — 2026-12-12
 
 ### Alterado

@@ -29,12 +29,13 @@ from dataclasses import dataclass, field
 from sped_tables.dominio import conferencia
 from sped_tables.dominio import rotinas
 from sped_tables.dominio import xml_fiscal as xf
-from sped_tables.dominio.sped_model import (EntradaInvalida, _fmt_aliq,
-                                           _fmt_val)
+from sped_tables.dominio.sped_model import (EntradaInvalida, SpedDocument,
+                                           _fmt_aliq, _fmt_val, _to_num)
 
 NOTAS = "notas"
 ITENS = "itens"
 C190 = "c190"
+NFCE = "nfce"
 DATAS = "datas"
 REDUCAO = "reducao"
 REGIME = "regime"
@@ -43,11 +44,12 @@ TITULOS = {
     NOTAS: "Notas",
     ITENS: "Itens",
     C190: "Resumo de ICMS (C190)",
+    NFCE: "Resumo da NFC-e",
     DATAS: "Datas",
     REDUCAO: "Redução de base",
     REGIME: "Regime da empresa",
 }
-_ORDEM = (NOTAS, ITENS, C190, DATAS, REDUCAO, REGIME)
+_ORDEM = (NOTAS, ITENS, C190, NFCE, DATAS, REDUCAO, REGIME)
 _SO_ICMS = (C190, REDUCAO)
 
 NO_XML = "no_xml"
@@ -240,7 +242,13 @@ def _itens(doc, nfes, correlacoes):
 
 
 def _c190(doc, nfes):
-    r = conferencia.conferir_c190_com_xml(doc, nfes)
+    # a NFC-e tem seção própria, e a nota sem item (C100 sem C170) não tem
+    # de onde o resumo pelos itens do XML sair
+    i_mod = doc._ix("C100", "COD_MOD")
+    fora = {id(c) for c in doc.registros if c.reg == "C100" and (
+        xf.norm(c.valor(i_mod)) == "65"
+        or not any(f.reg == "C170" for f in c.filhos))}
+    r = conferencia.conferir_c190_com_xml(doc, nfes, ignorar=fora)
     out = []
     for d in r["divergencias"]:
         out.append(Diferenca(
@@ -259,6 +267,107 @@ def _c190(doc, nfes):
             NO_ARQUIVO, "Os itens do XML formam um grupo que falta no "
             "resumo.", "", False, None, (mod, num, grupo)))
     return out
+
+
+# o resumo da NFC-e, por leiaute: o registro, os campos da chave do grupo
+# (a alíquota comparada como número) e os valores conferidos
+_RESUMO_NFCE = {
+    "CONTRIB": ("C175", ("CFOP", "CST_PIS", "ALIQ_PIS", "CST_COFINS",
+                         "ALIQ_COFINS"),
+                ("VL_OPR", "VL_BC_PIS", "VL_PIS", "VL_BC_COFINS",
+                 "VL_COFINS")),
+    "ICMS": ("C190", ("CST_ICMS", "CFOP", "ALIQ_ICMS"),
+             ("VL_OPR", "VL_BC_ICMS", "VL_ICMS", "VL_BC_ICMS_ST",
+              "VL_ICMS_ST", "VL_RED_BC")),
+}
+
+
+def _numero_c100(doc, c100):
+    return tuple(xf.norm(c100.valor(doc._ix("C100", c)))
+                 for c in ("COD_MOD", "SER", "NUM_DOC"))
+
+
+def refazer_resumo_nfce(doc, nfes, notas=None):
+    """Refaz o resumo das NFC-e (C175 no Contribuições, C190 no ICMS/IPI)
+    pelos itens dos XMLs: cria os itens provisórios, refaz o resumo com o
+    mesmo cálculo dos botões e tira os provisórios — **também quando
+    falha**, porque NFC-e com C170 é estrutura inválida. `notas` limita a
+    `{(modelo, série, número)}`. Devolve `{"documentos", "notas"}`."""
+    nfce = [n for n in nfes if xf.norm(n.mod) == "65" and (
+        notas is None or (xf.norm(n.mod), xf.norm(n.serie), xf.norm(n.nnf))
+        in notas)]
+    if not nfce or doc.layout not in _RESUMO_NFCE:
+        return {"documentos": 0, "notas": []}
+    try:
+        res = doc.gerar_c170_ficticios_65(nfce)
+        alvos = doc.documentos_65_com_c170()
+        if doc.layout == "CONTRIB":
+            doc.regenerar_c175_de_c170_65()
+        else:
+            doc.consolidar_c190_em_massa(documentos=alvos)
+    finally:
+        if doc.documentos_65_com_c170():
+            doc.remover_c170_ficticios_65()
+    return {"documentos": res["docs"],
+            "notas": [_numero_c100(doc, c) for c in alvos]}
+
+
+def _grupos_resumo(doc, c100, reg, chave, valores):
+    def k(r):
+        return tuple("%.4f" % _to_num(r.valor(doc._ix(reg, c)))
+                     if c.startswith("ALIQ") else
+                     (r.valor(doc._ix(reg, c)) or "").strip() for c in chave)
+    return {k(r): r for r in c100.filhos if r.reg == reg}
+
+
+def _nfce(doc, nfes):
+    """O resumo de cada NFC-e casada contra o que a correção gravaria: a
+    correção roda numa **cópia** do arquivo, e a diferença é o que ela
+    mudaria. Devolve `(diferenças, avisos)`."""
+    if doc.layout not in _RESUMO_NFCE or not any(
+            xf.norm(n.mod) == "65" for n in nfes):
+        return [], []
+    copia = SpedDocument.de_texto(doc.gerar_texto())
+    try:
+        res = refazer_resumo_nfce(copia, nfes)
+    except EntradaInvalida as exc:
+        return [], ["Resumo da NFC-e não conferido: %s" % exc]
+    reg, chave, valores = _RESUMO_NFCE[doc.layout]
+    originais = {_numero_c100(doc, c): c for c in doc.registros
+                 if c.reg == "C100"}
+    refeitos = {_numero_c100(copia, c): c for c in copia.registros
+                if c.reg == "C100"}
+    out = []
+    for numero in res["notas"]:
+        atual, novo = originais.get(numero), refeitos.get(numero)
+        if atual is None or novo is None:
+            continue
+        nota = _nota_c100(doc, atual)
+        ga = _grupos_resumo(doc, atual, reg, chave, valores)
+        gn = _grupos_resumo(copia, novo, reg, chave, valores)
+        for k in sorted(set(ga) | set(gn)):
+            grupo = " · ".join(v.rstrip("0").rstrip(".") if "." in v else v
+                               for v in k)
+            ra, rn = ga.get(k), gn.get(k)
+            if ra is None or rn is None:
+                out.append(Diferenca(
+                    NFCE, nota, grupo, reg, "grupo no XML" if rn else "",
+                    "grupo no arquivo" if ra else "", NO_ARQUIVO,
+                    "Os itens do XML formam um grupo que falta no resumo."
+                    if rn else "O grupo do resumo não tem itens no XML.",
+                    "", False, atual.uid, numero))
+                continue
+            for campo in valores:
+                va = _to_num(ra.valor(doc._ix(reg, campo)))
+                vn = _to_num(rn.valor(copia._ix(reg, campo)))
+                if abs(round(va, 2) - round(vn, 2)) > 0.005:
+                    out.append(Diferenca(
+                        NFCE, nota, grupo, campo, _fmt_val(vn), _fmt_val(va),
+                        NO_ARQUIVO, "O resumo da NFC-e não é a soma dos "
+                        "itens do XML: refaça o resumo pelos XMLs (confira "
+                        "antes: o XML do caixa também erra).", _fmt_val(vn),
+                        False, atual.uid, numero))
+    return out, []
 
 
 def _datas(doc, nfes):
@@ -342,6 +451,9 @@ def comparar(doc, nfes, empresa, correlacoes=None, classificador=None):
     diferencas = notas + itens
     if C190 in secoes:
         diferencas += _c190(doc, nfes)
+    nfce, avisos_nfce = _nfce(doc, nfes)
+    diferencas += nfce
+    avisos = list(avisos) + avisos_nfce
     diferencas += _datas(doc, nfes)
     if REDUCAO in secoes:
         diferencas += _reducao(doc, nfes)

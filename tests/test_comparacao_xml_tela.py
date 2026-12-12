@@ -14,7 +14,11 @@ from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico, nfe_xml
 from tests.test_interface import _app, _esperar
 
 REMOVIDAS = ("act_xmls", "act_conferir_itens", "act_conferir_c190",
-             "act_datas_xml", "act_reducao_xml", "act_regenerar_entradas")
+             "act_datas_xml", "act_reducao_xml", "act_regenerar_entradas",
+             # fase 2: a NFC-e entrou na comparação
+             "act_validar_c175_65", "act_c170_ficticios_icms",
+             "act_remover_ficticios_icms", "act_importar_xml",
+             "act_regenerar_c175_65")
 
 
 class TestComparacaoNaTela(unittest.TestCase):
@@ -66,9 +70,7 @@ class TestComparacaoNaTela(unittest.TestCase):
                if a.onde == acoes.GRUPO_XML]
         self.assertEqual(xml[0], "act_comparar_xmls")
         self.assertEqual(set(xml), {
-            "act_comparar_xmls", "act_gerar_xml", "act_organizar_xmls",
-            "act_validar_c175_65", "act_c170_ficticios_icms",
-            "act_remover_ficticios_icms", "act_importar_xml"})
+            "act_comparar_xmls", "act_gerar_xml", "act_organizar_xmls"})
 
     def test_abas_com_contagem_por_leiaute(self):
         j = self._janela(icms_basico(), nfe_xml(itens=[{}, {"vICMS": "2.00"},
@@ -77,8 +79,8 @@ class TestComparacaoNaTela(unittest.TestCase):
         textos = [dlg.abas.tabText(i) for i in range(dlg.abas.count())]
         self.assertEqual(textos[:2], ["Notas 0", "Itens 1"])
         self.assertEqual(dlg.secoes, [
-            "Notas", "Itens", "Resumo de ICMS (C190)", "Datas",
-            "Redução de base", "Regime da empresa"])
+            "Notas", "Itens", "Resumo de ICMS (C190)", "Resumo da NFC-e",
+            "Datas", "Redução de base", "Regime da empresa"])
         # abre na primeira seção com diferença
         self.assertEqual(dlg.abas.currentIndex(), 1)
         self._fechar(j)
@@ -177,7 +179,31 @@ class TestComparacaoNaTela(unittest.TestCase):
             j = self._janela(icms_basico(), nfe_xml())
             dlg = self._abrir(j)
             self.assertIsNone(dlg.b_refazer)
+            self.assertIsNone(dlg.b_nfce)
             self._fechar(j)
+
+    def test_refazer_o_resumo_da_nfce(self):
+        from tests.test_comparacao_xml import _xml_nfce_pis
+        from tests.test_conferencia import _contrib_nfce
+        j = self._janela(_contrib_nfce(), _xml_nfce_pis())
+        dlg = self._abrir(j)
+        self.assertEqual(dlg.secoes[dlg.abas.currentIndex()],
+                         "Resumo da NFC-e")
+        self.assertFalse(dlg.b_nfce.isEnabled())
+        dlg.tabela.selectRow(0)
+        self.assertTrue(dlg.b_nfce.isEnabled())
+        from sped_tables.interface.dialogos import comparacao_xml as tela
+        with mock.patch.object(QMessageBox, "question", staticmethod(
+                lambda *a, **k: QMessageBox.StandardButton.Yes)), \
+                mock.patch.object(tela, "informar", lambda *a, **k: None):
+            dlg.b_nfce.click()
+        self.assertTrue(j.alterado)
+        self.assertEqual(j.doc.documentos_65_com_c170(), [])
+        i = j.doc._ix("C175", "VL_PIS")
+        self.assertEqual([r.valor(i) for r in j.doc.registros
+                          if r.reg == "C175"], ["0,51"])
+        self.assertEqual(dlg.comparacao.da_secao("nfce"), [])
+        self._fechar(j)
 
     def test_refazer_a_nota_selecionada(self):
         j = self._janela(icms_basico(), nfe_xml(itens=[{}, {"vProd": "12.00"},

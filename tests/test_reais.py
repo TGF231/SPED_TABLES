@@ -321,6 +321,32 @@ class TestComparacaoComXmlsReais(unittest.TestCase):
         if not casos:
             self.skipTest("nenhum arquivo real com XMLs do mesmo cliente")
 
+    def test_refazer_resumo_da_nfce_zera_a_secao(self):
+        """Depois de refazer o resumo das NFC-e pelos XMLs, a seção fica
+        vazia e nenhum item provisório sobra no arquivo."""
+        from sped_tables.dominio import comparacao_xml as cx
+        from sped_tables.dominio import empresas
+        casos = 0
+        for caminho in arquivos_reais():
+            cliente = _pasta_do_cliente(caminho)
+            if cliente is None:
+                continue
+            doc = SpedDocument.carregar(caminho)
+            nfes = self._nfes(cliente, doc)
+            if not any(n.mod == "65" for n in nfes):
+                continue
+            casos += 1
+            with self.subTest(arquivo=_chave(caminho)):
+                emp = empresas.empresa_do_arquivo(doc)
+                notas = {d.origem for d in
+                         cx.comparar(doc, nfes, emp).da_secao(cx.NFCE)}
+                cx.refazer_resumo_nfce(doc, nfes, notas)
+                self.assertEqual(doc.documentos_65_com_c170(), [])
+                self.assertEqual(
+                    cx.comparar(doc, nfes, emp).da_secao(cx.NFCE), [])
+        if not casos:
+            self.skipTest("nenhum arquivo real com XMLs de NFC-e")
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["gerar"]:
         if not arquivos_reais():

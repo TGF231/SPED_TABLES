@@ -577,7 +577,7 @@ def linhas_csv(resultado):
     return [d.linha_csv() for d in resultado["divergencias"]]
 
 
-def conferir_c190_com_xml(doc, nfes, tol=0.01):
+def conferir_c190_com_xml(doc, nfes, tol=0.01, ignorar=()):
     """
     Compara os registros **C190** (analítico de ICMS) com os **XMLs**, para
     entradas e saídas.
@@ -591,6 +591,7 @@ def conferir_c190_com_xml(doc, nfes, tol=0.01):
 
     Compara, por grupo, VL_OPR, VL_BC_ICMS e VL_ICMS (valores vindos do XML)
     contra o C190 do SPED. Retorna um dicionário com resumo e divergências.
+    `ignorar` são os `id()` dos C100 que ficam de fora.
     """
     i_num = doc._ix("C170", "NUM_ITEM")
     i_cfop = doc._ix("C170", "CFOP")
@@ -620,7 +621,7 @@ def conferir_c190_com_xml(doc, nfes, tol=0.01):
         return "CFOP %s · CST %s · %s%%" % (k[1], k[0], k[2].replace(".", ","))
 
     for c100 in doc.registros:
-        if c100.reg != "C100":
+        if c100.reg != "C100" or id(c100) in ignorar:
             continue
         c190s = [f for f in c100.filhos if f.reg == "C190"]
         if not c190s:

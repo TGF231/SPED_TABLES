@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 from sped_tables import version
 from sped_tables.dominio import comparacao_xml as cx
 from sped_tables.dominio import referencias
+from sped_tables.dominio.sped_model import EntradaInvalida
 from sped_tables.interface import tema
 from sped_tables.interface.comum import (
     calcular, definir_papel, exportar_csv, informar, ler_pasta_xml,
@@ -105,6 +106,13 @@ class DialogoComparacaoXml(QDialog):
                 "Refazer pelo XML as notas de compra selecionadas")
             self.b_refazer.clicked.connect(self.refazer_pelo_xml)
             botoes.addWidget(self.b_refazer)
+        # o resumo da NFC-e grava e ainda não passou no PVA
+        self.b_nfce = None
+        if not version.e_release():
+            self.b_nfce = QPushButton(
+                "Refazer pelos XMLs o resumo das NFC-e selecionadas")
+            self.b_nfce.clicked.connect(self.refazer_nfce)
+            botoes.addWidget(self.b_nfce)
         botoes.addStretch(1)
         self.b_exportar = QPushButton("Exportar…")
         self.b_exportar.clicked.connect(self.exportar)
@@ -192,6 +200,8 @@ class DialogoComparacaoXml(QDialog):
         self.b_selecionadas.setEnabled(bool(corrigiveis))
         if self.b_refazer is not None:
             self.b_refazer.setEnabled(bool(self._chaves_selecionadas()))
+        if self.b_nfce is not None:
+            self.b_nfce.setEnabled(bool(self._nfce_selecionadas()))
 
     def _arquivo_trocado(self):
         """A janela é solta: o arquivo pode ter sido fechado ou trocado
@@ -280,6 +290,8 @@ class DialogoComparacaoXml(QDialog):
         uids = {r.uid: r for r in self.doc.registros}
         chaves = set()
         for d in self._selecionadas():
+            if d.secao == cx.NFCE:
+                continue            # a NFC-e tem o botão dela
             o = d.origem
             nfe = o[0] if isinstance(o, tuple) and o else o
             chave = getattr(nfe, "chave", None)
@@ -292,6 +304,32 @@ class DialogoComparacaoXml(QDialog):
             if chave:
                 chaves.add(chave)
         return chaves
+
+    def _nfce_selecionadas(self):
+        return {d.origem for d in self._selecionadas()
+                if d.secao == cx.NFCE}
+
+    def refazer_nfce(self):
+        """Refaz o resumo das NFC-e escolhidas pelos itens dos XMLs."""
+        notas = self._nfce_selecionadas()
+        if self._arquivo_trocado() or not notas:
+            return
+        if QMessageBox.question(
+                self, TITULO,
+                "Refazer o resumo de %d NFC-e pelos itens dos XMLs?\n\n"
+                "Os valores passam a ser os do XML. Confira antes: o XML do "
+                "caixa também erra (alíquota de outro regime, por exemplo)."
+                % len(notas)) != QMessageBox.StandardButton.Yes:
+            return
+        lote = self.j.sessao.xmls
+        try:
+            res = cx.refazer_resumo_nfce(
+                self.doc, nfes_do_lote(lote) if lote is not None else [],
+                notas)
+            feito = cx.Correcao(aplicadas={cx.NFCE: res["documentos"]})
+        except EntradaInvalida as exc:
+            feito = cx.Correcao(parou_em=cx.NFCE, erro=str(exc))
+        self._depois_de_corrigir(feito, False)
 
     def refazer_pelo_xml(self):
         if self._arquivo_trocado():

@@ -486,7 +486,9 @@ achado numa seção, com o lado do erro e se a correção é **segura** — o
 XML decide sozinho (valores, datas, redução). CST e CFOP de entrada nunca
 são seguros. *Corrigir o que é seguro* segue `ORDEM_SEGURA` (datas →
 itens → redução), comparando de novo entre uma seção e outra, e para na
-primeira recusa (`EntradaInvalida`). Conferência nova pelo XML entra como
+primeira recusa (`EntradaInvalida`). A NFC-e tem seção própria (*Resumo
+da NFC-e*), e a seção do C190 deixa de fora a NFC-e e o C100 sem C170 (nota
+sem item não tem de onde o resumo pelo XML sair). Conferência nova pelo XML entra como
 seção aqui, não como ferramenta à parte. A extemporaneidade só vale para a
 **saída**: compra emitida no mês anterior e recebida no período é regular
 (COD_SIT 00) — a data de entrada é do comprador e não sai do XML.
@@ -1359,8 +1361,12 @@ Obter sempre por nome (`doc._ix(tipo, nome)`), nunca por número fixo. Referênc
 - **Bloco M:** ordem do leiaute é M200 → M205 → M210 (o M205 vem **antes** do
   M210); idem M600 → M605 → M610.
 - **NFC-e modelo 65:** não tem C170 — é consolidada em C175 (PIS/COFINS) e C190
-  (ICMS). O fluxo de validação por item cria C170 "fictícios" a partir do XML e
-  depois os remove ao regenerar o C175.
+  (ICMS). O resumo é refeito pelos itens do XML com C170 "provisórios"
+  (`gerar_c170_ficticios_65`) que **nunca ficam no arquivo**:
+  `comparacao_xml.refazer_resumo_nfce` os cria, refaz o C175/C190 e os tira,
+  também quando falha. A seção *Resumo da NFC-e* da comparação roda essa
+  mesma correção numa **cópia** do arquivo e mostra a diferença — é assim
+  que conferir e corrigir continuam sendo o mesmo código.
 - **Conferência de entradas:** o CFOP do XML é o de saída do fornecedor e difere
   do CFOP de entrada do SPED — casar por `nItem` e usar a classificação do
   **C170** para agrupar, não o CFOP do XML.

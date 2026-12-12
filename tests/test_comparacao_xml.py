@@ -40,10 +40,10 @@ SEM_REGIME = (cx.NOTAS, cx.ITENS, cx.C190, cx.DATAS, cx.REDUCAO)
 class TestSecoes(unittest.TestCase):
     def test_secoes_por_leiaute(self):
         self.assertEqual(cx.secoes_do_leiaute("ICMS"),
-                         (cx.NOTAS, cx.ITENS, cx.C190, cx.DATAS, cx.REDUCAO,
-                          cx.REGIME))
+                         (cx.NOTAS, cx.ITENS, cx.C190, cx.NFCE, cx.DATAS,
+                          cx.REDUCAO, cx.REGIME))
         self.assertEqual(cx.secoes_do_leiaute("CONTRIB"),
-                         (cx.NOTAS, cx.ITENS, cx.DATAS, cx.REGIME))
+                         (cx.NOTAS, cx.ITENS, cx.NFCE, cx.DATAS, cx.REGIME))
 
     def test_titulos_e_lados(self):
         self.assertEqual(cx.TITULOS[cx.C190], "Resumo de ICMS (C190)")
@@ -263,6 +263,75 @@ class TestCorrigir(unittest.TestCase):
         with mock.patch.object(rotinas, "ROTINAS", [falsa]):
             res = cx.corrigir(doc, empresas.empresa_do_arquivo(doc), difs)
         self.assertEqual(res.aplicadas[cx.REGIME], 0)
+
+
+def _xml_nfce_pis():
+    """NFC-e com três itens de R$ 10,00, PIS 1,65% e COFINS 7,6%."""
+    item = {"CFOP": "5102", "pis": ("01", "10.00", "1.65", "0.17"),
+            "cofins": ("01", "10.00", "7.60", "0.76")}
+    return nfe_xml(mod="65", dest=None, itens=[dict(item) for _ in range(3)],
+                   emit=(CNPJ_TESTE, "EMPRESA TESTE LTDA"),
+                   chave="31260811444777000161650010000001231000001238")
+
+
+class TestNfce(unittest.TestCase):
+    """Fase 2: o resumo da NFC-e (C175 / C190) contra os XMLs dos cupons,
+    sem item provisório à vista."""
+
+    def test_secao_nos_dois_leiautes(self):
+        self.assertIn(cx.NFCE, cx.secoes_do_leiaute("ICMS"))
+        self.assertIn(cx.NFCE, cx.secoes_do_leiaute("CONTRIB"))
+        self.assertEqual(cx.TITULOS[cx.NFCE], "Resumo da NFC-e")
+
+    def test_c175_diferente_aparece_com_o_valor_do_xml(self):
+        from tests.test_conferencia import _contrib_nfce
+        doc = _doc(_contrib_nfce())
+        antes = doc.gerar_texto()
+        c = _comparar(doc, _xml_nfce_pis())
+        difs = {d.campo: d for d in c.da_secao(cx.NFCE)}
+        self.assertEqual((difs["VL_PIS"].valor_xml,
+                          difs["VL_PIS"].valor_arquivo), ("0,51", "0,50"))
+        self.assertFalse(difs["VL_PIS"].segura)
+        self.assertEqual(doc.gerar_texto(), antes)      # não altera nada
+
+    def test_refazer_deixa_a_secao_vazia_e_sem_provisorios(self):
+        from tests.test_conferencia import _contrib_nfce
+        doc = _doc(_contrib_nfce())
+        nfes = _nfes(_xml_nfce_pis())
+        res = cx.refazer_resumo_nfce(doc, nfes)
+        self.assertEqual(res["documentos"], 1)
+        self.assertEqual(doc.documentos_65_com_c170(), [])
+        emp = empresas.empresa_do_arquivo(doc)
+        self.assertEqual(cx.comparar(doc, nfes, emp).da_secao(cx.NFCE), [])
+
+    def test_icms_c190_da_nfce_vai_para_a_secao_propria(self):
+        from tests.test_conferencia import icms_nfce, xml_nfce_st
+        doc = _doc(icms_nfce())
+        c = _comparar(doc, xml_nfce_st())
+        self.assertEqual(c.da_secao(cx.C190), [])
+        (d,) = c.da_secao(cx.NFCE)
+        self.assertEqual((d.campo, d.valor_xml, d.valor_arquivo),
+                         ("VL_RED_BC", "6,00", "0,00"))
+        cx.refazer_resumo_nfce(doc, _nfes(xml_nfce_st()))
+        self.assertEqual(doc.documentos_65_com_c170(), [])
+        self.assertEqual(_comparar(doc, xml_nfce_st()).da_secao(cx.NFCE), [])
+
+    def test_recusa_no_meio_nao_deixa_provisorio(self):
+        from tests.test_conferencia import _contrib_nfce
+        doc = _doc(_contrib_nfce())
+        from sped_tables.dominio.sped_model import EntradaInvalida
+        with mock.patch.object(type(doc), "regenerar_c175_de_c170_65",
+                               side_effect=EntradaInvalida("x")):
+            with self.assertRaises(EntradaInvalida):
+                cx.refazer_resumo_nfce(doc, _nfes(_xml_nfce_pis()))
+        self.assertEqual(doc.documentos_65_com_c170(), [])
+
+    def test_so_as_notas_escolhidas(self):
+        from tests.test_conferencia import _contrib_nfce
+        doc = _doc(_contrib_nfce())
+        res = cx.refazer_resumo_nfce(doc, _nfes(_xml_nfce_pis()),
+                                     notas={("65", "1", "999")})
+        self.assertEqual(res["documentos"], 0)
 
 
 if __name__ == "__main__":

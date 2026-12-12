@@ -108,14 +108,6 @@ ACOES = (
              "Lê os XMLs do período uma vez e mostra tudo o que o arquivo tem "
              "de diferente deles — notas, itens, datas, resumos e regime —, "
              "com o que dá para corrigir de uma vez.")),
-    # NFC-e 65: gravam o C175 a partir dos XMLs dos cupons, e nenhum
-    # arquivo gerado por elas passou pelo PVA — faltam os XMLs de um mês
-    # real (critério 3 do ROADMAP). Somem de uma release até lá.
-    Acao("act_validar_c175_65", "Comparar o resumo da NFC-e com os XMLs "
-         "(C175)…", "validar_c175_65", CONTRIB, GRUPO_XML, pronta=False,
-         descricao=(
-             "Monta os itens das NFC-e pelos XMLs dos cupons e mostra onde o "
-             "resumo de PIS/COFINS do arquivo não bate.")),
     # sem arquivo aberto: é daqui que o arquivo nasce
     Acao("act_gerar_xml", "Gerar o SPED do mês a partir dos XMLs…",
          "gerar_de_xml", SEMPRE, GRUPO_XML, pronta=False, descricao=(
@@ -123,23 +115,6 @@ ACOES = (
              "programa aprendeu da empresa. Depois é abrir, conferir e "
              "mandar ao PVA."),
          modos=(_modos.COMPANION, _modos.FULL)),
-    # NFC-e 65 no ICMS/IPI: o mesmo andaime do Contribuições, para o C190
-    # sair dos itens do XML. Família NFC-e: sem ensaio no PVA, pronta=False
-    Acao("act_c170_ficticios_icms", "Criar itens provisórios da NFC-e pelos "
-         "XMLs…", "gerar_c170_ficticios_icms", ICMS, GRUPO_XML,
-         pronta=False, descricao=(
-             "A NFC-e não traz itens no arquivo. Cria itens provisórios pelos "
-             "XMLs para refazer o resumo de ICMS; remova-os antes de mandar "
-             "ao PVA.")),
-    Acao("act_remover_ficticios_icms", "Remover os itens provisórios da "
-         "NFC-e", "remover_c170_ficticios_icms", ICMS, GRUPO_XML,
-         pronta=False, descricao=(
-             "Tira os itens provisórios criados pelos XMLs e devolve a NFC-e "
-             "à forma resumida. Necessário antes de mandar ao PVA.")),
-    Acao("act_importar_xml", "Montar o resumo da NFC-e pelos XMLs (C175)…",
-         "importar_xml_c175", CONTRIB, GRUPO_XML, pronta=False, descricao=(
-             "Refaz o resumo de PIS/COFINS de cada NFC-e somando os itens "
-             "dos XMLs dos cupons.")),
     Acao("act_organizar_xmls", "Organizar os XMLs de compra em pastas",
          "organizar_xmls", SEMPRE, GRUPO_XML, modos=(_modos.FULL,),
          descricao=(
@@ -178,11 +153,6 @@ ACOES = (
              "Altera CST, alíquota e base de PIS/COFINS dos itens escolhidos "
              "por filtro — entradas ou saídas, notas, modelo, CST atual — e "
              "refaz os totais das notas.")),
-    Acao("act_regenerar_c175_65", "Refazer o resumo da NFC-e a partir dos "
-         "itens (C175)…", "regenerar_c175_65", CONTRIB, GRUPO_PIS_COFINS,
-         pronta=False, descricao=(
-             "Depois de corrigir os itens provisórios da NFC-e, refaz o "
-             "resumo de PIS/COFINS com eles e remove os provisórios.")),
     Acao("act_recalc_m", "Refazer a apuração de PIS/COFINS do mês "
          "(bloco M)…", "recalcular_bloco_m", CONTRIB, GRUPO_PIS_COFINS,
          descricao=(

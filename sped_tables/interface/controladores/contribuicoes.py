@@ -1,14 +1,11 @@
 # -*- coding: utf-8 -*-
 """Ações do menu: ferramentas do efd contribuições"""
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QMessageBox
 
-from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.interface.comum import (_br, abrir_janela, calcular,
-                                         informar, ler_nfes_da_pasta, proximo)
+                                         informar, proximo)
 from sped_tables.interface.dialogos.cadastro import DialogoEmpresa
-from sped_tables.interface.dialogos.conferencia import DialogoDiscrepanciasC175
 from sped_tables.interface.dialogos.correcao import (
     DialogoAlterarPisCofins, DialogoVerificarCST,
 )
@@ -20,72 +17,6 @@ class ControladorContribuicoes:
     Mixin da `JanelaPrincipal`: usa `self.doc`, `self.statusBar()` e os
     demais membros da janela.
     """
-
-    def importar_xml_c175(self):
-        """Importa XMLs de NFC-e (modelo 65) de uma pasta e consolida os C175
-        dos C100 correspondentes (vínculo por mod + série + nNF)."""
-        if not self.doc or self.doc.layout != "CONTRIB":
-            informar(
-                self, "Importar XMLs",
-                "A consolidação de C175 a partir de XMLs aplica-se ao "
-                "EFD Contribuições.")
-            return
-        lidos = ler_nfes_da_pasta(self, "Importar XMLs",
-                                  "Selecione a pasta com os XMLs das NFC-e")
-        if lidos is None:
-            return
-        nfes, erros = lidos
-        if not nfes:
-            QMessageBox.warning(
-                self, "Importar XMLs",
-                "Nenhum XML de NF-e/NFC-e válido foi encontrado na pasta.")
-            return
-
-        from sped_tables.dominio.sped_layouts import campos
-        cols = campos("C100", self.doc.layout, 30)
-        i_mod = cols.index("COD_MOD")
-        i_ser = cols.index("SER")
-        i_num = cols.index("NUM_DOC")
-        c100s = [r for r in self.doc.registros if r.reg == "C100"]
-
-        def ch_c100(r):
-            return (xf.norm(r.valor(i_mod)), xf.norm(r.valor(i_ser)),
-                    xf.norm(r.valor(i_num)))
-
-        # apenas NFC-e (modelo 65) geram C175
-        nfes65 = [n for n in nfes if xf.norm(n.mod) == "65"]
-        n55 = sum(1 for n in nfes if xf.norm(n.mod) == "55")
-        pares, so_xml, _ = xf.vincular(nfes65, xf.chave_doc, c100s, ch_c100)
-
-        n_doc = n_c175 = 0
-        for nfe, casados in pares:
-            res = self.doc.consolidar_c175_de_itens(casados[0], nfe.itens)
-            if res and not res.get("sem_itens"):
-                n_doc += 1
-                n_c175 += res["criados"]
-
-        if n_doc:
-            self._marcar_alterado()
-            self._montar_abas()
-
-        msg = ("Importação concluída:\n\n"
-               "• %d XML(s) lido(s)  —  NFC-e (65): %d, NF-e (55): %d\n"
-               "• %d documento(s) C100 consolidados\n"
-               "• %d registro(s) C175 gerados\n"
-               % (len(nfes), len(nfes65), n55, n_doc, n_c175))
-        if so_xml:
-            msg += "• %d NFC-e sem C100 correspondente no SPED\n" % len(so_xml)
-        if n55:
-            msg += ("• %d NF-e modelo 55 ignoradas (usam C170, não C175)\n"
-                    % n55)
-        if erros:
-            msg += "• %d arquivo(s) com erro de leitura\n" % len(erros)
-        msg += ("\nVL_PIS/VL_COFINS dos C100 e os totais (C990/9900) foram "
-                "atualizados.")
-        self.statusBar().showMessage(
-            "Importação de XMLs: %d C100 consolidados, %d C175 gerados."
-            % (n_doc, n_c175))
-        informar(self, "Importar XMLs", msg)
 
     def recalcular_bloco_m(self):
         """Recalcula a apuração do bloco M (M200/M210 e M600/M610) conforme o
@@ -137,105 +68,6 @@ class ControladorContribuicoes:
         self.statusBar().showMessage("Bloco M recalculado (regime %s)."
                                      % res.get("regime", "?"))
         informar(self, "Bloco M", msg)
-
-    def validar_c175_65(self):
-        """Importa XMLs de NFC-e (modelo 65), gera C170 fictícios por item e
-        mostra as discrepâncias com o C175 escriturado."""
-        if not self.doc or self.doc.layout != "CONTRIB":
-            informar(
-                self, "Comparar o resumo da NFC-e com os XMLs (C175)",
-                "Disponível apenas no EFD Contribuições.")
-            return
-        lidos = ler_nfes_da_pasta(
-            self, "Comparar o resumo da NFC-e com os XMLs (C175)",
-            "Selecione a pasta com os XMLs das NFC-e (modelo 65)")
-        if lidos is None:
-            return
-        nfe65 = [n for n in lidos[0] if xf.norm(n.mod) == "65"]
-        if not nfe65:
-            QMessageBox.warning(
-                self, "Comparar o resumo da NFC-e com os XMLs (C175)",
-                "Nenhum XML de NFC-e (modelo 65) encontrado na pasta.")
-            return
-        res = self.doc.gerar_c170_ficticios_65(nfe65)
-        div = self.doc.discrepancias_c175_65()
-        self._marcar_alterado()
-        self._montar_abas()
-        abrir_janela(self, DialogoDiscrepanciasC175(res, div, self))
-
-    def regenerar_c175_65(self):
-        """Regenera o C175 a partir dos C170 fictícios (já corrigidos) e remove
-        os fictícios, restaurando a estrutura consolidada do modelo 65."""
-        if not self.doc or self.doc.layout != "CONTRIB":
-            return
-        pendentes = len(self.doc.documentos_65_com_c170())
-        if not pendentes:
-            informar(
-                self, "Refazer o resumo da NFC-e a partir dos itens (C175)",
-                "Não há C170 fictícios (modelo 65) para consolidar. Rode antes "
-                "\"Comparar o resumo da NFC-e com os XMLs (C175)\".")
-            return
-        # o impacto em valores antes de aplicar: num arquivo real, o PDV havia
-        # emitido parte das NFC-e com alíquota de não-cumulativo enquanto a
-        # empresa é cumulativa — regenerar às cegas aumentaria o tributo
-        # declarado, desfazendo uma escrituração que estava correta
-        p = self.doc.previa_regeneracao_c175_65() or {}
-        d = p.get("delta") or {}
-        muda = any(abs(d.get(k, 0.0)) > 0.005 for k in ("pis", "cofins", "opr"))
-        detalhe = ""
-        if muda:
-            detalhe = (
-                "<br><br><b>Atenção: os valores vão mudar.</b>"
-                "<table cellpadding=3>"
-                "<tr><td></td><td align=right><b>escriturado</b></td>"
-                "<td align=right><b>após regenerar</b></td>"
-                "<td align=right><b>diferença</b></td></tr>"
-                "<tr><td>PIS</td><td align=right>%s</td><td align=right>%s</td>"
-                "<td align=right><b>%+.2f</b></td></tr>"
-                "<tr><td>COFINS</td><td align=right>%s</td>"
-                "<td align=right>%s</td><td align=right><b>%+.2f</b></td></tr>"
-                "<tr><td>Valor da operação</td><td align=right>%s</td>"
-                "<td align=right>%s</td><td align=right><b>%+.2f</b></td></tr>"
-                "</table>"
-                "<br>Confira se a diferença é a correção que você quer: os "
-                "valores vêm dos <b>XMLs</b>, e é possível que a escrituração "
-                "esteja certa e o XML errado."
-                % (_br(p["atual"]["pis"]), _br(p["novo"]["pis"]),
-                   d.get("pis", 0.0),
-                   _br(p["atual"]["cofins"]), _br(p["novo"]["cofins"]),
-                   d.get("cofins", 0.0),
-                   _br(p["atual"]["opr"]), _br(p["novo"]["opr"]),
-                   d.get("opr", 0.0)))
-        else:
-            detalhe = ("<br><br>Os totais de PIS, COFINS e valor da operação "
-                       "<b>não mudam</b>.")
-
-        caixa = QMessageBox(self)
-        caixa.setWindowTitle(
-            "Refazer o resumo da NFC-e a partir dos itens (C175)")
-        caixa.setTextFormat(Qt.TextFormat.RichText)
-        caixa.setIcon(QMessageBox.Icon.Warning if muda
-                      else QMessageBox.Icon.Question)
-        caixa.setText(
-            "Regenerar o C175 de <b>%d</b> documento(s) modelo 65 a partir dos "
-            "itens C170 e remover os fictícios.%s" % (pendentes, detalhe))
-        b_sim = caixa.addButton("Regenerar", QMessageBox.ButtonRole.AcceptRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
-        caixa.setDefaultButton(b_sim if not muda else caixa.buttons()[-1])
-        caixa.exec()
-        if caixa.clickedButton() is not b_sim:
-            return
-        ok, r = calcular(
-            self, "Refazer o resumo da NFC-e a partir dos itens (C175)",
-            self.doc.regenerar_c175_de_c170_65)
-        if not ok:
-            return
-        self._marcar_alterado()
-        self._montar_abas()
-        informar(
-            self, "Refazer o resumo da NFC-e a partir dos itens (C175)",
-            "C175 regenerado em %d documento(s); %d registro(s) C175 gerado(s). "
-            "Os C170 fictícios foram removidos." % (r["docs"], r["c175"]))
 
     def _data_fin_doc(self):
         """DT_FIN do registro 0000 (DDMMAAAA), para referência de vigência."""

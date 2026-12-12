@@ -97,7 +97,7 @@ exemplo). O item 4 (executável) é comum a todas e está na seção 4.2.
 | | Preencher COD_GEN | ✔ | ✔ | ✔ |
 | Contribuições | Recalcular bloco M (apuração e crédito) | ✔ | ✔ | ✔ |
 | | Alterar CST e alíquotas de PIS/COFINS | ✔ | ✔ | ✔ |
-| | NFC-e 65: importar XMLs, validar e regenerar C175; no ICMS/IPI, C170 fictícios para refazer o C190 | ✔ | ✔ 205 documentos; ICMS/IPI: 318 NFC-e, C190 idêntico salvo o VL_RED_BC | **pendente** — `pronta=False` |
+| | NFC-e 65: resumo (C175 / C190) pelos XMLs, na comparação com os XMLs | ✔ | ✔ 205 documentos; ICMS/IPI: 318 NFC-e, C190 idêntico salvo o VL_RED_BC; 1.12.2026: 23 arquivos, a seção zera depois de refazer | **pendente** — o botão de refazer só fora de release |
 | | CST por NCM (verificar e corrigir) | ✔ | ✔ 79 casos | ✔ com o erro injetado no arquivo real: 34 → 0 |
 | | Empresas e rotinas por regime | ✔ | ✔ verificação; correção por controle | ✔ |
 | Gerais | Diagnóstico, revisão, validação de campos | ✔ | ✔ gabarito | ✔ contra o banco do PVA |

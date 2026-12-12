@@ -85,7 +85,7 @@ diz o que cada uma faz):
 
 | Submenu | O que tem |
 |---|---|
-| **XMLs** | comparar o arquivo com os XMLs (notas, itens, resumo de ICMS, datas, redução de base e regime, com correção do que é seguro e refazer as compras), gerar o SPED pelos XMLs (Companion e Full), resumo e itens provisórios da NFC-e |
+| **XMLs** | comparar o arquivo com os XMLs (notas, itens, resumo de ICMS e da NFC-e, datas, redução de base e regime, com correção do que é seguro e refazer as compras), resumo da NFC-e; gerar o SPED pelos XMLs (Companion e Full) |
 | **ICMS Direto** | crédito das compras com ST, ICMS dos itens, resumo de ICMS (C190), apuração (E110) |
 | **PIS/COFINS Direto** | CST e alíquota em lote, CST pelo NCM, resumo da NFC-e (C175), apuração (bloco M) |
 | **Empresa e regime** | dados da empresa e regime de tributação |
@@ -419,28 +419,21 @@ menos de 1 s quando o Windows já tem os arquivos em cache. O número de
 processos é automático (um a menos que os núcleos, até 16); para fixar outro,
 use `"trabalhadores": N` no `configuracao.json` da pasta de dados.
 
-### Importar XMLs → consolidar C175 (EFD Contribuições)
+### Resumo da NFC-e pelos XMLs
 
-> **Em desenvolvimento.** Nenhum arquivo gerado por esta função passou ainda
-> pelo PVA (faltam os XMLs de um mês real), então ela não entra numa versão de
-> release até isso acontecer — ver ROADMAP.
+> **Em desenvolvimento** a correção: nenhum arquivo gravado por ela passou
+> ainda pelo PVA, e o botão não aparece numa release. A conferência aparece.
 
-**Ferramentas → XMLs → Montar o resumo da NFC-e pelos XMLs (C175)…** lê uma pasta de XMLs de
-NFC-e (modelo 65) e gera os registros **C175** dos documentos correspondentes:
-
-- **Vínculo** XML ↔ C100 pelas tags **mod + série + nNF** (lidas de dentro de
-  cada XML; o nome do arquivo é ignorado, pois é inconsistente).
-- Para cada documento, os itens do XML são agrupados por **CFOP + CST_PIS +
-  ALIQ_PIS + CST_COFINS + ALIQ_COFINS** e somados (VL_OPR, VL_BC, VL_PIS,
-  VL_COFINS), substituindo os C175 anteriores.
-- **VL_PIS** e **VL_COFINS** do C100 e os totais (C990/9900) são atualizados.
-- NF-e modelo 55 são ignoradas (usam C170, não C175); a ferramenta informa
-  quantos XMLs casaram, quantos ficaram sem C100 e eventuais erros de leitura.
-
-O motor de vínculo (`xml_fiscal.vincular`) é genérico e reaproveitável: a mesma
-função casa **item XML ↔ C170** pela chave **mod + série + nNF + nItem** (útil
-para conferir entradas modelo 55, em que o código do produto muda entre a saída
-do fornecedor e a entrada do comprador, mas a ordem do item se mantém).
+A NFC-e (modelo 65) é escriturada resumida — C175 no EFD Contribuições, C190
+no EFD ICMS/IPI —, sem itens. A seção **Resumo da NFC-e** da comparação com
+os XMLs refaz esse resumo pelos itens dos XMLs dos cupons numa cópia do
+arquivo e mostra, por cupom e grupo, o que mudaria: valor da operação,
+bases e impostos (e, no ICMS/IPI, a redução de base do CST x70, que só sai
+da base de PIS/COFINS do XML). *Refazer pelos XMLs o resumo das NFC-e
+selecionadas* grava esse resumo — com o mesmo cálculo da conferência — e
+nunca deixa item provisório no arquivo, nem quando falha. Confira antes: o
+XML do caixa também erra (já se viu PDV emitindo com a alíquota de outro
+regime).
 
 ### Alterar CST e alíquotas de PIS/COFINS
 
@@ -806,30 +799,6 @@ do fornecedor (casado pela chave) e também o que o ERP exporta da entrada,
 sem chave — casado pelo CNPJ do fornecedor e o valor do documento, só
 quando um único C100 serve.
 
-### NFC-e (modelo 65): refazer o C190 pelos itens do XML
-
-> **Em desenvolvimento** (como todo o fluxo da NFC-e por XML): falta o
-> ensaio no PVA — ver ROADMAP.
-
-A NFC-e não tem C170 no EFD ICMS/IPI, e sem itens o recálculo em massa não
-tinha de onde refazer o analítico. O fluxo, em **Ferramentas → XMLs** e **ICMS Direto**, tem três passos
-(o aviso de cada um traz o botão do seguinte):
-
-1. **Criar itens provisórios da NFC-e pelos XMLs…** — escolha a pasta com os
-   XMLs das NFC-e (só ela, sem subpastas). Cada NFC-e do arquivo casada com o
-   XML (modelo, série e número) ganha um C170 por item, com ICMS, ICMS-ST,
-   IPI e **base de PIS/COFINS** — é ela que permite achar a redução de base
-   no CST x70. Item com CSOSN (emitente do Simples) no lugar do CST é
-   contado e avisado.
-2. **Refazer o resumo de ICMS das notas (C190)…** — além dos documentos com a
-   redução zerada, refaz o C190 de toda NFC-e que tem fictícios.
-3. **Remover os itens provisórios da NFC-e** — devolve as NFC-e à forma
-   consolidada.
-
-NFC-e com C170 é estrutura inválida nos dois leiautes: ao **salvar** com
-fictícios no arquivo, o programa avisa e, no ICMS/IPI, oferece removê-los
-antes de gravar.
-
 ### Itens do 0200 sem referência
 
 **Ferramentas → Cadastros → Produtos cadastrados que nenhuma nota usa…** aplica a regra do Guia
@@ -1184,28 +1153,6 @@ CFOP, CST de ICMS/PIS/COFINS/IPI e alíquotas de PIS/COFINS — todos aceitando
 listas separadas por **ponto e vírgula**). Clique em **Gerar relatório** para aplicar os filtros
 e **Exportar CSV** para salvar o resultado (separador `;`, latin-1), que pode ser
 confrontado com a saída do mesmo relatório no banco.
-
-### Validar e corrigir o C175 (NFC-e modelo 65) por item
-
-> **Em desenvolvimento.** Nenhum arquivo gerado por esta função passou ainda
-> pelo PVA (faltam os XMLs de um mês real), então ela não entra numa versão de
-> release até isso acontecer — ver ROADMAP.
-
-Como as NFC-e (modelo 65) são escrituradas de forma **consolidada** em C175 (sem
-itens), validar valor a valor exige um artifício. O fluxo, em **Ferramentas**
-(EFD Contribuições: *Conferir* e *Gerar*), tem três passos:
-
-1. **Validar C175 (modelo 65) com XMLs** — importa os XMLs das NFC-e e cria, em
-   cada C100 modelo 65, registros **C170 fictícios** (um por item do XML), com
-   **todos os dados do item**: descrição, quantidade, unidade, ICMS (CST, base,
-   alíquota, valor), ICMS-ST, IPI e PIS/COFINS. Abre um relatório com as
-   **discrepâncias** entre a soma dos itens e o C175 já escriturado (exportável
-   em CSV).
-2. **Corrigir por item** — os C170 fictícios ficam disponíveis no **Modo
-   Relatório** (fonte C170) e podem ser editados célula a célula (com Ctrl+D/R).
-3. **Regenerar C175 (modelo 65) dos itens** — reconsolida o C175 a partir dos
-   itens corrigidos e **remove** os C170 fictícios, restaurando a estrutura
-   consolidada do modelo 65.
 
 ### Importar inventário (bloco H) de planilha
 
@@ -1636,10 +1583,6 @@ referência, compilada de `base/`. Detalhes em [docs/TESTES.md](docs/TESTES.md).
   sessão** — ao reabrir o programa, tudo volta ao padrão.
 - **Não há desfazer (undo)** para edições em lote: prefira executar as rotinas
   com o arquivo já salvo, para poder voltar à cópia anterior.
-- No fluxo da NFC-e (modelo 65), entre *Validar C175* e *Regenerar C175*
-  (Contribuições) ou entre *Gerar C170 fictícios* e *Remover C170 fictícios*
-  (ICMS/IPI) o arquivo fica com registros C170 em documentos modelo 65 —
-  estrutura **inválida**. Salvar nesse estado pede confirmação.
 - Os CST esperados na verificação por NCM (`CST_ACEITOS`/`CST_SUGERIDO`, em
   `sped_tables/dominio/ncm.py`) foram montados para **comércio/revenda**.
 - As regras compostas do PVA (implementadas em Java dentro dele) não são

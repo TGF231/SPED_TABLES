@@ -5,9 +5,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QMessageBox
 
 from sped_tables.dominio import revisao as rev
-from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.interface.comum import (_br, calcular,
-                                         ler_nfes_da_pasta,
                                          lista_de_mudancas)
 from sped_tables.interface.dialogos.correcao import DialogoRecalcularICMS
 from sped_tables.interface.dialogos.inventario import DialogoImportarInventario
@@ -168,10 +166,6 @@ class ControladorIcms:
                     "base de ICMS e sem base de PIS/COFINS, que precisam de "
                     "conferência manual." % restantes)
         proximos = []
-        if self.doc.documentos_65_com_c170():
-            msg += ("\n\nFalta remover os C170 fictícios das NFC-e: com "
-                    "eles o arquivo é recusado pelo PVA.")
-            proximos.append(proximo(self, "act_remover_ficticios_icms"))
         if self.doc.layout == "ICMS":
             proximos.append(proximo(self, "act_apuracao_icms"))
         informar(self, "Refazer o resumo de ICMS das notas (C190)", msg, proximos=proximos)
@@ -199,59 +193,6 @@ class ControladorIcms:
             self, titulo, "E110 recalculado:\n" + lista_de_mudancas(mudou)
             + "\n\nConfira o E116: a soma dele tem de ser o ICMS a recolher "
               "mais o débito especial.")
-
-    def gerar_c170_ficticios_icms(self):
-        """Cria, em cada NFC-e (65), um C170 fictício por item do XML. A
-        NFC-e não tem C170, e sem itens o *Recalcular C190 em massa* não tem
-        de onde refazer o analítico; com eles, refaz — inclusive a redução
-        de base do CST x70, pela base de PIS/COFINS do XML. Depois, *Remover
-        C170 fictícios*: o andaime não pode ir para o arquivo."""
-        if not self.doc or self.doc.layout != "ICMS":
-            return
-        titulo = "C170 fictícios (NFC-e)"
-        lidos = ler_nfes_da_pasta(
-            self, titulo, "Selecione a pasta com os XMLs das NFC-e (modelo 65)")
-        if lidos is None:
-            return
-        nfe65 = [n for n in lidos[0] if xf.norm(n.mod) == "65"]
-        if not nfe65:
-            QMessageBox.warning(
-                self, titulo,
-                "Nenhum XML de NFC-e (modelo 65) encontrado na pasta.")
-            return
-        res = self.doc.gerar_c170_ficticios_65(nfe65)
-        if res["docs"]:
-            self._marcar_alterado()
-            self._montar_abas()
-        msg = ("C170 fictícios criados: %d item(ns) em %d NFC-e.\n"
-               "NFC-e do arquivo sem XML na pasta: %d."
-               % (res["itens"], res["docs"], len(res["sem_xml"])))
-        if res["csosn"]:
-            msg += ("\n\n%d item(ns) vieram com CSOSN (emitente do "
-                    "Simples) no lugar do CST: confira antes de refazer o "
-                    "C190." % res["csosn"])
-        msg += ("\n\nPróximo passo: recalcular o C190 — o aviso dele traz o "
-                "botão para remover os fictícios.\n\n"
-                "NFC-e com C170 é estrutura inválida: o arquivo não deve ser "
-                "gravado com os fictícios.")
-        informar(self, titulo, msg, proximos=(
-            proximo(self, "act_recalc_c190_massa"),))
-
-    def remover_c170_ficticios_icms(self):
-        """Devolve as NFC-e à forma consolidada (sem C170)."""
-        if not self.doc or self.doc.layout != "ICMS":
-            return
-        titulo = "Remover os itens provisórios da NFC-e"
-        if not self.doc.documentos_65_com_c170():
-            informar(
-                self, titulo, "Nenhuma NFC-e (65) tem C170 no arquivo.")
-            return
-        res = self.doc.remover_c170_ficticios_65()
-        self._marcar_alterado()
-        self._montar_abas()
-        informar(
-            self, titulo, "%d C170 removido(s) de %d NFC-e."
-            % (res["itens"], res["docs"]))
 
     def preencher_cod_gen(self):
         """Deriva o COD_GEN do 0200 a partir do NCM (Tabela 4.2.1: o gênero
