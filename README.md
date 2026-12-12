@@ -435,6 +435,24 @@ nunca deixa item provisório no arquivo, nem quando falha. Confira antes: o
 XML do caixa também erra (já se viu PDV emitindo com a alíquota de outro
 regime).
 
+### Trocar CST e alíquota de ICMS em lote
+
+> **Em desenvolvimento:** falta o ensaio no PVA, então não aparece numa
+> release — ver ROADMAP.
+
+**Ferramentas → ICMS Direto → Trocar CST e alíquota de ICMS em lote…**
+filtra por entradas ou saídas, modelo, notas, CST, CFOP e alíquota atuais
+e troca o CST e/ou a alíquota, com a base mantida, gerada pela operação
+(valor do item − desconto, reduzida pelo percentual informado nos CST x20
+e x70) ou zerada. Age nos itens (C170) e, nas notas **sem itens** — a
+NFC-e —, no resumo (C190), onde o CST e a alíquota moram. O ICMS é
+refeito (base × alíquota), e o resumo e os totais das notas alteradas
+também: na nota com itens o C190 sai dos itens; na NFC-e os grupos que
+ficaram com o mesmo CST, CFOP e alíquota são fundidos. CST sem ICMS
+próprio (x30, x40, x41, x50, x60) zera base, alíquota e valor. O ICMS-ST
+não muda. A prévia conta itens e resumos antes de gravar; depois, o aviso
+oferece *Refazer a apuração do ICMS do mês (E110)*.
+
 ### Alterar CST e alíquotas de PIS/COFINS
 
 **Ferramentas → PIS/COFINS Direto → Trocar CST e alíquota de PIS/COFINS em lote…** (EFD

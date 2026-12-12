@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0-dev.51] — 2026-12-12
+
+### Adicionado
+
+- **Trocar CST e alíquota de ICMS em lote** (*ICMS Direto*). Filtra por
+  entradas ou saídas, modelo, notas, CST, CFOP e alíquota atuais; troca CST
+  e alíquota, com a base mantida, gerada pela operação ou zerada. Age nos
+  itens (C170) e, na NFC-e, que não tem itens, no resumo (C190), fundindo os
+  grupos que ficarem iguais. Refaz o ICMS, o resumo e os totais das notas
+  alteradas; CST sem ICMS próprio zera base, alíquota e valor; o ICMS-ST não
+  muda. Fora de release até o ensaio no PVA.
+
 ## [1.1.0-dev.50] — 2026-12-12
 
 ### Alterado

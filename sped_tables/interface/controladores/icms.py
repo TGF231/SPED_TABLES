@@ -7,7 +7,8 @@ from PyQt6.QtWidgets import QMessageBox
 from sped_tables.dominio import revisao as rev
 from sped_tables.interface.comum import (_br, calcular,
                                          lista_de_mudancas)
-from sped_tables.interface.dialogos.correcao import DialogoRecalcularICMS
+from sped_tables.interface.dialogos.correcao import (DialogoAlterarIcms,
+                                                    DialogoRecalcularICMS)
 from sped_tables.interface.dialogos.inventario import DialogoImportarInventario
 from sped_tables.interface.comum import abrir_janela, informar, proximo
 
@@ -169,6 +170,41 @@ class ControladorIcms:
         if self.doc.layout == "ICMS":
             proximos.append(proximo(self, "act_apuracao_icms"))
         informar(self, "Refazer o resumo de ICMS das notas (C190)", msg, proximos=proximos)
+
+    def alterar_icms_lote(self):
+        """CST, alíquota e base de ICMS dos itens filtrados (e do resumo da
+        NFC-e), com o resumo e os totais das notas refeitos."""
+        if not self.doc or self.doc.layout != "ICMS":
+            return
+        titulo = "Trocar CST e alíquota de ICMS em lote"
+        dlg = DialogoAlterarIcms(self.doc, self)
+        doc = self.doc
+
+        def aplicar():
+            if self.doc is not doc:
+                return
+            try:
+                v = dlg.valores()
+            except ValueError:
+                return
+            ok, res = calcular(self, titulo, doc.alterar_icms, **v)
+            if not ok:
+                return
+            if res.get("sem_alvo"):
+                informar(self, titulo, "Nada passa nos filtros.")
+                return
+            self._marcar_alterado()
+            self._montar_abas()
+            informar(
+                self, titulo,
+                "%d item(ns) e %d resumo(s) de nota sem itens alterados, em "
+                "%d nota(s). O resumo e os totais dessas notas foram "
+                "refeitos.\nICMS: %s%s.\n\nA apuração (E110) ainda é a "
+                "de antes." % (res["itens"], res["resumos"], res["notas"],
+                               "+" if res["delta_icms"] >= 0 else "−",
+                               _br(abs(res["delta_icms"]))),
+                proximos=(proximo(self, "act_apuracao_icms"),))
+        abrir_janela(self, dlg, ao_aceitar=aplicar)
 
     def recalcular_apuracao_icms(self):
         """Refaz os débitos do E110 pelos analíticos de saída — com o ICMS

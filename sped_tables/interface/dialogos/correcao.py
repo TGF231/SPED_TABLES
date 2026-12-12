@@ -189,6 +189,149 @@ class DialogoAlterarPisCofins(QDialog):
 
 
 # ---------------------------------------------------------------------------
+# Diálogo: trocar CST e alíquota de ICMS em lote (C170 e C190 da NFC-e)
+# ---------------------------------------------------------------------------
+class DialogoAlterarIcms(QDialog):
+    """Troca CST e alíquota de ICMS nos itens que passam nos filtros — e,
+    nas notas sem itens (NFC-e), no resumo (C190). A prévia diz quantos
+    registros mudam; o cálculo é `SpedDocument.alterar_icms`."""
+
+    TIPOS = [("Saídas", "saidas"), ("Entradas", "entradas"),
+             ("Entradas e saídas", "todos")]
+    BASES = [("Manter a base", "manter"),
+             ("Gerar pela operação (valor do item − desconto)", "gerar"),
+             ("Zerar base e valor", "zerar")]
+
+    def __init__(self, doc, parent=None):
+        super().__init__(parent)
+        self.doc = doc
+        self.setWindowTitle("Trocar CST e alíquota de ICMS em lote")
+        self.resize(560, 0)
+        lay = QVBoxLayout(self)
+        info = QLabel("Altera os itens das notas (C170) e, nas notas sem "
+                      "itens — a NFC-e —, o resumo de ICMS (C190). Refaz o "
+                      "ICMS, o resumo e os totais das notas alteradas; o "
+                      "ICMS-ST não muda. CST sem ICMS próprio (x30, x40, "
+                      "x41, x50, x60) zera base, alíquota e valor. Campo em "
+                      "branco não muda nem filtra.")
+        info.setWordWrap(True)
+        lay.addWidget(info)
+
+        self.cb_tipo = QComboBox()
+        for rotulo, _ in self.TIPOS:
+            self.cb_tipo.addItem(rotulo)
+        self.ed_notas = QLineEdit()
+        self.ed_notas.setPlaceholderText("ex.: 123, 456, 789")
+        self.ed_modelos = QLineEdit()
+        self.ed_modelos.setPlaceholderText("ex.: 55, 65")
+        self.ed_cst_de = QLineEdit()
+        self.ed_cfop_de = QLineEdit()
+        self.ed_aliq_de = QLineEdit()
+        lay.addWidget(DialogoAlterarPisCofins._secao("Filtros", (
+            ((0, 0, 1, 2), "Tipo do documento", self.cb_tipo),
+            ((0, 2, 1, 2), "Modelo", self.ed_modelos),
+            ((1, 0, 1, 4), "Notas (NUM_DOC)", self.ed_notas),
+            ((2, 0, 1, 2), "CST atual", self.ed_cst_de),
+            ((2, 2, 1, 1), "CFOP atual", self.ed_cfop_de),
+            ((2, 3, 1, 1), "Alíquota atual", self.ed_aliq_de))))
+
+        self.ed_cst_para = QLineEdit()
+        self.ed_aliq_para = QLineEdit()
+        self.ed_reducao = QLineEdit()
+        self.ed_reducao.setPlaceholderText("x20 e x70")
+        alt = DialogoAlterarPisCofins._secao("Alterações", (
+            ((0, 0, 1, 2), "Novo CST", self.ed_cst_para),
+            ((0, 2, 1, 1), "Nova alíquota", self.ed_aliq_para),
+            ((0, 3, 1, 1), "Redução da base (%)", self.ed_reducao)))
+        grade = alt.layout()
+        rotulo = QLabel("Base de cálculo")
+        rotulo.setProperty("role", "rotuloCampo")
+        grade.addWidget(rotulo, 1, 0, 1, 4)
+        self.rb_base = []
+        for i, (texto, _) in enumerate(self.BASES):
+            rb = QRadioButton(texto)
+            rb.setChecked(i == 0)
+            rb.toggled.connect(self._previa)
+            grade.addWidget(rb, 2 + i, 0, 1, 4)
+            self.rb_base.append(rb)
+        lay.addWidget(alt)
+
+        self.lbl_previa = QLabel("")
+        self.lbl_previa.setWordWrap(True)
+        lay.addWidget(self.lbl_previa)
+
+        botoes = QHBoxLayout()
+        botoes.addStretch(1)
+        self.b_ok = QPushButton("Aplicar e recalcular")
+        self.b_ok.setProperty("role", "accent")
+        self.b_ok.clicked.connect(self.accept)
+        b_cancel = QPushButton("Cancelar")
+        b_cancel.clicked.connect(self.reject)
+        botoes.addWidget(self.b_ok)
+        botoes.addWidget(b_cancel)
+        lay.addLayout(botoes)
+
+        self.cb_tipo.currentIndexChanged.connect(self._previa)
+        for ed in (self.ed_notas, self.ed_modelos, self.ed_cst_de,
+                   self.ed_cfop_de, self.ed_aliq_de, self.ed_cst_para,
+                   self.ed_aliq_para, self.ed_reducao):
+            ed.textChanged.connect(self._previa)
+        self._previa()
+
+    def valores(self):
+        """Os argumentos de `SpedDocument.alterar_icms`; levanta ValueError
+        com o nome do campo ilegível."""
+        nums = {}
+        for ed, nome in ((self.ed_aliq_de, "alíquota atual"),
+                         (self.ed_aliq_para, "nova alíquota"),
+                         (self.ed_reducao, "redução da base")):
+            try:
+                nums[nome] = DialogoAlterarPisCofins._aliquota(ed)
+            except ValueError:
+                raise ValueError(nome) from None
+        base = next(v for rb, (_t, v) in zip(self.rb_base, self.BASES)
+                    if rb.isChecked())
+        lista = DialogoAlterarPisCofins._lista
+        return {"escopo": self.TIPOS[self.cb_tipo.currentIndex()][1],
+                "notas": lista(self.ed_notas.text()),
+                "modelos": lista(self.ed_modelos.text()),
+                "cst": self.ed_cst_de.text().strip(),
+                "cfop": self.ed_cfop_de.text().strip(),
+                "aliq_de": nums["alíquota atual"],
+                "para_cst": self.ed_cst_para.text().strip(),
+                "aliq_para": nums["nova alíquota"],
+                "base": base, "reducao_pct": nums["redução da base"]}
+
+    def _previa(self):
+        try:
+            v = self.valores()
+        except ValueError as exc:
+            self.lbl_previa.setText("Número ilegível em %s." % exc)
+            definir_papel(self.lbl_previa, "erro")
+            self.b_ok.setEnabled(False)
+            return
+        muda = (v["para_cst"] or v["aliq_para"] is not None
+                or v["base"] != "manter")
+        alvos = self.doc.alvos_icms(v["escopo"], v["notas"], v["modelos"],
+                                    v["cst"], v["cfop"], v["aliq_de"])
+        itens = sum(1 for r in alvos if r.reg == "C170")
+        resumos = len(alvos) - itens
+        docs = {id(r.pai) for r in alvos if r.pai is not None}
+        if not muda:
+            texto, papel = "Informe o que alterar.", "dica"
+        elif not alvos:
+            texto, papel = "Nada passa nos filtros.", "aviso"
+        else:
+            texto = ("%d item(ns) e %d resumo(s) de nota sem itens, em %d "
+                     "nota(s), serão alterados." % (itens, resumos,
+                                                    len(docs)))
+            papel = "ok"
+        self.lbl_previa.setText(texto)
+        definir_papel(self.lbl_previa, papel)
+        self.b_ok.setEnabled(bool(muda and alvos))
+
+
+# ---------------------------------------------------------------------------
 # Diálogo: verificar CST de PIS/COFINS por NCM (tabelas RFB)
 # ---------------------------------------------------------------------------
 class DialogoVerificarCST(QDialog):

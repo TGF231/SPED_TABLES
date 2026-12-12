@@ -128,6 +128,12 @@ ACOES = (
              "Compra para revenda com ICMS retido por substituição (CFOP "
              "1403/2403, CST x10/x70) não dá crédito do ICMS próprio: zera "
              "base e valor desses itens e refaz os totais.")),
+    Acao("act_alterar_icms", "Trocar CST e alíquota de ICMS em lote…",
+         # grava no arquivo e ainda não passou pelo PVA (critério 3)
+         "alterar_icms_lote", ICMS, GRUPO_ICMS, pronta=False, descricao=(
+             "Altera CST, alíquota e base de ICMS dos itens escolhidos por "
+             "filtro — e, na NFC-e, do resumo — e refaz o ICMS, o resumo e "
+             "os totais das notas.")),
     Acao("act_recalc_icms", "Recalcular o ICMS de cada item (C170)…",
          "recalcular_icms", ICMS, GRUPO_ICMS, descricao=(
              "Refaz a base e o valor do ICMS dos itens pela alíquota e pela "
@@ -265,9 +271,6 @@ DEPOIS_DO_MENU = ("act_guia", "act_abrir_pva")
 # o que está previsto e ainda não existe: só no Guia das ferramentas, nunca
 # como cartão ou item de menu ("em breve" seria um clique frustrado)
 EM_CONSTRUCAO = (
-    ("XMLs", "Uma leitura só dos XMLs e a comparação geral com o arquivo e "
-             "o regime da empresa."),
-    ("ICMS Direto", "Trocar CST e alíquota de ICMS em lote."),
     ("PIS/COFINS Direto", "Comparar o SPED ICMS com o SPED PIS/COFINS."),
     ("Cadastros", "Plano de contas."),
     ("Notas", "CFOP, tipo de emissão, situação especial, modelo e série, "

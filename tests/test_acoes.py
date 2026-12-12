@@ -17,6 +17,7 @@ CATALOGO = (
     ("act_organizar_xmls", GRUPO_XML, "Organizar os XMLs de compra em pastas"),
     ("act_credito_st", GRUPO_ICMS,
      "Tirar o crédito de ICMS das compras com ST…"),
+    ("act_alterar_icms", GRUPO_ICMS, "Trocar CST e alíquota de ICMS em lote…"),
     ("act_recalc_icms", GRUPO_ICMS, "Recalcular o ICMS de cada item (C170)…"),
     ("act_recalc_c190_massa", GRUPO_ICMS,
      "Refazer o resumo de ICMS das notas (C190)…"),

@@ -3452,6 +3452,149 @@ class SpedDocument:
         return {"itens": n, "c100": len(c100s),
                 "vl_pis": tot[0], "vl_cofins": tot[1]}
 
+    # ------------------------------------------------ ICMS em lote
+
+    BASES_ICMS = ("manter", "gerar", "zerar")
+
+    def alvos_icms(self, escopo="todos", notas=None, modelos=None, cst=None,
+                   cfop=None, aliq_de=None):
+        """Os registros que a troca de ICMS em lote tocaria — a prévia e a
+        gravação usam a mesma escolha: os **C170** e, nas notas **sem
+        itens** (a NFC-e), os **C190**, onde o CST e a alíquota moram.
+
+        Filtros: `escopo` ('entradas', 'saidas', 'todos', pelo IND_OPER do
+        C100), `notas` (NUM_DOC, como número), `modelos` (COD_MOD), `cst`
+        (o atual: `60` e `060` são o mesmo), `cfop` (o atual) e `aliq_de`
+        (a alíquota atual, como número)."""
+        i_num = self._ix("C100", "NUM_DOC")
+        i_mod = self._ix("C100", "COD_MOD")
+        i_op = self._ix("C100", "IND_OPER")
+        notas = {_so_numero(n) for n in (notas or ()) if _so_numero(n)}
+        modelos = {str(m).strip() for m in (modelos or ()) if str(m).strip()}
+        oper = {"entradas": "0", "saidas": "1"}.get(escopo)
+
+        def norm_cst(v):
+            v = (v or "").strip()
+            return v.zfill(3) if v.isdigit() else v
+
+        cst = norm_cst(cst) if cst else ""
+        cfop = (cfop or "").strip()
+        saida = []
+        for c100 in self.registros:
+            if c100.reg != "C100":
+                continue
+            if oper and (c100.valor(i_op) or "").strip() != oper:
+                continue
+            if notas and _so_numero(c100.valor(i_num)) not in notas:
+                continue
+            if modelos and (c100.valor(i_mod) or "").strip() not in modelos:
+                continue
+            itens = [f for f in c100.filhos if f.reg == "C170"]
+            for r in itens or [f for f in c100.filhos if f.reg == "C190"]:
+                if cst and norm_cst(r.valor(self._ix(r.reg, "CST_ICMS"))) \
+                        != cst:
+                    continue
+                if cfop and (r.valor(self._ix(r.reg, "CFOP")) or "").strip() \
+                        != cfop:
+                    continue
+                if aliq_de is not None and abs(_to_num(r.valor(
+                        self._ix(r.reg, "ALIQ_ICMS"))) - aliq_de) > 1e-9:
+                    continue
+                saida.append(r)
+        return saida
+
+    def alterar_icms(self, escopo="todos", notas=None, modelos=None,
+                     cst=None, cfop=None, aliq_de=None, para_cst=None,
+                     aliq_para=None, base="manter", reducao_pct=None):
+        """Troca CST e alíquota de ICMS dos registros de `alvos_icms` e
+        refaz o valor (base × alíquota ÷ 100), o C190 e os totais das notas
+        tocadas. **O ICMS-ST não é tocado** (base e alíquota próprias).
+
+        * CST que não gera débito próprio (x30, x40, x41, x50, x60, pelo
+          `situacao_icms`) zera base, alíquota e valor.
+        * `base`: 'manter'; 'gerar' — a operação (C170: `VL_ITEM −
+          VL_DESC`; C190: `VL_OPR − VL_ICMS_ST − VL_IPI`), reduzida por
+          `reducao_pct` nos CST x20/x70; 'zerar'.
+        * Nota com itens: o C190 sai dos itens (`consolidar_c190`) e o C100
+          deles (`recalcular_totais_c100`). Nota sem itens (NFC-e): os C190
+          que ficaram com a mesma chave são fundidos e o C100 sai do C190
+          (`refazer_c190`).
+
+        Devolve `{"itens", "resumos", "notas", "delta_icms"}` (e `sem_alvo`
+        quando nada passa no filtro). Confere todos os números antes do
+        primeiro `set_valor`."""
+        if base not in self.BASES_ICMS:
+            raise ValueError("base desconhecida: %r" % (base,))
+        para_cst = (para_cst or "").strip()
+        alvos = self.alvos_icms(escopo, notas, modelos, cst, cfop, aliq_de)
+        if not alvos:
+            return {"itens": 0, "resumos": 0, "notas": 0, "delta_icms": 0.0,
+                    "sem_alvo": True}
+        pais = []
+        for r in alvos:
+            if r.pai is not None and r.pai not in pais:
+                pais.append(r.pai)
+        self._exigir_numeros(self._com_itens(pais) + [
+            f for c in pais for f in c.filhos if f.reg == "C190"])
+        delta = 0.0
+        n = {"C170": 0, "C190": 0}
+        with self.lote():
+            for r in alvos:
+                ix = {c: self._ix(r.reg, c) for c in (
+                    "CST_ICMS", "VL_BC_ICMS", "ALIQ_ICMS", "VL_ICMS")}
+                antes = _to_num(r.valor(ix["VL_ICMS"]))
+                if para_cst:
+                    r.set_valor(ix["CST_ICMS"], para_cst)
+                situacao = self.situacao_icms(r.valor(ix["CST_ICMS"]))
+                if situacao == "sem_debito" or base == "zerar":
+                    r.set_valor(ix["VL_BC_ICMS"], _fmt_val(0))
+                    r.set_valor(ix["ALIQ_ICMS"], _fmt_aliq(aliq_para)
+                                if aliq_para is not None
+                                and situacao != "sem_debito" else "")
+                    r.set_valor(ix["VL_ICMS"], _fmt_val(0))
+                else:
+                    if base == "gerar":
+                        r.set_valor(ix["VL_BC_ICMS"], _fmt_val(
+                            self._base_icms_da_operacao(r, situacao,
+                                                        reducao_pct)))
+                    if aliq_para is not None:
+                        r.set_valor(ix["ALIQ_ICMS"], _fmt_aliq(aliq_para))
+                    bc = _to_num(r.valor(ix["VL_BC_ICMS"]))
+                    al = _to_num(r.valor(ix["ALIQ_ICMS"]))
+                    r.set_valor(ix["VL_ICMS"], _fmt_val(round(bc * al / 100,
+                                                              2)))
+                if r.reg == "C190":
+                    i_red = self._ix("C190", "VL_RED_BC")
+                    if i_red is not None and situacao == "reduzido" and \
+                            _to_num(r.valor(ix["VL_BC_ICMS"])) > 0:
+                        r.set_valor(i_red, _fmt_val(max(
+                            _to_num(r.valor(self._ix("C190", "VL_OPR")))
+                            - _to_num(r.valor(ix["VL_BC_ICMS"])), 0)))
+                delta += _to_num(r.valor(ix["VL_ICMS"])) - antes
+                n[r.reg] += 1
+            for c100 in pais:
+                if c100.reg != "C100":
+                    continue
+                if any(f.reg == "C170" for f in c100.filhos):
+                    self.consolidar_c190(c100)
+                    self.recalcular_totais_c100(c100)
+                else:
+                    self.refazer_c190(c100)
+        return {"itens": n["C170"], "resumos": n["C190"], "notas": len(pais),
+                "delta_icms": round(delta, 2)}
+
+    def _base_icms_da_operacao(self, r, situacao, reducao_pct):
+        if r.reg == "C170":
+            liquido = (_to_num(r.valor(self._ix("C170", "VL_ITEM")))
+                       - _to_num(r.valor(self._ix("C170", "VL_DESC"))))
+        else:
+            liquido = (_to_num(r.valor(self._ix("C190", "VL_OPR")))
+                       - _to_num(r.valor(self._ix("C190", "VL_ICMS_ST")))
+                       - _to_num(r.valor(self._ix("C190", "VL_IPI"))))
+        if situacao == "reduzido" and reducao_pct:
+            liquido *= 1.0 - float(reducao_pct) / 100.0
+        return max(round(liquido, 2), 0.0)
+
     def base_pis_cofins_da_operacao(self, r):
         """Base de PIS/COFINS refeita pela operação do item: valor menos o
         desconto e menos o ICMS próprio, que não compõe a base (`VL_ITEM −
