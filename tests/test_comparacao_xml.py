@@ -10,7 +10,8 @@ from unittest import mock
 from sped_tables.dominio import comparacao_xml as cx
 from sped_tables.dominio import conferencia, empresas, rotinas, xml_fiscal
 from sped_tables.dominio.sped_model import SpedDocument
-from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico, nfe_xml
+from tests.fabrica import (CNPJ_TESTE, PastaTemporaria, contrib_basico,
+                           icms_basico, nfe_xml)
 
 
 def _doc(m):
@@ -81,6 +82,36 @@ class TestComparar(unittest.TestCase):
         lados = sorted(d.lado for d in c.da_secao(cx.NOTAS))
         self.assertEqual(lados, sorted([cx.NO_ARQUIVO, cx.SEM_XML]))
         self.assertFalse(any(d.segura for d in c.da_secao(cx.NOTAS)))
+
+    def test_saida_propria_sem_c170_nao_cobra_os_itens(self):
+        """No ICMS/IPI a NF-e de emissão própria vai sem C170: os itens do
+        XML de saída não são "falta no arquivo"."""
+        doc = _doc(icms_basico())
+        c100 = next(r for r in doc.registros if r.reg == "C100")
+        c100.set_valor(doc._ix("C100", "IND_OPER"), "1")
+        c100.set_valor(doc._ix("C100", "IND_EMIT"), "0")
+        for r in [r for r in doc.registros if r.reg == "C170"]:
+            doc.remover_registro(r)
+        c = _comparar(doc, nfe_xml(
+            emit=(CNPJ_TESTE, "EMPRESA TESTE LTDA"),
+            dest=("11444777000161", "FORNECEDOR TESTE")))
+        self.assertEqual(c.da_secao(cx.ITENS), [])
+
+    def test_xml_de_outro_mes_sem_nota_fica_de_fora(self):
+        """Pasta com o ano inteiro: o XML sem nota emitido fora do período
+        não é "falta no arquivo"; o aviso conta quantos ficaram de fora."""
+        c = _comparar(_doc(icms_basico()), nfe_xml(), nfe_xml(
+            nnf="999", dhemi="2026-05-10T10:00:00-03:00",
+            chave="31260511444777000161550010000009991000009990"))
+        self.assertEqual(c.da_secao(cx.NOTAS), [])
+        self.assertEqual(c.xmls, 1)
+        self.assertTrue(any("fora do período" in a for a in c.avisos))
+
+    def test_lote_sem_nfe_modelo_55_avisa(self):
+        c = _comparar(_doc(icms_basico()), nfe_xml(
+            mod="65", dest=None,
+            chave="31260811444777000161650010000001231000001238"))
+        self.assertTrue(any("modelo 55" in a for a in c.avisos))
 
     def test_data_divergente_e_segura(self):
         c = _comparar(_doc(icms_basico()),
@@ -220,6 +251,18 @@ class TestCorrigir(unittest.TestCase):
                               difs[:1])
         self.assertEqual(recebidas, [o1])
         self.assertEqual(res.aplicadas[cx.REGIME], 1)
+
+    def test_regime_conta_o_que_a_rotina_gravou(self):
+        falsa = rotinas.Rotina(
+            id="falsa", nome="Falsa", descricao="", layouts=("ICMS",),
+            verificar=lambda doc, emp: [],
+            corrigir=lambda doc, emp, oc: 0)
+        doc = _doc(icms_basico())
+        difs = [cx.Diferenca(cx.REGIME, "", "", "", "", "", cx.NO_ARQUIVO,
+                             "", "", False, None, object(), "falsa")]
+        with mock.patch.object(rotinas, "ROTINAS", [falsa]):
+            res = cx.corrigir(doc, empresas.empresa_do_arquivo(doc), difs)
+        self.assertEqual(res.aplicadas[cx.REGIME], 0)
 
 
 if __name__ == "__main__":

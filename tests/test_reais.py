@@ -271,6 +271,7 @@ class TestComparacaoComXmlsReais(unittest.TestCase):
     def test_comparacao_xml_bate_com_as_conferencias(self):
         from sped_tables.dominio import comparacao_xml as cx
         from sped_tables.dominio import conferencia, empresas, referencias
+        from sped_tables.dominio import xml_fiscal as xf
         casos = 0
         for caminho in arquivos_reais():
             cliente = _pasta_do_cliente(caminho)
@@ -287,6 +288,11 @@ class TestComparacaoComXmlsReais(unittest.TestCase):
                                 .classificador_ncm())
                 do_regime = {(d.uid, d.campo) for d in c.da_secao(cx.REGIME)}
                 tributo = "ICMS" if doc.layout == "ICMS" else "PIS_COFINS"
+                i_mod, i_ser, i_num = (doc._ix("C100", c) for c in
+                                       ("COD_MOD", "SER", "NUM_DOC"))
+                todos = {(xf.norm(c.valor(i_mod)), xf.norm(c.valor(i_ser)),
+                          xf.norm(c.valor(i_num)))
+                         for c in doc.registros if c.reg == "C100"}
                 esperado = 0
                 for mov in ("entrada", "saida"):
                     r = conferencia.conferir_itens_xml(
@@ -294,7 +300,21 @@ class TestComparacaoComXmlsReais(unittest.TestCase):
                     esperado += len([d for d in r["divergencias"]
                                      if d.escopo == "item"
                                      and (d.uid, d.campo) not in do_regime])
-                    esperado += len(r["sem_c170"]) + len(r["sem_xml"])
+                    sem_c170 = r["sem_c170"]
+                    if mov == "saida" and doc.layout == "ICMS":
+                        # NF-e própria vai sem C170 no ICMS/IPI
+                        com_itens = {(xf.norm(c.valor(i_mod)),
+                                      xf.norm(c.valor(i_ser)),
+                                      xf.norm(c.valor(i_num)))
+                                     for c in doc.registros if c.reg == "C100"
+                                     and any(f.reg == "C170"
+                                             for f in c.filhos)}
+                        sem_c170 = [(n, it) for n, it in sem_c170
+                                    if (xf.norm(n.mod), xf.norm(n.serie),
+                                        xf.norm(n.nnf)) in com_itens or
+                                    (xf.norm(n.mod), xf.norm(n.serie),
+                                     xf.norm(n.nnf)) not in todos]
+                    esperado += len(sem_c170) + len(r["sem_xml"])
                 self.assertEqual(len(c.da_secao(cx.ITENS)), esperado)
                 self.assertEqual(len(c.da_secao(cx.DATAS)),
                                  len(conferencia.datas_pelo_xml(doc, nfes)))

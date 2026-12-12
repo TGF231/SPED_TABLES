@@ -193,15 +193,24 @@ class DialogoComparacaoXml(QDialog):
         if self.b_refazer is not None:
             self.b_refazer.setEnabled(bool(self._chaves_selecionadas()))
 
+    def _arquivo_trocado(self):
+        """A janela é solta: o arquivo pode ter sido fechado ou trocado
+        enquanto ela estava aberta. Nesse caso ela se fecha sem gravar."""
+        if self.j.doc is self.doc:
+            return False
+        self.reject()
+        return True
+
     def _refazer(self):
-        if self.j.doc is not self.doc:
-            self.reject()           # o arquivo foi fechado ou trocado
+        if self._arquivo_trocado():
             return
         self.atualizar(comparar(self.j))
 
     # ------------------------------------------------------------ ações
 
     def trocar_xmls(self):
+        if self._arquivo_trocado():
+            return
         if ler_pasta_xml(self.j, TITULO, "Pasta dos XMLs do período (as "
                          "subpastas entram)", reler=True) is None:
             return
@@ -236,7 +245,7 @@ class DialogoComparacaoXml(QDialog):
 
     def corrigir_seguras(self):
         seguras = self.comparacao.seguras()
-        if not seguras:
+        if self._arquivo_trocado() or not seguras:
             return
         contagem = "\n".join(
             "• %s: %d" % (cx.TITULOS[s], len([d for d in seguras
@@ -259,7 +268,7 @@ class DialogoComparacaoXml(QDialog):
     def corrigir_selecionadas(self):
         escolhidas = [d for d in self._selecionadas()
                       if d.secao in cx.ORDEM_SEGURA + (cx.REGIME,)]
-        if not escolhidas:
+        if self._arquivo_trocado() or not escolhidas:
             return
         mexeu = any(d.campo == "COD_SIT" for d in escolhidas)
         res = cx.corrigir(self.doc, self.j._empresa_da_sessao(), escolhidas)
@@ -285,6 +294,8 @@ class DialogoComparacaoXml(QDialog):
         return chaves
 
     def refazer_pelo_xml(self):
+        if self._arquivo_trocado():
+            return
         chaves = self._chaves_selecionadas()
         if chaves:
             self.j.refazer_compras_pelo_xml(chaves, depois=self._refazer)

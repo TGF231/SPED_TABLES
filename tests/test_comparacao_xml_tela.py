@@ -123,6 +123,30 @@ class TestComparacaoNaTela(unittest.TestCase):
                           if r.reg == "C170"], ["1,80", "2,00", "1,80"])
         self._fechar(j)
 
+    def test_arquivo_trocado_nao_grava_no_antigo(self):
+        """Com a comparação aberta, outro arquivo foi aberto: corrigir não
+        mexe no arquivo antigo nem marca o novo como alterado."""
+        j = self._janela(icms_basico(), nfe_xml(itens=[{}, {"vICMS": "2.00"},
+                                                      {}]))
+        dlg = self._abrir(j)
+        antigo = j.doc
+        os.makedirs(os.path.join(self.p, "outro"))
+        self.assertTrue(j.abrir_caminho(icms_basico().gravar(
+            os.path.join(self.p, "outro"))))
+        _esperar()
+        dlg.tabela.selectRow(0)
+        from sped_tables.interface.dialogos import comparacao_xml as tela
+        with mock.patch.object(tela, "informar", lambda *a, **k: None), \
+                mock.patch.object(QMessageBox, "question", staticmethod(
+                    lambda *a, **k: QMessageBox.StandardButton.Yes)):
+            dlg.corrigir_selecionadas()
+            dlg.corrigir_seguras()
+        i = antigo._ix("C170", "VL_ICMS")
+        self.assertEqual([r.valor(i) for r in antigo.registros
+                          if r.reg == "C170"], ["1,80", "1,80", "1,80"])
+        self.assertFalse(j.alterado)
+        self._fechar(j)
+
     def test_xmls_lidos_uma_vez_e_trocar_rele(self):
         j = self._janela(icms_basico(), nfe_xml())
         self._abrir(j)

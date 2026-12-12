@@ -131,6 +131,25 @@ def _sugestao_item(d):
 
 # ------------------------------------------------------------ as seções
 
+def _aaaammdd(ddmmaaaa):
+    d = (ddmmaaaa or "").strip()
+    return d[4:] + d[2:4] + d[:2] if len(d) == 8 else ""
+
+
+def _no_periodo(doc, nfe):
+    """O XML foi emitido dentro do período do 0000? Sem data legível,
+    conta como dentro (melhor apontar do que esconder)."""
+    r0 = next((r for r in doc.registros if r.reg == "0000"), None)
+    if r0 is None:
+        return True
+    ini = _aaaammdd(r0.valor(doc._ix("0000", "DT_INI")))
+    fim = _aaaammdd(r0.valor(doc._ix("0000", "DT_FIN")))
+    emissao = (getattr(nfe, "dhemi", "") or "")[:10].replace("-", "")
+    if len(emissao) != 8 or not ini or not fim:
+        return True
+    return ini <= emissao <= fim
+
+
 def _itens(doc, nfes, correlacoes):
     """Notas e itens: a conferência de itens nas entradas e nas saídas, no
     tributo do leiaute aberto. Devolve `(notas, itens)`."""
@@ -180,6 +199,12 @@ def _itens(doc, nfes, correlacoes):
                 ITENS, nota, str(d.nitem or ""), d.campo, _txt(d.valor_xml),
                 _txt(d.valor_sped), lado, expl, sugestao, segura, d.uid, d))
         for nfe, it in r["sem_c170"]:
+            if mov == "saida" and doc.layout == "ICMS":
+                c100 = c100_por_num.get(tuple(xf.norm(x) for x in
+                                              (nfe.mod, nfe.serie, nfe.nnf)))
+                if c100 is not None and not any(
+                        f.reg == "C170" for f in c100.filhos):
+                    continue    # NF-e própria vai sem C170 no ICMS/IPI
             itens.append(Diferenca(
                 ITENS, _nota(nfe.mod, nfe.serie, nfe.nnf),
                 str(getattr(it, "nitem", "") or ""), "", "item no XML", "",
@@ -205,6 +230,8 @@ def _itens(doc, nfes, correlacoes):
                 "lote, não é necessariamente erro).", "", False, c100.uid,
                 c100))
     for nfe in (sem_c100 or {}).values():
+        if not _no_periodo(doc, nfe):
+            continue            # a pasta traz os outros meses: não é falta
         notas.append(Diferenca(
             NOTAS, _nota(nfe.mod, nfe.serie, nfe.nnf), "", "", "nota no XML",
             "", NO_ARQUIVO, "A nota está no XML e falta no arquivo.", "",
@@ -293,6 +320,22 @@ def comparar(doc, nfes, empresa, correlacoes=None, classificador=None):
                           ["Nenhum XML foi lido para este arquivo."], 0)
     notas, itens = _itens(doc, nfes, correlacoes)
     regime, avisos = _regime(doc, empresa, classificador)
+    # o XML de outro mês que nenhuma nota do arquivo usa não conta: a pasta
+    # da empresa costuma trazer o ano inteiro
+    ix = [doc._ix("C100", c) for c in ("COD_MOD", "SER", "NUM_DOC")]
+    numeros = {tuple(xf.norm(r.valor(i)) for i in ix)
+               for r in doc.registros if r.reg == "C100"}
+    fora = [n for n in nfes if not _no_periodo(doc, n) and
+            (xf.norm(n.mod), xf.norm(n.serie), xf.norm(n.nnf))
+            not in numeros]
+    if fora:
+        avisos = list(avisos) + [
+            "%d XML(s) emitido(s) fora do período e sem nota no arquivo "
+            "ficaram de fora." % len(fora)]
+    if not any(xf.norm(n.mod) == "55" for n in nfes):
+        avisos = list(avisos) + [
+            "Nenhum XML de NF-e modelo 55 no lote: notas e itens não "
+            "foram comparados."]
     # o CSOSN que a rotina aponta não aparece de novo como CST do item
     do_regime = {(d.uid, d.campo) for d in regime}
     itens = [d for d in itens if (d.uid, d.campo) not in do_regime]
@@ -303,7 +346,7 @@ def comparar(doc, nfes, empresa, correlacoes=None, classificador=None):
     if REDUCAO in secoes:
         diferencas += _reducao(doc, nfes)
     diferencas += regime
-    return Comparacao(diferencas, secoes, avisos, len(nfes))
+    return Comparacao(diferencas, secoes, avisos, len(nfes) - len(fora))
 
 
 # ------------------------------------------------------------ correção
@@ -341,8 +384,10 @@ def _aplicar_secao(doc, empresa, secao, difs):
             if r is None or r.corrigir is None:
                 continue
             escolhidas = [d.origem for d in difs if d.rotina == rid]
-            r.corrigir(doc, empresa, escolhidas)
-            n += len(escolhidas)
+            gravadas = r.corrigir(doc, empresa, escolhidas)
+            # a rotina diz quantas mudou; a que não diz, conta as escolhidas
+            n += gravadas if isinstance(gravadas, int) and \
+                not isinstance(gravadas, bool) else len(escolhidas)
         return n
     return 0        # notas e C190 não se corrigem linha a linha
 

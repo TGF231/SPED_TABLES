@@ -26,6 +26,12 @@
   nele; extemporânea é a saída (a NFC-e em contingência). Num arquivo real
   eram 41 notas de compra com o COD_SIT trocado sem motivo. Agora só a data
   de emissão é acertada.
+- A comparação não acusa mais: os itens da NF-e de saída própria sem C170
+  (no ICMS/IPI ela vai sem itens), nem os XMLs de outros meses sem nota no
+  arquivo (a pasta com o ano inteiro) — um aviso conta quantos ficaram de
+  fora; e avisa quando o lote não tem NF-e modelo 55. Corrigir com o
+  arquivo já trocado não grava mais no arquivo antigo, e o Regime conta o
+  que a rotina gravou de fato.
 - A divergência de total da nota (VL_DOC × vNF) agora aponta o C100, e
   *Refazer pelo XML* passa a funcionar também a partir da seção Notas.
 
