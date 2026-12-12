@@ -65,6 +65,16 @@ class TestConferirEntradas(unittest.TestCase):
         self.assertEqual(r["resumo"]["cst_csosn_ignorados"], 1)
         self.assertFalse([d for d in r["divergencias"] if "CST" in d.campo])
 
+    def test_compra_emitida_no_mes_anterior_nao_e_extemporanea(self):
+        """Compra emitida no fim do mês anterior e recebida neste é regular
+        no período da entrada: acerta a data de emissão e mantém o COD_SIT
+        00. Extemporâneo é a saída (a NFC-e em contingência)."""
+        doc = _doc(icms_basico())
+        achados = conferencia.datas_pelo_xml(
+            doc, _nfes(nfe_xml(dhemi="2026-07-30T10:00:00-03:00")))
+        self.assertEqual([(a["campo"], a["esperado"]) for a in achados],
+                         [("DT_DOC", "30072026")])
+
     def test_nota_sem_c100_e_c100_sem_nota(self):
         r = conferencia.conferir_entradas_55(_doc(icms_basico()),
                                              _nfes(nfe_xml(nnf="999")))

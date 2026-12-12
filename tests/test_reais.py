@@ -238,6 +238,69 @@ def gerar_gabarito(pasta=PASTA):
     return cam, len(saida)
 
 
+
+def _pasta_do_cliente(caminho, pasta=PASTA):
+    """A subpasta de primeiro nível da pasta dos arquivos reais em que o
+    arquivo está: é onde ficam os XMLs do mesmo cliente."""
+    rel = os.path.relpath(caminho, pasta).split(os.sep)
+    return os.path.join(pasta, rel[0]) if len(rel) > 1 else None
+
+
+@unittest.skipUnless(arquivos_reais(), "defina %s para rodar" % VARIAVEL)
+class TestComparacaoComXmlsReais(unittest.TestCase):
+    """A comparação geral com os XMLs (`dominio/comparacao_xml.py`) nos
+    arquivos reais que têm XMLs na pasta do mesmo cliente: não levanta
+    exceção e conta, em Itens e Datas, o mesmo que as conferências que ela
+    chama (rodadas à mão, entradas mais saídas)."""
+
+    _lotes = {}
+
+    def _nfes(self, pasta, doc):
+        """Os XMLs da pasta do cliente como o programa os lê para o
+        arquivo: só os da empresa do 0000 e do período dele."""
+        from sped_tables.aplicacao import erp, leitura_xml
+        from sped_tables.dominio.fontes_xml import FonteXml
+        chave = (pasta, erp.cnpj(doc), erp.periodo(doc))
+        if chave not in self._lotes:
+            lote = leitura_xml.ler_fontes([FonteXml("pasta", pasta)],
+                                          chave[1], chave[2])
+            self._lotes[chave] = [n for n in lote.nfes + lote.sem_chave
+                                  if n.nnf]
+        return self._lotes[chave]
+
+    def test_comparacao_xml_bate_com_as_conferencias(self):
+        from sped_tables.dominio import comparacao_xml as cx
+        from sped_tables.dominio import conferencia, empresas, referencias
+        casos = 0
+        for caminho in arquivos_reais():
+            cliente = _pasta_do_cliente(caminho)
+            if cliente is None:
+                continue
+            doc = SpedDocument.carregar(caminho)
+            nfes = self._nfes(cliente, doc)
+            if not nfes:
+                continue
+            casos += 1
+            with self.subTest(arquivo=_chave(caminho)):
+                c = cx.comparar(doc, nfes, empresas.empresa_do_arquivo(doc),
+                                classificador=referencias.atual()
+                                .classificador_ncm())
+                do_regime = {(d.uid, d.campo) for d in c.da_secao(cx.REGIME)}
+                tributo = "ICMS" if doc.layout == "ICMS" else "PIS_COFINS"
+                esperado = 0
+                for mov in ("entrada", "saida"):
+                    r = conferencia.conferir_itens_xml(
+                        doc, nfes, movimento=mov, tributo=tributo)
+                    esperado += len([d for d in r["divergencias"]
+                                     if d.escopo == "item"
+                                     and (d.uid, d.campo) not in do_regime])
+                    esperado += len(r["sem_c170"]) + len(r["sem_xml"])
+                self.assertEqual(len(c.da_secao(cx.ITENS)), esperado)
+                self.assertEqual(len(c.da_secao(cx.DATAS)),
+                                 len(conferencia.datas_pelo_xml(doc, nfes)))
+        if not casos:
+            self.skipTest("nenhum arquivo real com XMLs do mesmo cliente")
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["gerar"]:
         if not arquivos_reais():

@@ -733,8 +733,9 @@ def datas_pelo_xml(doc, nfes):
 
     Para cada documento casado pela chave: `DT_DOC` tem de ser o `dhEmi`; na
     saída, `DT_E_S` é o `dhSaiEnt` (ou o `dhEmi`, na NFC-e). A data de
-    entrada é do comprador e não sai do XML. Emitido antes do período, o
-    documento passa à situação extemporânea (`SITUACAO_EXTEMPORANEA`).
+    entrada é do comprador e não sai do XML. A **saída** emitida antes do
+    período passa à situação extemporânea (`SITUACAO_EXTEMPORANEA`); a
+    compra emitida no mês anterior é regular no período da entrada.
 
     **No EFD Contribuições é diferente:** o PVA recusa a saída com data de
     outro mês mesmo com COD_SIT 01 (`MSG_PERIODO_INCOMPATIVEL_SAIDA` — 7.156
@@ -773,7 +774,10 @@ def datas_pelo_xml(doc, nfes):
             if saida:
                 novos["DT_E_S"] = (_ddmmaaaa(getattr(n, "dhsaient", ""))
                                    or emissao)
-            if anterior and sit in SITUACAO_EXTEMPORANEA:
+            # só a saída é extemporânea: a compra emitida no mês anterior e
+            # recebida neste é regular no período da entrada (a data de
+            # entrada é do comprador e não sai do XML)
+            if anterior and saida and sit in SITUACAO_EXTEMPORANEA:
                 novos["COD_SIT"] = SITUACAO_EXTEMPORANEA[sit]
         for campo, esperado in novos.items():
             atual = (c100.valor(ix[campo]) or "").strip()

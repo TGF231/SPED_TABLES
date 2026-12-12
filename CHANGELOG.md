@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.1.0-dev.49] — 2026-12-12
+
+### Alterado
+
+- **Comparar o arquivo com os XMLs**, uma ferramenta no lugar de seis
+  (*Escolher os XMLs do período*, *Comparar os itens das notas*, *Comparar
+  o resumo de ICMS (C190)*, *Corrigir datas e notas de outro mês*,
+  *Calcular a redução de base das compras* e *Refazer as notas de compra*).
+  Lê os XMLs uma vez e mostra, por seção — Notas, Itens, Resumo de ICMS,
+  Datas, Redução de base e Regime da empresa —, de que lado está cada erro
+  e o que fazer. *Corrigir o que é seguro* aplica datas, valores dos itens e
+  redução de base, nessa ordem; *Corrigir selecionadas* aplica o que a
+  pessoa escolher; *Refazer pelo XML* refaz as notas de compra marcadas;
+  *Trocar XMLs…* lê outra pasta. Os cálculos são os mesmos de antes.
+- **Quick sem ERP e sem gerar o SPED pelos XMLs**: os XMLs vêm só de
+  pasta, e as ferramentas de cadastro pelo ERP e a geração pelos XMLs ficam
+  no Companion e no Full.
+
+### Corrigido
+
+- **Compra emitida no fim do mês anterior virava "extemporânea".** A
+  conferência das datas pelos XMLs propunha COD_SIT 01 para toda nota de
+  entrada emitida antes do período — mas a compra recebida no mês é regular
+  nele; extemporânea é a saída (a NFC-e em contingência). Num arquivo real
+  eram 41 notas de compra com o COD_SIT trocado sem motivo. Agora só a data
+  de emissão é acertada.
+- A divergência de total da nota (VL_DOC × vNF) agora aponta o C100, e
+  *Refazer pelo XML* passa a funcionar também a partir da seção Notas.
+
 ## [1.1.0-dev.48] — 2026-12-12
 
 ### Alterado

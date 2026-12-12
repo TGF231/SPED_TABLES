@@ -473,9 +473,23 @@ na seguinte, e nada de ida e volta entre telas. Três peças em
   modal.
 - **`ler_pasta_xml` / `ler_nfes_da_pasta`** guardam o lote na sessão
   (`Sessao.xmls`, `origem_xmls`): a primeira função pergunta a origem
-  (pasta ou ERP), as seguintes reaproveitam; `reler=True` (*XMLs do
-  período…*) troca. Abrir e fechar arquivo esquecem os XMLs. Lote vazio
+  (pasta ou ERP — no Quick só pasta: `Modo.tem_erp`), as seguintes
+  reaproveitam; `reler=True` (*Trocar XMLs…* da comparação) troca. Abrir e fechar arquivo esquecem os XMLs. Lote vazio
   não é guardado — foi a pasta errada.
+
+**A comparação com os XMLs** (`dominio/comparacao_xml.py`, tela em
+`dialogos/comparacao_xml.py`) é a única ferramenta de conferência pelos
+XMLs. Ela **traduz, não confere**: chama as conferências que já existem
+(`conferir_itens_xml` nas entradas e saídas, `conferir_c190_com_xml`,
+`datas_pelo_xml`, `reducao_c190_pelo_xml`, a rotina do CSOSN) e põe cada
+achado numa seção, com o lado do erro e se a correção é **segura** — o
+XML decide sozinho (valores, datas, redução). CST e CFOP de entrada nunca
+são seguros. *Corrigir o que é seguro* segue `ORDEM_SEGURA` (datas →
+itens → redução), comparando de novo entre uma seção e outra, e para na
+primeira recusa (`EntradaInvalida`). Conferência nova pelo XML entra como
+seção aqui, não como ferramenta à parte. A extemporaneidade só vale para a
+**saída**: compra emitida no mês anterior e recebida no período é regular
+(COD_SIT 00) — a data de entrada é do comprador e não sai do XML.
 
 Nos testes, a janela solta é aceita por `j._janelas["NomeDaClasse"].accept()`
 (`QDialog.exec` patchado não dispara nada), e quem quer ver o aviso de

@@ -85,7 +85,7 @@ diz o que cada uma faz):
 
 | Submenu | O que tem |
 |---|---|
-| **XMLs** | escolher os XMLs do período, comparar itens e resumos com eles, datas e redução de base pelos XMLs, gerar o SPED e refazer as compras pelos XMLs, itens provisórios da NFC-e |
+| **XMLs** | comparar o arquivo com os XMLs (notas, itens, resumo de ICMS, datas, redução de base e regime, com correção do que é seguro e refazer as compras), gerar o SPED pelos XMLs (Companion e Full), resumo e itens provisórios da NFC-e |
 | **ICMS Direto** | crédito das compras com ST, ICMS dos itens, resumo de ICMS (C190), apuração (E110) |
 | **PIS/COFINS Direto** | CST e alíquota em lote, CST pelo NCM, resumo da NFC-e (C175), apuração (bloco M) |
 | **Empresa e regime** | dados da empresa e regime de tributação |
@@ -97,7 +97,19 @@ diz o que cada uma faz):
 A função que não vale para o leiaute aberto **some** do menu, em vez de ficar
 cinza. Os **XMLs são lidos uma vez por arquivo**: a primeira função que precisa
 deles pergunta de onde vêm, e as seguintes reaproveitam o mesmo lote — para
-trocar de pasta, *Ferramentas → XMLs → Escolher os XMLs do período*.
+trocar de pasta, *Trocar XMLs…* na tela da comparação com os XMLs.
+
+### Comparar o arquivo com os XMLs
+
+*Ferramentas → XMLs → Comparar o arquivo com os XMLs* lê os XMLs do
+período uma vez e mostra, em seções (Notas, Itens, Resumo de ICMS, Datas, Redução de base, Regime da empresa), tudo o
+que o arquivo tem de diferente deles: de que lado está o erro e o que fazer.
+*Corrigir o que é seguro* aplica, nesta ordem, datas, valores dos itens e
+redução de base — o que o XML decide sozinho; CST e CFOP de entrada, que
+são escolha de quem escritura, ficam para *Corrigir selecionadas*, e
+*Refazer pelo XML* refaz as notas de compra escolhidas. Ela substitui as
+seis ferramentas de XML anteriores; as seções abaixo descrevem o que cada
+parte confere. No Quick não há ERP: os XMLs vêm só de pasta.
 
 **Todas as janelas são soltas.** Conferências, prévias, diagnóstico, rotinas e
 avisos de resultado abrem sem bloquear o resto: dá para clicar na grade, abrir
@@ -350,7 +362,7 @@ o analítico e conferir o que a soma não fechar.
 
 ### Regenerar entradas pelos XMLs
 
-*Ferramentas → XMLs → Refazer as notas de compra a partir dos XMLs* refaz as notas de entrada do arquivo
+*Refazer pelo XML*, na comparação com os XMLs, refaz as notas de entrada do arquivo
 aberto (C100, C170 e C190) a partir dos XMLs, de uma pasta ou do banco do
 ERP. Quantidades, valores e impostos vêm do XML; **como** a empresa
 escritura cada produto (código próprio, CFOP de entrada, CST, crédito,
@@ -454,7 +466,7 @@ o aviso oferece *Refazer a apuração de PIS/COFINS do mês (bloco M)*, porque a
 
 ### Datas e extemporâneos pelos XMLs
 
-**Ferramentas → XMLs → Corrigir datas e notas de outro mês pelos XMLs…** confere a
+A seção *Datas* da comparação com os XMLs confere a
 `DT_DOC` (e, na saída, a `DT_E_S`) de cada C100 com o XML de mesma chave —
 a pasta escolhida entra com as subpastas. A NFC-e emitida em contingência e
 autorizada no mês seguinte é o caso típico: o ERP a escritura no mês da
@@ -488,7 +500,7 @@ formato do arquivo (DDMMAAAA).
 
 ### Conferir itens (NF-e modelo 55) com os XMLs
 
-**Ferramentas → XMLs → Comparar os itens das notas com os XMLs…** compara cada item dos
+A seção *Itens* da comparação com os XMLs compara cada item dos
 XMLs de compra com o **C170** correspondente do SPED, usando o mesmo motor de
 vínculo (`xml_fiscal.vincular`) — aqui no nível de item, pela chave
 **mod + série + nNF + nItem**.
@@ -535,7 +547,7 @@ comuns e pode ser ajustado à realidade da empresa.
 
 ### Conferir C190 (ICMS) com os XMLs
 
-**Ferramentas → XMLs → Comparar o resumo de ICMS com os XMLs (C190)…** compara o
+A seção *Resumo de ICMS* da comparação com os XMLs compara o
 analítico **C190** com os XMLs, tanto nas entradas quanto nas saídas.
 
 O ponto delicado é o agrupamento: numa compra, o CFOP do XML é o de **saída do
@@ -786,8 +798,7 @@ grupo que o apontou.
 Na **entrada com CST 070** o ICMS veio por substituição e a empresa não
 escritura base própria: a redução de base não sai do arquivo, e o
 recálculo em massa a deixa zerada (o PVA acusa `MSG_CST_ICMS_RED_BC`).
-**Ferramentas → XMLs → Calcular a redução de base das compras pelos
-XMLs…** lê os XMLs das compras, casa cada C170 com o item do XML pelo
+A seção *Redução de base* da comparação com os XMLs lê os XMLs das compras, casa cada C170 com o item do XML pelo
 número (conferindo o valor) e grava no C190 o que não foi tributado: a
 operação menos a **base reduzida** do XML ou, quando a base vem zerada, a
 operação × o **percentual de redução** (`pRedBC`). Serve o XML autorizado
