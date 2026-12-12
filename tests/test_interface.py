@@ -544,8 +544,7 @@ class TestJanela(unittest.TestCase):
     def _botoes_esperados(self, j):
         from sped_tables.interface import acoes
         layout = j.doc.layout
-        menus = (acoes.MENU_CONFERIR, acoes.MENU_CORRIGIR,
-                 acoes.MENU_RECALCULAR, acoes.MENU_GERAR)
+        menus = dict(acoes.GRUPOS)
         return {a.atributo for a in acoes.visiveis(modo="quick")
                 if a.onde in menus and acoes.aparece(a, layout)
                 and acoes.habilitada(a, layout, False)}
@@ -579,6 +578,48 @@ class TestJanela(unittest.TestCase):
                 self.assertNotIn("act_empresas", tela.botoes)
                 j.sessao.alterado = False
                 j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_menu_tem_os_grupos_e_as_dicas(self):
+        from sped_tables.interface import acoes
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "full"}):
+            j = self._quick_com_arquivo(p, icms_basico())
+            subs = [x.menu() for x in j.menu_ferramentas.actions()
+                    if x.menu() is not None]
+            self.assertEqual(
+                [m.title() for m in subs if m.menuAction().isVisible()],
+                ["XMLs", "ICMS Direto", "Empresa e regime", "Cadastros",
+                 "Notas", "Inventário", "Configurações"])
+            self.assertTrue(j.menu_ferramentas.toolTipsVisible())
+            for m in subs:
+                self.assertTrue(m.toolTipsVisible(), m.title())
+            self.assertEqual(
+                j.act_recalc_icms.toolTip(),
+                acoes.dica(acoes.por_atributo("act_recalc_icms")))
+            j.sessao.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_quick_secoes_e_dicas_dos_cartoes(self):
+        from sped_tables.interface import acoes
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = self._quick_com_arquivo(p, contrib_basico())
+            tela = j.tela_inicial
+            ordem = [t for _g, t in acoes.GRUPOS]
+            self.assertEqual(tela.secoes,
+                             sorted(tela.secoes, key=ordem.index))
+            self.assertIn("PIS/COFINS Direto", tela.secoes)
+            self.assertNotIn("ICMS Direto", tela.secoes)
+            a = acoes.por_atributo("act_recalc_m")
+            c = tela.botoes["act_recalc_m"]
+            self.assertEqual(c.toolTip(), acoes.dica(a))
+            self.assertEqual(c.lbl_nome.text(), acoes.nome(a))
+            j.sessao.alterado = False
+            j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
     def test_clicar_no_botao_abre_a_ferramenta_na_propria_tela(self):

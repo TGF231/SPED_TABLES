@@ -216,6 +216,9 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         """Cria e conecta todas as ações a partir de `acoes.ACOES`."""
         for a in acoes.visiveis(modo=self.modo.id) + (acoes.ACAO_TEMA,):
             acao = QAction(a.rotulo, self)
+            if a.descricao:
+                acao.setToolTip(acoes.dica(a))
+                acao.setStatusTip(a.descricao)
             if a.atalho:
                 acao.setShortcut(getattr(QKeySequence.StandardKey, a.atalho))
             metodo = getattr(self, a.metodo)
@@ -235,14 +238,15 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
 
     def _montar_barra_ferramentas(self):
         """Barra: o caminho do arquivo (abrir, salvar, Empresas,
-        Diagnóstico), o botão Ferramentas com os submenus por etapa do
-        trabalho, *Abrir no PVA* e o tema — tudo na ordem da tabela."""
+        Diagnóstico), o botão Ferramentas com os submenus por grupo de
+        assunto, *Abrir no PVA* e o tema — tudo na ordem da tabela."""
         barra = QToolBar("Principal")
         barra.setMovable(False)
         self.addToolBar(barra)
         self.toolbar = barra
 
         menu = QMenu(self)
+        menu.setToolTipsVisible(True)
         self.menu_ferramentas = menu
         self._menus = {acoes.MENU_RAIZ: menu}
         raiz = [a for a in acoes.visiveis(modo=self.modo.id)
@@ -252,7 +256,10 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         if raiz:
             menu.addSeparator()
         for chave, titulo in acoes.MENUS:
-            self._menus[chave] = menu.addMenu(titulo)
+            sub = menu.addMenu(titulo)
+            # a dica do item é a descrição da ferramenta (acoes.dica)
+            sub.setToolTipsVisible(True)
+            self._menus[chave] = sub
 
         depois = []
         for a in acoes.visiveis(modo=self.modo.id):

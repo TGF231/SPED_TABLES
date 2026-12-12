@@ -3,8 +3,9 @@
 
 Sem arquivo, um convite a abrir (ou soltar) um SPED. Com arquivo, a
 **home**: uma faixa com o que está aberto e, ocupando o resto da tela, as
-ferramentas em cartões (`CartaoFerramenta`), agrupadas pelas etapas do
-trabalho (*Conferir*, *Corrigir*, *Recalcular*, *Gerar*). A ferramenta
+ferramentas em cartões (`CartaoFerramenta`), agrupadas pelo assunto
+(`acoes.GRUPOS`: XMLs, ICMS Direto, PIS/COFINS Direto…), com a descrição
+de cada uma na dica. A ferramenta
 aberta cobre a tela inteira, com *Voltar às ferramentas* no alto — que a
 fecha, como o Cancelar dela. Ferramenta aberta de dentro de outra (o botão
 da etapa seguinte do resultado) fica por cima; voltar mostra a de baixo.
@@ -32,10 +33,6 @@ from sped_tables.version import APP_NAME
 
 E = megui.ESPACO
 TOAST_MS = 8000     # o toast só de informação some depois disto
-ETAPAS = ((acoes.MENU_CONFERIR, "Conferir"),
-          (acoes.MENU_CORRIGIR, "Corrigir"),
-          (acoes.MENU_RECALCULAR, "Recalcular"),
-          (acoes.MENU_GERAR, "Gerar"))
 
 
 def _esvaziar(leiaute):
@@ -54,6 +51,7 @@ class InicioRapido(QWidget):
         super().__init__(parent)
         self.janela = janela
         self.botoes = {}
+        self.secoes = []        # títulos dos grupos mostrados, na ordem
         self._proximos = []
         self.setAcceptDrops(True)
 
@@ -204,15 +202,17 @@ class InicioRapido(QWidget):
     def _montar_botoes(self, layout):
         _esvaziar(self.coluna_etapas)
         self.botoes = {}
+        self.secoes = []
         modo = self.janela.modo.id
         secoes = 0
-        for onde, titulo in ETAPAS:
+        for onde, titulo in acoes.GRUPOS:
             lista = [a for a in acoes.visiveis(modo=modo)
                      if a.onde == onde and acoes.aparece(a, layout)
                      and acoes.habilitada(a, layout)]
             if not lista:
                 continue
             secoes += 1
+            self.secoes.append(titulo)
             if secoes > 1:
                 self.coluna_etapas.addSpacing(E["6"] - E["3"])
             cabeca = QHBoxLayout()
@@ -227,8 +227,7 @@ class InicioRapido(QWidget):
             self.coluna_etapas.addLayout(cabeca)
             grade = LeiauteFluxo(espaco=E["3"])
             for a in lista:
-                c = CartaoFerramenta(a.rotulo.rstrip("…").rstrip("."),
-                                     a.rotulo)
+                c = CartaoFerramenta(acoes.nome(a), acoes.dica(a))
                 c.clicado.connect(
                     lambda at=a.atributo: getattr(self.janela, at).trigger())
                 grade.addWidget(c)
