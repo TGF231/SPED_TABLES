@@ -78,8 +78,8 @@ def desinstalar():
         return 1
     QMessageBox.information(
         None, "Desinstalar", "Desinstalado." if not sobrou else
-        "Desinstalado; %d arquivo(s) em uso ficaram e podem ser apagados "
-        "à mão." % len(sobrou))
+        "%d arquivo(s) em uso ficaram. Feche o programa e desinstale de novo "
+        "(a entrada continua em Aplicativos)." % len(sobrou))
     return 0
 
 

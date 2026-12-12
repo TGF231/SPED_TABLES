@@ -203,7 +203,8 @@ class InicioCompanion(QWidget):
 
     def _mostrar_fontes(self):
         fontes = fontes_xml.de_lista(self.empresa.fontes_xml)
-        self.b_reler.setEnabled(bool(fontes))
+        # o banco do ERP é lido por período, ao gerar: Reler lê as pastas
+        self.b_reler.setEnabled(any(f.tipo == "pasta" for f in fontes))
         if not fontes:
             self.lbl_fontes.setText(
                 "Nenhuma fonte ainda. Aponte as pastas e/ou o banco do ERP "
@@ -216,8 +217,6 @@ class InicioCompanion(QWidget):
                         " — conferindo…" if f.tipo == "pasta" else "")
             for f in fontes))
         cnpj = self.empresa.cnpj
-        self._conferencia = getattr(self, "_conferencia", 0) + 1
-        vez = self._conferencia
 
         def conferir():
             linhas = []
@@ -235,12 +234,10 @@ class InicioCompanion(QWidget):
             return "\n".join(linhas)
 
         def mostrar(texto):
-            if vez != self._conferencia:
-                return
             if isinstance(texto, Exception):
                 texto = "Não foi possível conferir as pastas: %s" % texto
             self.lbl_fontes.setText(texto)
-        sem_travar(self, conferir, mostrar)
+        sem_travar(self, "fontes", conferir, mostrar)
 
     def _mostrar_meses(self):
         _esvaziar(self.grade_meses)

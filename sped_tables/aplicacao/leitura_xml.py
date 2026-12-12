@@ -89,7 +89,7 @@ def ler_fontes(fontes, cnpj, periodo=None, progresso=None, cancelar=None,
             raise
         except Exception as exc:                            # noqa: BLE001
             falhas.append(("fonte %s" % fonte.descricao(), str(exc)))
-    lote = xf_.montar_lote(lidos)
+    lote = xf_.montar_lote(lidos, empresa=cnpj)
     lote.erros = falhas + lote.erros
     lote.ignorados_por_empresa = contagem["fora"]
     chaves = {d.chave for d in lote.documentos}

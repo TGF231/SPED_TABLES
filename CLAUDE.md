@@ -306,6 +306,8 @@ Quatro lugares faziam isso e não fazem mais:
   viravam vazio e eram sobrescritos no próximo salvamento. Agora
   `dados.ler_json_do_usuario(caminho, tipo)` guarda o arquivo como
   `.corrompido-<data>` e avisa (`dados.ao_avisar`, ligado no `main()`).
+  Exceção: `arquivos/resumo.json` é **cache** refeito das listas de
+  versões (`versoes._ler_resumo`) — ilegível é refeito em silêncio.
 - **NULL** — acima.
 
 ### Ao mexer em cores ou estilo

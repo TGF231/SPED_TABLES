@@ -73,16 +73,29 @@ class _Entrega(QObject):
     pronto = pyqtSignal(object)
 
 
-def sem_travar(dono, trabalho, ao_terminar):
+def sem_travar(dono, chave, trabalho, ao_terminar):
     """Roda `trabalho()` numa thread e entrega o resultado (ou a exceção)
     a `ao_terminar` na thread da interface — para o que pode demorar sem
     que a tela deva esperar, como olhar uma pasta de rede. Sem barra nem
     Cancelar: quem chama mostra "contando…" até a entrega. Se `dono` já
-    não existir quando o trabalho acabar, o resultado se perde."""
+    não existir quando o trabalho acabar, o resultado se perde.
+
+    Um trabalho por `chave` de cada vez: pedido de novo com um em curso
+    (pasta de rede pendurada), fica só o último, que roda quando o atual
+    voltar — em vez de mais uma thread presa no mesmo servidor."""
+    em_curso = dono.__dict__.setdefault("_sem_travar", {})
+    if chave in em_curso:
+        em_curso[chave] = (trabalho, ao_terminar)       # o pedido mais novo
+        return
+    em_curso[chave] = None
     entrega = _Entrega(dono)
 
     def entregar(resultado):
         entrega.deleteLater()
+        proximo = em_curso.pop(chave, None)
+        if proximo is not None:
+            sem_travar(dono, chave, *proximo)
+            return                    # o resultado de agora já é velho
         ao_terminar(resultado)
     entrega.pronto.connect(entregar)
 

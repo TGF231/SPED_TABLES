@@ -347,8 +347,10 @@ class TestJanela(unittest.TestCase):
         from sped_tables.dominio import organizacao_xml as org_mod
         from sped_tables.infra import config
         liberar = threading.Event()
+        chamadas = []
 
         def lento(org):
+            chamadas.append(1)
             liberar.wait(5)
             return 7
         with PastaTemporaria() as p, mock.patch.dict(
@@ -360,9 +362,21 @@ class TestJanela(unittest.TestCase):
                 os.path.join(p, "xmls"), 60))
             j = self.ed.JanelaPrincipal()
             self.assertIn("Contando", j.tela_inicial.lbl_entrada.text())
+            # pedidos com a pasta pendurada não abrem mais threads presas
+            j.tela_inicial._montar_entrada()
+            j.tela_inicial._montar_entrada()
             liberar.set()
             _esperar()
             self.assertIn("7 XML", j.tela_inicial.lbl_entrada.text())
+            self.assertEqual(len(chamadas), 2)
+
+            def quebra(org):
+                raise PermissionError("Acesso negado")
+            with mock.patch.object(org_xml, "esperando", quebra):
+                j.tela_inicial._montar_entrada()
+                _esperar()
+            self.assertIn("Não foi possível", j.tela_inicial.lbl_entrada.text())
+            self.assertFalse(j.tela_inicial.b_organizar.isEnabled())
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 

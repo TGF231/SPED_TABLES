@@ -88,8 +88,9 @@ ACOES = (
     # ---- Ferramentas: os XMLs do período valem para todas as funções
     Acao("act_xmls", "XMLs do período (escolher ou reler)…",
          "escolher_xmls", ARQUIVO, MENU_RAIZ),
+    # o Quick não guarda cópias do arquivo: não há versões a mostrar
     Acao("act_versoes", "Versões do arquivo…", "versoes_do_arquivo",
-         ARQUIVO, MENU_RAIZ),
+         ARQUIVO, MENU_RAIZ, modos=(_modos.COMPANION, _modos.FULL)),
 
     # ---- Conferir
     Acao("act_conferir_itens", "Itens com XMLs…", "conferir_itens_xml",
@@ -179,7 +180,7 @@ ACOES = (
     Acao("act_pasta_pva", "Pasta dos PVAs (para o Abrir no PVA)…",
          "escolher_pasta_pva", SEMPRE, MENU_CONFIG),
     Acao("act_limpar_versoes", "Limpar versões antigas…", "limpar_versoes",
-         SEMPRE, MENU_CONFIG),
+         SEMPRE, MENU_CONFIG, modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_modo", "Modo de execução…", "escolher_modo", SEMPRE,
          MENU_CONFIG, so_instalado=True),
     Acao("act_organizacao_xml", "Organização dos XMLs…",

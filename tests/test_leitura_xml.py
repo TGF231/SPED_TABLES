@@ -101,6 +101,20 @@ class TestLoteSemChave(unittest.TestCase):
                               dest=(B, "F")), "erp.xml")])
         self.assertEqual(lote.sem_chave, [])
 
+    def test_sem_chave_nao_casa_com_venda_da_propria_empresa(self):
+        """A venda 1/1 de A para B e a compra 1/1 de B para A, mesmo valor:
+        notas diferentes."""
+        lote = xf.montar_lote([
+            self._doc(nota(A, B, 1), "venda.xml"),
+            self._doc(nfe_xml(chave="", nnf="1", emit=(B, "F"),
+                              dest=(A, "E")), "erp.xml")], empresa=A)
+        self.assertEqual(len(lote.sem_chave), 1)
+        lote = xf.montar_lote([
+            self._doc(nota(A, C, 1), "venda.xml"),
+            self._doc(nfe_xml(chave="", nnf="1", emit=(B, "F"),
+                              dest=(A, "E")), "erp.xml")])
+        self.assertEqual(len(lote.sem_chave), 1)
+
     def test_sem_chave_de_fornecedores_diferentes_nao_se_fundem(self):
         lote = xf.montar_lote([
             self._doc(nfe_xml(chave="", nnf="1", emit=(A, "E"),

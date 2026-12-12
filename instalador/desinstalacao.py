@@ -25,7 +25,13 @@ def desinstalar(destino, manter_dados=True, remover_atalho=None,
 
     def anotar(_funcao, caminho, _exc):
         sobrou.append(caminho)
-    for nome in instalacao.ARQUIVOS_DA_INSTALACAO:
+    # o instalacao.json por último, e só se o resto saiu: é ele que deixa
+    # desinstalar de novo o que ficou em uso
+    nomes = [n for n in instalacao.ARQUIVOS_DA_INSTALACAO
+             if n != instalacao.INSTALACAO]
+    for nome in nomes + [instalacao.INSTALACAO]:
+        if nome == instalacao.INSTALACAO and sobrou:
+            break
         caminho = os.path.join(destino, nome)
         try:
             if os.path.isdir(caminho):
@@ -38,8 +44,10 @@ def desinstalar(destino, manter_dados=True, remover_atalho=None,
         os.rmdir(destino)                       # só se ficou vazia
     except OSError:
         pass
-    (remover_atalho or _remover_atalho)(instalacao.ATALHO)
-    (desregistrar or _desregistrar)()
+    if not sobrou:
+        # com arquivo em uso, a entrada fica: dá para desinstalar de novo
+        (remover_atalho or _remover_atalho)(instalacao.ATALHO)
+        (desregistrar or _desregistrar)()
     if not manter_dados and pasta_dados:
         shutil.rmtree(pasta_dados, onexc=anotar)
     return sobrou

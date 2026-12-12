@@ -191,9 +191,12 @@ class InicioRapido(QWidget):
     # --------------------------------------------------------------- dados
     def recarregar(self):
         doc = self.janela.doc
-        if doc is not getattr(self, "_doc_mostrado", None):
-            # outro arquivo: o painel e o resultado eram do anterior
-            self._doc_mostrado = doc
+        mostrado = self.janela.caminho if doc is not None else None
+        if mostrado != getattr(self, "_mostrado", None):
+            # outro arquivo (pelo caminho: uma ferramenta pode trocar o
+            # documento do mesmo arquivo): o painel e o resultado eram do
+            # anterior
+            self._mostrado = mostrado
             self.fechar_paineis()
             self.limpar_resultado()
         if doc is None:

@@ -77,6 +77,15 @@
   é apontado em vez de ficar para trás em silêncio; e uma instalação em
   pasta própria é achada pelo registro, em vez de ganhar outra na pasta
   padrão.
+- Revisão das correções: a entrada sem chave do ERP não casa mais com uma
+  venda da própria empresa de mesma série, número e valor (as partes e o
+  sentido da nota entram na comparação); *Versões do arquivo* e *Limpar
+  versões antigas* saem do Quick (que não guarda cópias); falha ao olhar a
+  pasta de entrada aparece como falha, e não como "0 XML(s)"; pedidos
+  repetidos de contagem numa pasta de rede pendurada não abrem mais threads
+  presas; *Reler* só se habilita com pasta; desinstalação com arquivo em
+  uso mantém a entrada em *Aplicativos* (e o `instalacao.json`) para
+  desinstalar de novo.
 
 ## [1.1.0-dev.40] — 2026-12-11
 

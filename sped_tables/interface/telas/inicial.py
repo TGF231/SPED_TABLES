@@ -215,18 +215,19 @@ class TelaInicial(QWidget):
         # a pasta de entrada pode ser de rede: contar não trava a tela
         self.lbl_entrada.setText("Contando os XMLs em %s…" % org.pasta_entrada)
         self.b_organizar.setEnabled(False)
-        self._contagem = getattr(self, "_contagem", 0) + 1
-        vez = self._contagem
 
         def mostrar(n):
-            if vez != self._contagem or self.lbl_entrada is None:
-                return                      # chegou uma contagem mais nova
+            if self.lbl_entrada is None:
+                return
             if isinstance(n, Exception):
-                n = 0
+                self.lbl_entrada.setText(
+                    "Não foi possível olhar a pasta de entrada %s: %s"
+                    % (org.pasta_entrada, n))
+                return
             self.lbl_entrada.setText("%d XML(s) esperando em %s"
                                      % (n, org.pasta_entrada))
             self.b_organizar.setEnabled(bool(n))
-        sem_travar(self, lambda: org_xml.esperando(org), mostrar)
+        sem_travar(self, "entrada", lambda: org_xml.esperando(org), mostrar)
 
     def _montar_recentes(self):
         """Um cartão por arquivo recente, com o botão de abrir; o último é

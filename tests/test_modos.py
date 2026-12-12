@@ -41,6 +41,18 @@ class TestModoComoDado(unittest.TestCase):
         self.assertEqual(q.empresas, "nenhuma")
         self.assertFalse(q.tem_acervo)
 
+    def test_quick_nao_mostra_versoes(self):
+        """O Quick não guarda cópia do arquivo: as ações de versões não
+        teriam o que mostrar."""
+        from sped_tables.interface import acoes
+        quick = {a.atributo for a in acoes.visiveis("1.0.0-dev",
+                                                    modo=modos.QUICK)}
+        full = {a.atributo for a in acoes.visiveis("1.0.0-dev",
+                                                   modo=modos.FULL)}
+        for nome in ("act_versoes", "act_limpar_versoes"):
+            self.assertNotIn(nome, quick)
+            self.assertIn(nome, full)
+
     def test_companion_e_full(self):
         self.assertEqual(modos.por_id("companion").empresas, "uma")
         self.assertEqual(modos.por_id("full").empresas, "varias")

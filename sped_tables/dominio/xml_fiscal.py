@@ -513,10 +513,12 @@ def ler_conteudos(itens):
     return saida
 
 
-def montar_lote(lidos):
+def montar_lote(lidos, empresa=""):
     """O `Lote` de `[(nome, documento, erro)]`, na ordem: o primeiro de dois
     documentos com a mesma chave é o que vale, e o cancelamento por evento
-    marca o documento. Serve à pasta e ao banco do ERP."""
+    marca o documento. Serve à pasta e ao banco do ERP. `empresa` (o CNPJ
+    apurado, quando se sabe) separa a compra da venda ao casar o documento
+    sem chave com o que tem chave."""
     lote = Lote()
     vistos = {}
     sem_chave = set()
@@ -552,11 +554,13 @@ def montar_lote(lidos):
         vistos[doc.chave] = doc
         (lote.ctes if isinstance(doc, CTe) else lote.nfes).append(doc)
     # a entrada sem chave do ERP que é a nota autorizada da pasta: uma só
-    autorizadas = {(_digitos(d.emit.documento if d.emit else ""),)
-                   + _numeracao(d) for d in lote.nfes}
+    # — as mesmas partes, e (sabendo a empresa) emitida pela outra parte:
+    # a venda 1/1 da empresa não é a compra 1/1 do mesmo valor
+    autorizadas = {(_partes_sem_chave(d),) + _numeracao(d) for d in lote.nfes
+                   if not empresa or _digitos(
+                       d.emit.documento if d.emit else "") != empresa}
     for doc in list(lote.sem_chave):
-        if any((c,) + _numeracao(doc) in autorizadas
-               for c in _partes_sem_chave(doc)):
+        if (_partes_sem_chave(doc),) + _numeracao(doc) in autorizadas:
             lote.sem_chave.remove(doc)
             lote.repetidos.append((doc.arquivo or "", "sem chave: %s/%s, "
                                    "a mesma de um XML com chave"

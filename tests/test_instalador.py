@@ -228,6 +228,24 @@ class TestDesinstalar(_Base):
                                   desregistrar=lambda: None)
         self.assertEqual(os.listdir(self.destino), ["planilha.xlsx"])
 
+    def test_arquivo_em_uso_mantem_a_entrada_de_desinstalacao(self):
+        self._instalar("full")
+        remove = os.remove
+
+        def em_uso(caminho):
+            if caminho.endswith(instalacao.NOMES["full"]):
+                raise PermissionError(32, "em uso", caminho)
+            remove(caminho)
+        removidos = []
+        with mock.patch.object(desinstalacao.os, "remove", em_uso):
+            sobrou = desinstalacao.desinstalar(
+                self.destino, remover_atalho=removidos.append,
+                desregistrar=lambda: removidos.append("registro"))
+        self.assertEqual(len(sobrou), 1)
+        self.assertEqual(removidos, [])
+        # e a pasta continua reconhecida como instalação, para a 2ª vez
+        self.assertIsNotNone(instalacao.ler(self.destino))
+
     def test_desinstalar_recusa_pasta_sem_instalacao(self):
         os.makedirs(self.destino)
         alheio = os.path.join(self.destino, "documento.txt")
