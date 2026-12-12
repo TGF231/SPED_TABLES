@@ -356,6 +356,14 @@ def _conferir(app, rel, arquivo, dados, falhas):
         return margem == tema.recuo_do_campo(), "margem de %d px" % margem
     rel.conferir("recuo do campo numérico", recuo_do_campo_numerico)
 
+    def fontes_do_megui():
+        # sem os .ttf no pacote a interface cai na Segoe UI em silêncio
+        from sped_tables.interface import tema
+        familias = tema.carregar_fontes()
+        return ({"Inter", "JetBrains Mono"} <= set(familias),
+                ", ".join(familias) or "nenhuma")
+    rel.conferir("fontes do MegUI", fontes_do_megui)
+
     rel.conferir("versões do arquivo", lambda: _versoes(dados))
 
     if arquivo:

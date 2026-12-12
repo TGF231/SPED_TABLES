@@ -42,6 +42,7 @@ def _preparar_qt():
     from sped_tables.interface.app import instalar_traducao
     app = QApplication(sys.argv)
     instalar_traducao(app)
+    tema.carregar_fontes()
     estilo.instalar(app)
     app.setStyleSheet(tema.folha_estilo())
     return app

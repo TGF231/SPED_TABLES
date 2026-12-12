@@ -179,6 +179,8 @@ def main():
     # tema: a preferência é da máquina, não da sessão
     preferencias = ajustes()
     tema.definir_escuro(preferencias.value("tema_escuro", False, type=bool))
+    # Inter / JetBrains Mono (MegUI 2.0): antes da folha que as nomeia
+    tema.carregar_fontes()
     # antes da folha de estilo: é este estilo que ela passa a embrulhar
     estilo.instalar(app)
     app.setStyleSheet(tema.folha_estilo())

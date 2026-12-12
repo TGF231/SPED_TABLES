@@ -87,7 +87,11 @@ _recursos = [("icon.ico", "."),
              # de base/ antes do PyInstaller): leiautes, tabelas e guias
              ("recursos/base_referencia.db", "recursos"),
              # o modo deste executável (`config.modo_embutido`)
-             (_modo_json, "recursos")]
+             (_modo_json, "recursos"),
+             # Inter e JetBrains Mono do MegUI 2.0 (`tema.carregar_fontes`)
+             ("recursos/fontes/Inter-Variable-latin.ttf", "recursos/fontes"),
+             ("recursos/fontes/JetBrainsMono-Variable-latin.ttf",
+              "recursos/fontes")]
 _opcionais = [("correlacoes_cfop.json", ".")]
 _recursos += [(o, d) for o, d in _opcionais if os.path.isfile(o)]
 

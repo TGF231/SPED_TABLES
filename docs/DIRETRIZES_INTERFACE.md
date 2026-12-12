@@ -76,8 +76,8 @@ estilo: é decidida em Python, e `alternar_tema()` remonta as abas.
 
 ## 3. Tipografia
 
-- **Inter** na interface (recuo: Segoe UI, que é o que aparece enquanto a
-  fonte não for empacotada) e **JetBrains Mono** em código e numeral de
+- **Inter** na interface (recuo: Segoe UI; os `.ttf` vão em
+  `recursos/fontes`, carregados por `tema.carregar_fontes()`) e **JetBrains Mono** em código e numeral de
   papel `mono` (recuo: Cascadia Mono, Consolas). MegUI 2.0, 1.1.0-dev.42.
 - Quatro corpos: dica 12 px, corpo 14 px, título 18 px, destaque 24 px.
 - **Cartão** (`comum.cartao_com_titulo`, o modelo do megstation.com): número

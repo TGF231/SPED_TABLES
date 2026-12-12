@@ -48,3 +48,13 @@ class TesteTema(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFontesDoMegui(unittest.TestCase):
+    def test_inter_e_jetbrains_carregam(self):
+        from tests.test_interface import _app
+        from sped_tables.interface import tema
+        _app()
+        familias = tema.carregar_fontes()
+        self.assertIn("Inter", familias)
+        self.assertIn("JetBrains Mono", familias)

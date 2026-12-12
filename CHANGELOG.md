@@ -8,8 +8,9 @@
   raio de 6 px nas marcas, 8 px nos campos, 12 px nos cartões e **pílula**
   (metade da altura) em todo botão, aba e na ação primária; controles de
   36 px na densidade normal; barra de título e faixa de 44 px; corpo de
-  14 px. A família passa a Inter / JetBrains Mono; enquanto as fontes não
-  forem empacotadas no executável, vale a reserva (Segoe UI).
+  14 px. A família passa a Inter / JetBrains Mono, empacotadas no
+  executável e no instalador (`recursos/fontes`, convertidas do `.woff2`
+  do MegUI para `.ttf`, que o Qt lê) e conferidas pelo autoteste.
 - **Cartões no modelo do megstation.com** (`comum.cartao_com_titulo`):
   número em mono no alto (`01`), nome em negrito e texto curto. Usados nas
   etapas do Quick, nos três passos do Companion e na escolha do modo no

@@ -41,6 +41,7 @@ O template é um `string.Template` (`$bg`, `$accent`…) em vez de f-string,
 para que as chaves do QSS não precisem ser dobradas.
 """
 
+import os
 from dataclasses import dataclass
 from string import Template
 
@@ -693,6 +694,25 @@ def valores(paleta=None, densidade_nome=None):
         recuo_combo_foco=pads["campo"][1] + megui.ESPACO["meio"] - 1,
     )
     return v
+
+
+FONTES = ("Inter-Variable-latin.ttf", "JetBrainsMono-Variable-latin.ttf")
+
+
+def carregar_fontes():
+    """Registra no Qt as fontes do MegUI que viajam com o programa
+    (`recursos/fontes`). Chame depois do QApplication e antes da folha de
+    estilo. Devolve as famílias carregadas; arquivo que falta ou o Qt não
+    lê fica de fora, e vale a reserva da folha (Segoe UI, Consolas)."""
+    from PyQt6.QtGui import QFontDatabase
+    from sped_tables.infra import dados
+    familias = []
+    for nome in FONTES:
+        caminho = dados.recurso(os.path.join("recursos", "fontes", nome))
+        ident = QFontDatabase.addApplicationFont(caminho)
+        if ident >= 0:
+            familias += QFontDatabase.applicationFontFamilies(ident)
+    return familias
 
 
 def folha_estilo():

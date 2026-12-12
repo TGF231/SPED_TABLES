@@ -328,7 +328,8 @@ O tema é o **MegUI** (1.1.0-dev.17; **MegUI 2.0** desde a 1.1.0-dev.42):
 **gerado** pelo gerador do MegUI a partir do `megui.tokens.json` — não se
 edita à mão; tema novo é arquivo novo copiado por cima. Dali vêm as cores dos
 dois temas, a tipografia (Inter / JetBrains Mono, pesos 400, 600 e 700 —
-as fontes ainda não vão no executável: vale a reserva Segoe UI), os raios
+os `.ttf` ficam em `recursos/fontes`, viajam no executável e são
+registrados por `tema.carregar_fontes()` antes da folha de estilo), os raios
 (`RAIOS`: marca 6, campo 8, cartão 12, pílula = metade da altura em botão,
 aba e ação primária), a escala de espaço, as densidades (multiplicador e altura de
 controle), o raio e as medidas de layout; o `tema.py` monta a `Paleta` e o
