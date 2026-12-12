@@ -171,7 +171,9 @@ class InicioRapido(QWidget):
         conteudo = QWidget()
         rolagem.setWidget(conteudo)
         self.coluna_etapas = QVBoxLayout(conteudo)
-        self.coluna_etapas.setContentsMargins(0, 0, 0, 0)
+        # folga à direita: sem ela a barra de rolagem encosta nos cartões e
+        # cobre a borda deles
+        self.coluna_etapas.setContentsMargins(0, 0, E["3"], 0)
         self.coluna_etapas.setSpacing(E["3"])
         corpo.addWidget(rolagem, 2)
 
@@ -238,7 +240,9 @@ class InicioRapido(QWidget):
         # o fluxo teria de cortar o rótulo (o "Zerar ICMS…" saía sem o Z)
         if self.botoes:
             maior = max(b.sizeHint().width() for b in self.botoes.values())
-            borda = 2 * (E["6"] + E["3"]) + E["4"]
+            borda = (2 * (E["6"] + E["3"]) + E["4"] + E["3"]
+                     + self.rolagem_etapas.verticalScrollBar()
+                     .sizeHint().width())
             self.rolagem_etapas.setMinimumWidth(max(420, maior + borda))
 
     # --------------------------------------------------------------- dados

@@ -47,6 +47,22 @@ class TestJanelaSemAlca(unittest.TestCase):
             self.assertFalse(j.statusBar().isSizeGripEnabled())
             j.deleteLater()
 
+    def test_barra_de_rolagem_nao_cobre_os_cartoes(self):
+        # sem folga à direita a barra vertical encostava nos cartões das
+        # ferramentas e cobria a borda deles
+        import os, tempfile
+        from unittest import mock
+        _app()
+        from sped_tables.interface.janela import JanelaPrincipal
+        with tempfile.TemporaryDirectory() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": "quick"}):
+            j = JanelaPrincipal()
+            tela = j.tela_inicial
+            self.assertGreater(
+                tela.coluna_etapas.contentsMargins().right(), 0)
+            j.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()

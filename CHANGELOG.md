@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.0-dev.45] — 2026-12-12
+
+### Corrigido
+
+- **Barra de rolagem sobre os cartões das ferramentas** (Quick). A coluna
+  dos cartões não tinha folga à direita, e a barra vertical encostava neles
+  e cobria a borda. Agora há um espaço entre os dois, e a largura mínima
+  da coluna conta a barra.
+
 ## [1.1.0-dev.44] — 2026-12-12
 
 ### Adicionado
