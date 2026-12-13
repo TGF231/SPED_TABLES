@@ -41,6 +41,8 @@ CATALOGO = (
     ("act_alterar_datas", GRUPO_NOTAS,
      "Alterar datas de emissão e de entrada/saída…"),
     ("act_fundir_chaves", GRUPO_NOTAS, "Juntar resumos repetidos na mesma nota…"),
+    ("act_comparar_impostos", GRUPO_NOTAS,
+     "Comparar com o SPED do outro imposto…"),
     ("act_importar_inventario", GRUPO_INVENTARIO,
      "Importar o inventário de estoque (bloco H)…"),
 )

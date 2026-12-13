@@ -1,0 +1,150 @@
+# -*- coding: utf-8 -*-
+"""A tela de *Comparar com o SPED do outro imposto* e os dois ganchos:
+depois de salvar e depois de importar."""
+
+import os
+import unittest
+from unittest import mock
+
+from PyQt6.QtWidgets import QMessageBox
+
+from sped_tables.dominio.sped_model import SpedDocument
+from sped_tables.interface.controladores import comparacao_impostos as ctl
+from sped_tables.interface.dialogos import comparacao_impostos as tela
+from tests import fabrica
+from tests.fabrica import CNPJ_TESTE, PastaTemporaria
+from tests.test_comparacao_impostos import _cfop, _contrib_par
+from tests.test_interface import _app, _esperar
+
+ICMS_1403 = [{"COD_ITEM": "P1", "CFOP": "1403"}, {"COD_ITEM": "P2"},
+             {"COD_ITEM": "P3"}]
+
+
+class BaseTela(unittest.TestCase):
+    MODO = "full"
+
+    def setUp(self):
+        _app()
+        self._tmp = PastaTemporaria()
+        self.p = self._tmp.__enter__()
+        self._env = mock.patch.dict(os.environ, {
+            "SPED_TABLES_DADOS": os.path.join(self.p, "dados"),
+            "SPED_TABLES_MODO": self.MODO})
+        self._env.start()
+        self.avisos = []
+        self._inf = mock.patch.object(
+            ctl, "informar", lambda *a, **k: self.avisos.append(a))
+        self._inf.start()
+        self._exec = mock.patch.object(QMessageBox, "exec", return_value=0)
+        self._exec.start()
+        from sped_tables.interface.janela import JanelaPrincipal
+        self.j = JanelaPrincipal()
+
+    def tearDown(self):
+        self.j.sessao.alterado = False
+        self.j.close()
+        self._exec.stop()
+        self._inf.stop()
+        self._env.stop()
+        self._tmp.__exit__(None, None, None)
+
+    def gravar(self, m, nome):
+        pasta = os.path.join(self.p, nome)
+        os.makedirs(pasta, exist_ok=True)
+        return m.gravar(pasta)
+
+    def abrir(self, caminho):
+        self.assertTrue(self.j.abrir_caminho(caminho))
+        _esperar(400)
+
+
+class TestTela(BaseTela):
+
+    def test_acao_compara_e_leva_ao_outro(self):
+        contrib = self.gravar(_contrib_par(), "contrib")
+        self.abrir(contrib)
+        self.abrir(self.gravar(fabrica.icms_basico(ICMS_1403), "icms"))
+        self.j.act_comparar_impostos.trigger()
+        dlg = self.j._janelas["DialogoComparacaoImpostos"]
+        (d, cb), = dlg._combos
+        self.assertEqual((d.campo, d.icms, d.contrib),
+                         ("CFOP", "1403", "1102"))
+        cb.setCurrentText(tela.PARA_CONTRIB)
+        dlg.accept()
+        self.assertEqual(_cfop(SpedDocument.carregar(contrib)), "1403")
+        self.assertIn("1 correção(ões) gravada(s)", self.avisos[-1][2])
+
+    def test_corrigir_o_aberto(self):
+        self.abrir(self.gravar(_contrib_par(), "contrib"))
+        self.abrir(self.gravar(fabrica.icms_basico(ICMS_1403), "icms"))
+        self.j.act_comparar_impostos.trigger()
+        dlg = self.j._janelas["DialogoComparacaoImpostos"]
+        dlg._combos[0][1].setCurrentText(tela.PARA_ICMS)
+        dlg.accept()
+        self.assertEqual(_cfop(self.j.doc), "1102")
+        self.assertTrue(self.j.alterado)
+
+    def test_sem_o_outro_avisa(self):
+        self.abrir(self.gravar(fabrica.icms_basico(), "icms"))
+        self.j.act_comparar_impostos.trigger()
+        self.assertIn("não está no programa", self.avisos[-1][2])
+
+    def test_salvar_oferece_levar(self):
+        contrib = self.gravar(_contrib_par(), "contrib")
+        self.abrir(contrib)
+        icms = self.gravar(fabrica.icms_basico(), "icms")
+        self.abrir(icms)
+        doc = self.j.doc
+        c170 = next(r for r in doc.registros if r.reg == "C170")
+        c170.set_valor(doc._ix("C170", "CFOP"), "1403")
+        self.j._marcar_alterado()
+        self.j._gravar(icms)
+        dlg = self.j._janelas["levar:CONTRIB:%s" % CNPJ_TESTE]
+        self.assertTrue(dlg.b_ok.isEnabled())
+        dlg.accept()
+        self.assertEqual(_cfop(SpedDocument.carregar(contrib)), "1403")
+
+    def test_salvar_por_cima_do_que_mudou_pergunta(self):
+        icms = self.gravar(fabrica.icms_basico(), "icms")
+        self.abrir(icms)
+        with open(icms, "ab") as fh:
+            fh.write(b"\r\n")
+        antes = os.path.getsize(icms)
+        self.j._marcar_alterado()
+        self.j._gravar(icms)            # exec devolve 0: "Cancelar"
+        self.assertEqual(os.path.getsize(icms), antes)
+
+    def test_importar_oferece_o_que_o_outro_corrigiu(self):
+        icms = self.gravar(fabrica.icms_basico(), "icms")
+        self.abrir(icms)
+        doc = self.j.doc
+        c170 = next(r for r in doc.registros if r.reg == "C170")
+        c170.set_valor(doc._ix("C170", "CFOP"), "1403")
+        self.j._marcar_alterado()
+        self.j._gravar(icms)
+        self.abrir(self.gravar(_contrib_par(), "contrib"))
+        dlg = self.j._janelas["trazer:%s" % CNPJ_TESTE]
+        dlg.accept()
+        self.assertEqual(_cfop(self.j.doc), "1403")
+        self.assertTrue(self.j.alterado)
+
+
+class TestCompanion(BaseTela):
+    MODO = "companion"
+
+    def test_companion_abre_contrib_da_matriz(self):
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.infra import cadastro
+        filial = "11222333000262"
+        cadastro.definir_empresa_unica(emp_mod.Empresa(cnpj=filial,
+                                                       nome="FILIAL"))
+        m = _contrib_par()
+        m.reg("C010", CNPJ=filial, IND_ESCRI="2")
+        self.assertTrue(self.j.abrir_caminho(self.gravar(m, "contrib")))
+        self.assertEqual(self.j.doc.layout, "CONTRIB")
+        self.assertFalse(self.j.abrir_caminho(
+            self.gravar(fabrica.icms_basico(), "icms")))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -124,7 +124,11 @@ class ControladorArquivo:
         if self.modo.id == modos.COMPANION:
             unica = cadastro.empresa_unica()
             cnpj = sessao_mod.cnpj_do_caminho(caminho)
-            if unica is not None and cnpj and cnpj != unica.cnpj:
+            if unica is not None and cnpj and cnpj != unica.cnpj and not (
+                    sessao_mod.layout_do_caminho(caminho) == "CONTRIB"
+                    and cnpj[:8] == unica.cnpj[:8]):
+                # o Contribuições é da matriz: o da filial vem com o CNPJ
+                # dela no 0000 e o da empresa num C010
                 informar(self, "Abrir arquivo",
                          "Este arquivo é do CNPJ %s, e o programa acompanha "
                          "a empresa %s (%s). Ele não foi aberto.\n\nPara "
@@ -191,6 +195,9 @@ class ControladorArquivo:
         # assentar, para o arquivo aparecer primeiro.
         if self.modo.tem_assistente:
             QTimer.singleShot(150, lambda: self.assistente(automatico=True))
+        # o SPED do outro imposto já corrigido no programa: oferece o mesmo
+        # aqui (só na importação, e só com o acervo)
+        QTimer.singleShot(200, lambda: self._oferecer_ao_importar(resultado))
 
     # ------------------------------------------------------------ salvar
     def salvar(self):
@@ -243,38 +250,64 @@ class ControladorArquivo:
             return True
         return cx.clickedButton() is b_assim
 
+    def _salvar_sessao(self, caminho, sobrescrever):
+        """Grava pela sessão; com linhas fora do formato, pergunta antes de
+        gravar sem elas. None quando a pessoa cancela."""
+        try:
+            return self.sessao.salvar(caminho, sobrescrever=sobrescrever)
+        except LinhasInvalidas as inv:
+            # nada some sem a pessoa decidir: são linhas que a leitura
+            # não reconheceu como registro e que não têm como ir adiante
+            cx = QMessageBox(QMessageBox.Icon.Warning,
+                             "Linhas fora do formato", str(inv),
+                             parent=self)
+            cx.setInformativeText(
+                "Gravar sem essas linhas? O arquivo original continua "
+                "como está até você escolher gravar por cima dele.")
+            b_sim = cx.addButton("Gravar sem elas",
+                                 QMessageBox.ButtonRole.AcceptRole)
+            cx.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+            cx.setDefaultButton(b_sim)
+            cx.exec()
+            if cx.clickedButton() is not b_sim:
+                return None
+            return self.sessao.salvar(caminho, descartar_invalidas=True,
+                                      sobrescrever=sobrescrever)
+
     def _gravar(self, caminho):
         if not self._ficticios_antes_de_gravar():
             return
-        try:
+        sobrescrever = False
+        while True:
             try:
-                resultado = self.sessao.salvar(caminho)
-            except LinhasInvalidas as inv:
-                # nada some sem a pessoa decidir: são linhas que a leitura
-                # não reconheceu como registro e que não têm como ir adiante
-                cx = QMessageBox(QMessageBox.Icon.Warning,
-                                 "Linhas fora do formato", str(inv),
-                                 parent=self)
+                resultado = self._salvar_sessao(caminho, sobrescrever)
+                break
+            except sessao_mod.ArquivoMudouPorFora as e:
+                cx = QMessageBox(QMessageBox.Icon.Warning, "Arquivo mudou no "
+                                 "disco", str(e), parent=self)
                 cx.setInformativeText(
-                    "Gravar sem essas linhas? O arquivo original continua "
-                    "como está até você escolher gravar por cima dele.")
-                b_sim = cx.addButton("Gravar sem elas",
+                    "Gravar por cima apaga o que mudou lá. Para comparar "
+                    "antes, cancele e reabra o arquivo.")
+                b_sim = cx.addButton("Gravar por cima",
                                      QMessageBox.ButtonRole.AcceptRole)
                 cx.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
-                cx.setDefaultButton(b_sim)
                 cx.exec()
                 if cx.clickedButton() is not b_sim:
                     return
-                resultado = self.sessao.salvar(caminho,
-                                               descartar_invalidas=True)
-        except Exception as e:  # noqa: BLE001
-            QMessageBox.critical(self, "Erro ao salvar",
-                                 "Não foi possível gravar:\n%s" % e)
+                sobrescrever = True
+            except Exception as e:  # noqa: BLE001
+                QMessageBox.critical(self, "Erro ao salvar",
+                                     "Não foi possível gravar:\n%s" % e)
+                return
+        if resultado is None:
             return
         nome = os.path.basename(caminho)
         self.setWindowTitle(self.windowTitle().removesuffix(" *"))
         self.statusBar().showMessage(resultado.aviso or "Salvo em %s." % nome)
         self.sincronizar_barra()
+        # correções de campo em comum: oferece levá-las ao SPED do outro
+        # imposto do mesmo mês (janela solta, ao lado do aviso de salvo)
+        self._levar_depois_de_salvar()
         msg = "Arquivo salvo com sucesso em\n%s" % caminho
         if resultado.entrada:
             msg += ("\n\nA cópia interna do período %s foi atualizada."

@@ -942,6 +942,31 @@ parser e para quem consome o JSON.
   confere o detalhamento por código de receita (`MSG_VALIDA_DET_RECEITA_
   DCTF`).
 
+## SPED ICMS × SPED PIS/COFINS
+
+`dominio/comparacao_impostos.py` tira de cada arquivo os **fatos em comum**
+(`(seção, chave, campo) → valor`: notas, itens, 0200, 0150, total da
+NFC-e), compara e aplica; `aplicacao/comparacao_impostos.py` acha o outro
+arquivo e grava. Quatro regras:
+
+- **O par é pela raiz do CNPJ e pelo C010.** O ICMS/IPI é do
+  estabelecimento; o Contribuições é da matriz, com um C010 por
+  estabelecimento e os cadastros dentro do 0140. Os fatos são sempre
+  tirados para um CNPJ de estabelecimento.
+- **A direção sai do histórico, nunca da data.** O lado que mudou o campo
+  entre a primeira versão importada e a última é o corrigido; o ERP pode
+  exportar de novo o arquivo com o erro, e a data de importação diria o
+  contrário. Não há arquivo de pendências: a recusada continua na
+  comparação, a já levada volta como "já está".
+- **O outro arquivo só é gravado intacto e fechado** (SHA-256 da última
+  versão, caminho diferente do aberto), e a troca só onde ele ainda tem o
+  valor de antes. `Sessao.salvar` confere o disco (`ArquivoMudouPorFora`).
+- **Não são diferença:** data do extemporâneo (COD_SIT 01/07), itens da
+  saída própria que só o Contribuições traz, cadastro que só um lado tem,
+  NFC-e consolidada no Contribuições. Nos arquivos reais aparecem
+  diferenças legítimas de ERP (data com um dia de diferença, VL_ITEM com
+  IPI/ST somado num dos lados): são apontadas, não corrigidas sozinhas.
+
 ## Integração com o banco do ERP
 
 O programa declara **o que** entende (`dominio/erp.py`, `ENTIDADES`:

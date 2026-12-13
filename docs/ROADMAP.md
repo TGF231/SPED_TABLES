@@ -92,6 +92,7 @@ exemplo). O item 4 (executável) é comum a todas e está na seção 4.2.
 | Relatório | Modo Relatório: três fontes, filtros, edição, CSV | ✔ ações | ✔ | — |
 | ICMS/IPI | Recalcular C190 (documento e em massa) | ✔ | ✔ | ✔ |
 | | Trocar CST e alíquota de ICMS em lote (C170 e C190 da NFC-e) | ✔ | ✔ 33 arquivos: C100 × C190 sem divergência nova, nenhum C190 de chave repetida | **pendente** — `pronta=False` |
+| | Comparar com o SPED do outro imposto (e levar as correções) | ✔ | ✔ 56 pares ICMS × Contribuições comparados sem exceção, ≤ 0,7 s | **pendente** — `pronta=False` |
 | | Recalcular ICMS dos itens (e C190/totais dos alterados) | ✔ | ✔ | ✔ |
 | | Totais do C100 | ✔ | ✔ | ✔ |
 | | Inventário do bloco H (importar, comparar, atualizar 0200) | ✔ | ✔ 11.585 itens | ✔ na cadeia, abaixo do teto |

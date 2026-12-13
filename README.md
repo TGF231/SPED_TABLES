@@ -435,6 +435,29 @@ nunca deixa item provisório no arquivo, nem quando falha. Confira antes: o
 XML do caixa também erra (já se viu PDV emitindo com a alíquota de outro
 regime).
 
+### Comparar com o SPED do outro imposto
+
+> **Em desenvolvimento:** falta o ensaio no PVA, então não aparece numa
+> release — ver ROADMAP.
+
+**Ferramentas → Notas → Comparar com o SPED do outro imposto…** põe lado a
+lado o SPED ICMS/IPI e o SPED PIS/COFINS do mesmo estabelecimento e mês:
+notas (situação, datas, valores), itens (código, quantidade, unidade,
+valor, desconto, CFOP), cadastros de produtos e participantes e o total de
+cada NFC-e. Impostos não entram — ICMS de um lado, PIS/COFINS do outro.
+Cada diferença traz a direção sugerida pelo histórico (o lado que corrigiu
+o campo num salvamento) e a pessoa escolhe o que corrigir e para onde.
+
+No Companion e no Full o outro arquivo vem do programa (o Contribuições da
+matriz serve a cada filial pelo C010) e as correções também andam
+sozinhas, com prévia: **depois de salvar**, o que mudou em campo comum é
+oferecido para o outro arquivo; **ao importar**, o que o outro já corrigiu
+é oferecido para este. Só se troca onde o outro ainda tem o valor de
+antes; o resto aparece como conflito, com o motivo. O outro arquivo não é
+tocado se mudou fora do programa ou está aberto, e a versão anterior dele
+fica em *Versões*. No Quick a pessoa escolhe o arquivo e só o aberto é
+corrigido.
+
 ### Trocar CST e alíquota de ICMS em lote
 
 > **Em desenvolvimento:** falta o ensaio no PVA, então não aparece numa

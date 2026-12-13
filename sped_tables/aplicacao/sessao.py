@@ -241,6 +241,18 @@ class Sessao:
             return None, "Não foi possível arquivar a cópia interna: %s" % exc
 
 
+def layout_do_caminho(caminho, linhas=5000):
+    """"CONTRIB" ou "ICMS" pelas primeiras linhas, sem carregar o arquivo
+    inteiro ('' se não der para ler) — o Companion decide antes de abrir."""
+    from sped_tables.dominio.sped_layouts import detectar_layout
+    try:
+        with open(caminho, "r", encoding="latin-1", newline="") as fh:
+            amostra = [ln.strip() for _n, ln in zip(range(linhas), fh)]
+    except OSError:
+        return ""
+    return detectar_layout(amostra)
+
+
 def cnpj_do_caminho(caminho, linhas=64):
     """O CNPJ do 0000 lido das primeiras linhas do arquivo, sem carregá-lo
     inteiro ('' se não achar) — o Companion confere a empresa **antes** de

@@ -24,6 +24,9 @@ from sped_tables.version import __version__
 from sped_tables.interface.barra_titulo import BarraTitulo
 from sped_tables.interface.comum import ajustes
 from sped_tables.interface.controladores.arquivo import ControladorArquivo
+from sped_tables.interface.controladores.comparacao_impostos import (
+    ControladorComparacaoImpostos,
+)
 from sped_tables.interface.controladores.contribuicoes import (
     ControladorContribuicoes,
 )
@@ -39,7 +42,8 @@ from sped_tables.interface.telas.resumo import ResumoWidget
 
 class JanelaPrincipal(ControladorArquivo, ControladorIcms,
                       ControladorContribuicoes, ControladorGerais,
-                      ControladorERP, QMainWindow):
+                      ControladorERP, ControladorComparacaoImpostos,
+                      QMainWindow):
     """Janela principal: monta a tela e delega as ações aos
     controladores (um por área do menu)."""
 

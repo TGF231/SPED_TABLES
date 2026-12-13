@@ -212,6 +212,12 @@ ACOES = (
              "Quando a mesma nota tem duas linhas de resumo com a mesma "
              "chave (CST, CFOP, alíquota), soma as duas numa só. Mostra cada "
              "caso antes.")),
+    Acao("act_comparar_impostos", "Comparar com o SPED do outro imposto…",
+         # grava no outro arquivo e ainda não passou pelo PVA (critério 3)
+         "comparar_impostos", ARQUIVO, GRUPO_NOTAS, pronta=False, descricao=(
+             "Compara as notas, itens e cadastros com o SPED do outro "
+             "imposto do mesmo mês e leva as correções de um para o "
+             "outro.")),
 
     # ---- 7. Inventário
     Acao("act_importar_inventario", "Importar o inventário de estoque "

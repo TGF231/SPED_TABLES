@@ -237,6 +237,7 @@ def comparar(icms, contrib, corrigidos_icms=frozenset(),
             if not _igual(a, b):
                 dif(secao, chave, campo, a, b)
 
+    por_nota_i, por_nota_c = _itens_por_nota(icms), _itens_por_nota(contrib)
     for chave in sorted(set(icms.notas) | set(contrib.notas)):
         ni, nc = icms.notas.get(chave), contrib.notas.get(chave)
         if nc is None:
@@ -247,10 +248,8 @@ def comparar(icms, contrib, corrigidos_icms=frozenset(),
             out.append(Diferenca("notas", chave, "", "", "", "so_contrib"))
             continue
         campos("notas", chave, _DATAS if _extemporanea(ni, nc) else ())
-        itens_i = {k[1] for (s, k) in icms.registros
-                   if s == "itens" and k[0] == chave}
-        itens_c = {k[1] for (s, k) in contrib.registros
-                   if s == "itens" and k[0] == chave}
+        itens_i = por_nota_i.get(chave, set())
+        itens_c = por_nota_c.get(chave, set())
         for num in sorted(itens_i | itens_c, key=lambda n: (len(n), n)):
             k = (chave, num)
             if num not in itens_c:
@@ -284,6 +283,14 @@ def comparar(icms, contrib, corrigidos_icms=frozenset(),
                 out.append(Diferenca("nfce", chave, "VL_OPR", _fmt(a),
                                      _fmt(b), "diferenca"))
     out.sort(key=lambda d: (_ORDEM.index(d.secao), str(d.chave), d.campo))
+    return out
+
+
+def _itens_por_nota(f):
+    out = {}
+    for secao, k in f.registros:
+        if secao == "itens":
+            out.setdefault(k[0], set()).add(k[1])
     return out
 
 

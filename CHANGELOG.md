@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.1.0-dev.52] — 2026-12-13
+
+### Adicionado
+
+- **Comparar com o SPED do outro imposto** (*Notas*). Compara o SPED
+  ICMS/IPI com o SPED PIS/COFINS do mesmo estabelecimento e mês — notas,
+  itens, cadastros (0200 e 0150) e o total de cada NFC-e — e corrige o
+  que a pessoa escolher, em qualquer direção. O par sai do programa pela
+  raiz do CNPJ e pelo C010 do Contribuições (que é da matriz); no Quick, a
+  pessoa escolhe o arquivo e só o aberto é corrigido. A direção sugerida
+  vem do histórico de versões — o lado que corrigiu o campo num
+  salvamento —, nunca da data: o ERP pode exportar de novo o arquivo com o
+  erro. Não são diferença: as datas do documento extemporâneo, os itens da
+  saída própria que só o Contribuições traz, o cadastro que só um lado tem
+  e a NFC-e consolidada no Contribuições (C180, C490, F500), que a seção
+  declara não comparável. Fora de release até o ensaio no PVA.
+- **Levar as correções ao outro arquivo.** Depois de salvar, as mudanças
+  de campo em comum são oferecidas, com prévia, para o SPED do outro
+  imposto do mesmo mês; ao importar um arquivo, o que o outro já corrigiu
+  no programa é oferecido para ele. A troca só acontece onde o outro ainda
+  tem o valor de antes — outro valor, fato ausente, código sem 0200 ou
+  unidade sem 0190 é conflito, com o motivo — e o que depende é refeito
+  (C190, totais e E110; bloco M). O outro arquivo só é gravado se continua
+  sendo a última versão guardada e não está aberto, e vira versão nova
+  ("Correções do SPED …"): desfazer é restaurar a anterior.
+
+### Alterado
+
+- **Salvar confere o disco.** Se o arquivo mudou desde que foi aberto
+  (fora do programa, em outra janela ou pelas correções levadas), o
+  programa pergunta antes de gravar por cima.
+- **Companion** abre o SPED PIS/COFINS da matriz quando a raiz do CNPJ é a
+  da empresa acompanhada.
+
 ## [1.1.0-dev.51] — 2026-12-12
 
 ### Adicionado
