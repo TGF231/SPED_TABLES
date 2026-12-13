@@ -17,7 +17,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from sped_tables.dominio.comparacao_sped import _igual
-from sped_tables.dominio.sped_model import _to_num
+from sped_tables.dominio.sped_model import (EntradaInvalida, _fmt_qtd,
+                                           _fmt_val, _to_num)
 
 SECOES = ("notas", "itens", "0200", "0150")
 CAMPOS = {
@@ -315,3 +316,98 @@ def fatos_alterados(antes, depois):
     """As chaves `(secao, chave, campo)` de `mudancas(antes, depois)`."""
     return frozenset((m.secao, m.chave, m.campo)
                      for m in mudancas(antes, depois))
+
+
+@dataclass
+class Aplicacao:
+    aplicadas: list = field(default_factory=list)
+    ja_estavam: list = field(default_factory=list)
+    conflitos: list = field(default_factory=list)   # (Mudanca, motivo)
+    refeito: list = field(default_factory=list)
+    avisos: list = field(default_factory=list)
+
+
+# o que muda o resumo da nota (C190) e a apuração
+_CAMPOS_DE_VALOR = ("VL_ITEM", "VL_DESC", "QTD", "CFOP")
+
+
+def _classificar(doc, alvo, mudancas):
+    """`Aplicacao` sem gravar nada (aplicadas = as que vão)."""
+    res = Aplicacao()
+    cadastro = {k for (s, k) in alvo.registros if s == "0200"}
+    unidades = {(r.valor(doc._ix("0190", "UNID")) or "").strip()
+                for r in doc.registros if r.reg == "0190"}
+    for m in mudancas:
+        k = (m.secao, m.chave, m.campo)
+        if k not in alvo.valores or m.chave in alvo.ambiguas or (
+                m.secao == "itens" and m.chave[0] in alvo.ambiguas):
+            res.conflitos.append((m, "não existe neste arquivo"))
+            continue
+        atual = alvo.valores[k]
+        if _igual(atual, m.para):
+            res.ja_estavam.append(m)
+        elif not _igual(atual, m.de):
+            res.conflitos.append((m, "neste arquivo está %s (gerado em outra "
+                                     "data ou corrigido de outro jeito)"
+                                     % (atual or "vazio")))
+        elif m.campo == "COD_ITEM" and m.para not in cadastro or (
+                m.campo in ("UNID", "UNID_INV") and m.para not in unidades):
+            res.conflitos.append((m, "%s não está no cadastro deste arquivo"
+                                     % m.para))
+        else:
+            res.aplicadas.append(m)
+    return res
+
+
+def previa(doc, cnpj, mudancas):
+    """O que `aplicar` faria, sem alterar nada."""
+    return _classificar(doc, fatos(doc, cnpj), mudancas)
+
+
+def _formatar(campo, valor):
+    if campo == "QTD":
+        return _fmt_qtd(_to_num(valor))
+    if campo.startswith("VL_"):
+        return _fmt_val(_to_num(valor))
+    return valor
+
+
+def aplicar(doc, cnpj, mudancas, refazer=True):
+    """Grava no documento as mudanças cujo valor atual é o de antes.
+
+    Valor que já é o novo fica como está; outro valor, fato que o arquivo
+    não tem e código ou unidade fora do cadastro dele são conflito, e nada
+    se grava neles. Com `refazer`, refaz o que depende dos itens alterados:
+    C190, totais e E110 no ICMS/IPI; bloco M no Contribuições (recusa dele
+    vira aviso — os campos já foram gravados).
+    """
+    alvo = fatos(doc, cnpj)
+    res = _classificar(doc, alvo, mudancas)
+    if not res.aplicadas:
+        return res
+    regs = [alvo.registros[(m.secao, m.chave)] for m in res.aplicadas]
+    doc._exigir_numeros(regs)
+    notas = []
+    with doc.lote():
+        for m, r in zip(res.aplicadas, regs):
+            r.set_valor(doc._ix(r.reg, m.campo), _formatar(m.campo, m.para))
+            if m.secao == "itens" and m.campo in _CAMPOS_DE_VALOR \
+                    and r.pai is not None and r.pai not in notas:
+                notas.append(r.pai)
+    if not (refazer and notas):
+        return res
+    if doc.layout == "CONTRIB":
+        try:
+            if doc.recalcular_bloco_m() is not None:
+                res.refeito.append("bloco M")
+        except EntradaInvalida as e:
+            res.avisos.append("O bloco M não foi refeito: %s" % e)
+        return res
+    with doc.lote():
+        for c100 in notas:
+            doc.consolidar_c190(c100)
+            doc.recalcular_totais_c100(c100)
+    res.refeito.append("C190 e totais de %d nota(s)" % len(notas))
+    doc.recalcular_e110()
+    res.refeito.append("apuração do ICMS (E110)")
+    return res

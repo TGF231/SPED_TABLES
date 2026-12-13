@@ -267,5 +267,76 @@ class TestMudancas(unittest.TestCase):
                          [])
 
 
+def _cfop(doc, n=0):
+    c170 = [r for r in doc.registros if r.reg == "C170"][n]
+    return c170.valor(doc._ix("C170", "CFOP"))
+
+
+class TestAplicar(unittest.TestCase):
+    MUD = ci.Mudanca("itens", (CHV, "1"), "CFOP", "1102", "1403")
+
+    def test_aplica_quando_o_valor_e_o_de_antes(self):
+        doc = _doc(fabrica.icms_basico())
+        res = ci.aplicar(doc, CNPJ_TESTE, [self.MUD])
+        self.assertEqual(res.aplicadas, [self.MUD])
+        self.assertEqual(_cfop(doc), "1403")
+        cfops = sorted(r.valor(doc._ix("C190", "CFOP"))
+                       for r in doc.registros if r.reg == "C190")
+        self.assertEqual(cfops, ["1102", "1403"])
+        self.assertTrue(res.refeito)
+
+    def test_ja_esta(self):
+        m = fabrica.icms_basico([{"COD_ITEM": "P1", "CFOP": "1403"},
+                                 {"COD_ITEM": "P2"}, {"COD_ITEM": "P3"}])
+        doc = _doc(m)
+        antes = doc.gerar_texto()
+        res = ci.aplicar(doc, CNPJ_TESTE, [self.MUD])
+        self.assertEqual(res.ja_estavam, [self.MUD])
+        self.assertEqual(doc.gerar_texto(), antes)
+
+    def test_conflito_valor_diferente(self):
+        m = fabrica.icms_basico([{"COD_ITEM": "P1", "CFOP": "2102"},
+                                 {"COD_ITEM": "P2"}, {"COD_ITEM": "P3"}])
+        doc = _doc(m)
+        res = ci.aplicar(doc, CNPJ_TESTE, [self.MUD])
+        self.assertEqual([m_ for m_, _ in res.conflitos], [self.MUD])
+        self.assertIn("2102", res.conflitos[0][1])
+        self.assertEqual(_cfop(doc), "2102")
+
+    def test_fato_ausente_e_conflito(self):
+        doc = _doc(fabrica.icms_basico())
+        mud = ci.Mudanca("itens", (CHV, "9"), "CFOP", "1102", "1403")
+        res = ci.aplicar(doc, CNPJ_TESTE, [mud])
+        self.assertEqual(len(res.conflitos), 1)
+
+    def test_cod_item_sem_cadastro_e_conflito(self):
+        doc = _doc(fabrica.icms_basico())
+        mud = ci.Mudanca("itens", (CHV, "1"), "COD_ITEM", "P1", "P9")
+        res = ci.aplicar(doc, CNPJ_TESTE, [mud])
+        self.assertEqual(len(res.conflitos), 1)
+        self.assertIn("cadastro", res.conflitos[0][1])
+
+    def test_valor_vai_no_formato_do_sped(self):
+        doc = _doc(fabrica.icms_basico())
+        mud = ci.Mudanca("notas", CHV, "VL_DOC", "30,00", "31,5")
+        ci.aplicar(doc, CNPJ_TESTE, [mud])
+        c100 = next(r for r in doc.registros if r.reg == "C100")
+        self.assertEqual(c100.valor(doc._ix("C100", "VL_DOC")), "31,50")
+
+    def test_previa_nao_altera(self):
+        doc = _doc(fabrica.icms_basico())
+        antes = doc.gerar_texto()
+        res = ci.previa(doc, CNPJ_TESTE, [self.MUD])
+        self.assertEqual(res.aplicadas, [self.MUD])
+        self.assertEqual(doc.gerar_texto(), antes)
+
+    def test_contrib_refaz_bloco_m(self):
+        doc = _doc(_contrib_par())
+        mud = ci.Mudanca("itens", (CHV, "1"), "VL_ITEM", "10,00", "12,00")
+        res = ci.aplicar(doc, CNPJ_TESTE, [mud])
+        self.assertEqual(len(res.aplicadas), 1)
+        self.assertTrue(res.refeito or res.avisos)
+
+
 if __name__ == "__main__":
     unittest.main()
