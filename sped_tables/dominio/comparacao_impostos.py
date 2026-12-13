@@ -16,6 +16,7 @@ Sem Qt e sem disco.
 from collections import Counter
 from dataclasses import dataclass, field
 
+from sped_tables.dominio.comparacao_sped import _igual
 from sped_tables.dominio.sped_model import _to_num
 
 SECOES = ("notas", "itens", "0200", "0150")
@@ -27,6 +28,11 @@ CAMPOS = {
 }
 # a NFC-e escriturada assim no Contribuições não tem valor por documento
 _NFCE_CONSOLIDADA = ("C180", "C181", "C185", "C490", "F500", "F550")
+# no documento extemporâneo cada leiaute grava a data do seu jeito (o
+# ICMS/IPI a do XML; o Contribuições fica no mês — `datas_pelo_xml`)
+_EXTEMPORANEO = ("01", "07")
+_DATAS = ("DT_DOC", "DT_E_S")
+_ORDEM = SECOES + ("nfce",)
 
 
 @dataclass
@@ -167,3 +173,145 @@ def _nfce(doc, c100):
                      - _to_num(_v(doc, x, "VL_ICMS_ST"))
                      - _to_num(_v(doc, x, "VL_IPI")) for x in resumos), 2)
 
+
+
+@dataclass
+class Diferenca:
+    secao: str
+    chave: object
+    campo: str          # "" quando a linha inteira falta de um lado
+    icms: str
+    contrib: str
+    tipo: str           # diferenca | so_icms | so_contrib | a_conferir |
+                        # esperado | nao_comparavel
+    direcao: str | None = None   # "icms→contrib" | "contrib→icms" | None
+
+
+@dataclass
+class Mudanca:
+    secao: str
+    chave: object
+    campo: str
+    de: str
+    para: str
+
+
+def _extemporanea(*notas):
+    return any((n or {}).get("cod_sit") in _EXTEMPORANEO for n in notas)
+
+
+def _direcao(fato, corrigidos_icms, corrigidos_contrib):
+    a, b = fato in corrigidos_icms, fato in corrigidos_contrib
+    if a and not b:
+        return "icms→contrib"
+    if b and not a:
+        return "contrib→icms"
+    return None
+
+
+def comparar(icms, contrib, corrigidos_icms=frozenset(),
+             corrigidos_contrib=frozenset()):
+    """As diferenças entre os fatos dos dois arquivos (ver `Diferenca`).
+
+    A direção sai do histórico: o lado que corrigiu o campo num salvamento
+    (`corrigidos_*`) é o sugerido; sem esse sinal, ou nos dois, a pessoa
+    decide. Não são diferença: as datas do documento extemporâneo, os itens
+    da saída própria que só o Contribuições traz e o cadastro que só um
+    lado tem (é inclusão, que não se leva).
+    """
+    out = []
+
+    def dif(secao, chave, campo, a, b, tipo="diferenca"):
+        out.append(Diferenca(secao, chave, campo, a, b, tipo, _direcao(
+            (secao, chave, campo), corrigidos_icms, corrigidos_contrib)
+            if tipo == "diferenca" else None))
+
+    def campos(secao, chave, pular=()):
+        for campo in CAMPOS[secao]:
+            k = (secao, chave, campo)
+            if campo in pular or k not in icms.valores \
+                    or k not in contrib.valores:
+                continue
+            a, b = icms.valores[k], contrib.valores[k]
+            if not _igual(a, b):
+                dif(secao, chave, campo, a, b)
+
+    for chave in sorted(set(icms.notas) | set(contrib.notas)):
+        ni, nc = icms.notas.get(chave), contrib.notas.get(chave)
+        if nc is None:
+            tipo = "a_conferir" if ni["ind_oper"] == "0" else "so_icms"
+            out.append(Diferenca("notas", chave, "", "", "", tipo))
+            continue
+        if ni is None:
+            out.append(Diferenca("notas", chave, "", "", "", "so_contrib"))
+            continue
+        campos("notas", chave, _DATAS if _extemporanea(ni, nc) else ())
+        itens_i = {k[1] for (s, k) in icms.registros
+                   if s == "itens" and k[0] == chave}
+        itens_c = {k[1] for (s, k) in contrib.registros
+                   if s == "itens" and k[0] == chave}
+        for num in sorted(itens_i | itens_c, key=lambda n: (len(n), n)):
+            k = (chave, num)
+            if num not in itens_c:
+                out.append(Diferenca("itens", k, "", "", "", "so_icms"))
+            elif num not in itens_i:
+                tipo = ("esperado" if not ni["tem_itens"]
+                        and nc["ind_oper"] == "1" else "so_contrib")
+                out.append(Diferenca("itens", k, "", "", "", tipo))
+            else:
+                a = icms.valores.get(("itens", k, "COD_ITEM"), "")
+                b = contrib.valores.get(("itens", k, "COD_ITEM"), "")
+                if a != b:
+                    # outro produto na mesma posição: não é a mesma linha
+                    dif("itens", k, "COD_ITEM", a, b)
+                else:
+                    campos("itens", k)
+
+    for secao in ("0200", "0150"):
+        chaves = {k for (s, k) in icms.registros if s == secao} & {
+            k for (s, k) in contrib.registros if s == secao}
+        for chave in sorted(chaves):
+            campos(secao, chave)
+
+    if icms.nfce is None or contrib.nfce is None:
+        if icms.nfce or contrib.nfce:
+            out.append(Diferenca("nfce", "", "", "", "", "nao_comparavel"))
+    else:
+        for chave in sorted(set(icms.nfce) & set(contrib.nfce)):
+            a, b = icms.nfce[chave], contrib.nfce[chave]
+            if abs(a - b) > 0.005:
+                out.append(Diferenca("nfce", chave, "VL_OPR", _fmt(a),
+                                     _fmt(b), "diferenca"))
+    out.sort(key=lambda d: (_ORDEM.index(d.secao), str(d.chave), d.campo))
+    return out
+
+
+def _fmt(v):
+    return ("%.2f" % v).replace(".", ",")
+
+
+def mudancas(antes, depois):
+    """O que mudou nos fatos de uma versão para a outra do mesmo arquivo.
+
+    Só fato presente nas duas (inclusão e remoção não se levam), e nunca a
+    data do documento extemporâneo.
+    """
+    out = []
+    for k, para in depois.valores.items():
+        if k not in antes.valores:
+            continue
+        secao, chave, campo = k
+        de = antes.valores[k]
+        if _igual(de, para):
+            continue
+        if secao == "notas" and campo in _DATAS and _extemporanea(
+                antes.notas.get(chave), depois.notas.get(chave)):
+            continue
+        out.append(Mudanca(secao, chave, campo, de, para))
+    return out
+
+
+def fatos_alterados(antes, depois):
+    """As chaves `(secao, chave, campo)` de `mudancas(antes, depois)`."""
+    return frozenset((m.secao, m.chave, m.campo)
+                     for m in mudancas(antes, depois))

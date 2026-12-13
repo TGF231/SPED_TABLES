@@ -116,5 +116,156 @@ class TestFatos(unittest.TestCase):
         self.assertAlmostEqual(f.nfce["3126%040d" % 9], 10.0)
 
 
+def _contrib_par(itens=("P1", "P2", "P3"), cfop="1102"):
+    """O Contribuições do mesmo mês do `icms_basico`: a mesma entrada."""
+    m = fabrica.Montador("CONTRIB")
+    m.reg("0000", COD_VER="006", TIPO_ESCRIT="0", DT_INI="01082026",
+          DT_FIN="31082026", NOME="EMPRESA TESTE LTDA", CNPJ=CNPJ_TESTE,
+          UF="MG", COD_MUN="3106200", IND_NAT_PJ="00", IND_ATIV="2")
+    m.reg("0110", COD_INC_TRIB="1", IND_APRO_CRED="1", COD_TIPO_CONT="1")
+    m.reg("0140", COD_EST="1", NOME="EMPRESA", CNPJ=CNPJ_TESTE, UF="MG",
+          COD_MUN="3106200")
+    m.reg("0150", COD_PART="F1", NOME="FORNECEDOR TESTE", COD_PAIS="1058",
+          CNPJ="11444777000161", COD_MUN="3106200")
+    m.reg("0190", UNID="UN", DESCR="UNIDADE")
+    for cod in itens:
+        m.reg("0200", COD_ITEM=cod, DESCR_ITEM="PRODUTO %s" % cod,
+              UNID_INV="UN", TIPO_ITEM="00", COD_NCM="21069090")
+    m.reg("C010", CNPJ=CNPJ_TESTE, IND_ESCRI="2")
+    m.reg("C100", IND_OPER="0", IND_EMIT="1", COD_PART="F1", COD_MOD="55",
+          COD_SIT="00", SER="1", NUM_DOC="123", CHV_NFE=CHV,
+          DT_DOC="05082026", DT_E_S="06082026", VL_DOC="30,00",
+          IND_PGTO="0", VL_MERC="30,00", IND_FRT="9")
+    for n, cod in enumerate(itens, 1):
+        m.reg("C170", NUM_ITEM=str(n), COD_ITEM=cod, QTD="1", UNID="UN",
+              VL_ITEM="10,00", VL_DESC="0", IND_MOV="0", CST_ICMS="000",
+              CFOP=cfop, CST_PIS="50", VL_BC_PIS="10,00", ALIQ_PIS="1,65",
+              VL_PIS="0,17", CST_COFINS="50", VL_BC_COFINS="10,00",
+              ALIQ_COFINS="7,6", VL_COFINS="0,76")
+    return m
+
+
+def _par(icms=None, contrib=None):
+    return (ci.fatos(_doc(icms or fabrica.icms_basico()), CNPJ_TESTE),
+            ci.fatos(_doc(contrib or _contrib_par()), CNPJ_TESTE))
+
+
+class TestComparar(unittest.TestCase):
+
+    def test_par_igual_sem_diferencas(self):
+        self.assertEqual(ci.comparar(*_par()), [])
+
+    def test_cfop_diferente(self):
+        icms = fabrica.icms_basico([{"COD_ITEM": "P1", "CFOP": "1403"},
+                                    {"COD_ITEM": "P2"}, {"COD_ITEM": "P3"}])
+        difs = ci.comparar(*_par(icms))
+        self.assertEqual(difs, [ci.Diferenca(
+            "itens", (CHV, "1"), "CFOP", "1403", "1102", "diferenca", None)])
+
+    def test_direcao_pelo_historico(self):
+        icms = fabrica.icms_basico([{"COD_ITEM": "P1", "CFOP": "1403"},
+                                    {"COD_ITEM": "P2"}, {"COD_ITEM": "P3"}])
+        fato = ("itens", (CHV, "1"), "CFOP")
+        d, = ci.comparar(*_par(icms), corrigidos_icms={fato})
+        self.assertEqual(d.direcao, "icms→contrib")
+        d, = ci.comparar(*_par(icms), corrigidos_contrib={fato})
+        self.assertEqual(d.direcao, "contrib→icms")
+        d, = ci.comparar(*_par(icms), corrigidos_icms={fato},
+                         corrigidos_contrib={fato})
+        self.assertIsNone(d.direcao)
+
+    def test_entrada_so_no_icms_a_conferir(self):
+        contrib = _contrib_par()
+        contrib.linhas = [c for c in contrib.linhas
+                          if c[0] not in ("C100", "C170")]
+        difs = ci.comparar(*_par(contrib=contrib))
+        self.assertEqual([(d.secao, d.chave, d.tipo) for d in difs],
+                         [("notas", CHV, "a_conferir")])
+
+    def test_saida_so_no_icms_e_diferenca(self):
+        icms = fabrica.icms_basico()
+        icms.alterar("C100", IND_OPER="1")
+        contrib = _contrib_par()
+        contrib.linhas = [c for c in contrib.linhas
+                          if c[0] not in ("C100", "C170")]
+        d, = ci.comparar(*_par(icms, contrib))
+        self.assertEqual(d.tipo, "so_icms")
+
+    def test_extemporaneo_sem_diferenca_de_data(self):
+        icms = fabrica.icms_basico()
+        icms.alterar("C100", COD_SIT="01", DT_DOC="28072026")
+        contrib = _contrib_par()
+        contrib.alterar("C100", COD_SIT="01")
+        self.assertEqual(ci.comparar(*_par(icms, contrib)), [])
+
+    def test_itens_da_saida_propria_so_no_contrib_esperado(self):
+        icms = fabrica.icms_basico()
+        icms.alterar("C100", IND_OPER="1", IND_EMIT="0")
+        icms.linhas = [c for c in icms.linhas if c[0] != "C170"]
+        contrib = _contrib_par()
+        contrib.alterar("C100", IND_OPER="1", IND_EMIT="0")
+        difs = ci.comparar(*_par(icms, contrib))
+        self.assertEqual({d.tipo for d in difs}, {"esperado"})
+        self.assertEqual(len(difs), 3)
+
+    def test_cod_item_diferente_nao_compara_o_resto(self):
+        icms = fabrica.icms_basico([{"COD_ITEM": "P9", "VL_ITEM": "11,00"},
+                                    {"COD_ITEM": "P2"}, {"COD_ITEM": "P3"}])
+        difs = [d for d in ci.comparar(*_par(icms)) if d.secao == "itens"]
+        self.assertEqual([(d.campo, d.icms, d.contrib) for d in difs],
+                         [("COD_ITEM", "P9", "P1")])
+
+    def test_cadastro_diferente(self):
+        contrib = _contrib_par()
+        contrib.alterar("0200", 0, COD_NCM="22021000")
+        d, = ci.comparar(*_par(contrib=contrib))
+        self.assertEqual((d.secao, d.chave, d.campo), ("0200", "P1",
+                                                       "COD_NCM"))
+
+    def test_nfce_nao_comparavel(self):
+        contrib = _contrib_par()
+        contrib.reg("C180", COD_MOD="65", DT_DOC_INI="01082026",
+                    DT_DOC_FIN="31082026", COD_ITEM="P1", VL_TOT_ITEM="1,00")
+        icms = fabrica.icms_basico()
+        icms.reg("C100", IND_OPER="1", IND_EMIT="0", COD_MOD="65",
+                 COD_SIT="00", SER="1", NUM_DOC="9", CHV_NFE="3126%040d" % 9,
+                 DT_DOC="05082026", VL_DOC="1,00", VL_MERC="1,00")
+        icms.reg("C190", CST_ICMS="000", CFOP="5102", ALIQ_ICMS="18",
+                 VL_OPR="1,00")
+        difs = ci.comparar(*_par(icms, contrib))
+        self.assertIn("nao_comparavel", [d.tipo for d in difs if
+                                         d.secao == "nfce"])
+
+
+class TestMudancas(unittest.TestCase):
+
+    def test_mudancas_entre_versoes(self):
+        antes = ci.fatos(_doc(fabrica.icms_basico()), CNPJ_TESTE)
+        m = fabrica.icms_basico([{"COD_ITEM": "P1", "CFOP": "1403"},
+                                 {"COD_ITEM": "P2"}, {"COD_ITEM": "P3"}])
+        m.alterar("C100", VL_DOC="31,00")
+        depois = ci.fatos(_doc(m), CNPJ_TESTE)
+        self.assertEqual(sorted(ci.mudancas(antes, depois), key=repr), sorted([
+            ci.Mudanca("itens", (CHV, "1"), "CFOP", "1102", "1403"),
+            ci.Mudanca("notas", CHV, "VL_DOC", "30,00", "31,00")], key=repr))
+        self.assertEqual(ci.fatos_alterados(antes, depois), frozenset({
+            ("itens", (CHV, "1"), "CFOP"), ("notas", CHV, "VL_DOC")}))
+
+    def test_numero_igual_nao_e_mudanca(self):
+        antes = ci.fatos(_doc(fabrica.icms_basico()), CNPJ_TESTE)
+        m = fabrica.icms_basico()
+        m.alterar("C100", VL_DOC="30,0")
+        self.assertEqual(ci.mudancas(antes, ci.fatos(_doc(m), CNPJ_TESTE)),
+                         [])
+
+    def test_data_do_extemporaneo_nao_e_levada(self):
+        m = fabrica.icms_basico()
+        m.alterar("C100", COD_SIT="01")
+        antes = ci.fatos(_doc(m), CNPJ_TESTE)
+        m.alterar("C100", DT_DOC="28072026")
+        self.assertEqual(ci.mudancas(antes, ci.fatos(_doc(m), CNPJ_TESTE)),
+                         [])
+
+
 if __name__ == "__main__":
     unittest.main()
