@@ -13,6 +13,14 @@ A regra que atravessa as três fica aqui, testável sem tela:
 * **a sessão sabe de qual versão partiu** (`versao`): é contra ela que o
   salvamento calcula as alterações, e restaurar uma versão antiga mantém a
   base, para que o registro diga o que a restauração mudou;
+* **salvar não grava por cima do que mudou no disco:** se o arquivo não é
+  mais a versão de que a sessão partiu (alterado fora, em outra janela, ou
+  pelas correções levadas do SPED do outro imposto), levanta
+  `ArquivoMudouPorFora`; a interface pergunta e repete com `sobrescrever`;
+* **a sessão guarda os fatos em comum com o SPED do outro imposto**
+  (`fatos_base`, tirados ao abrir): o salvamento deriva deles as
+  correções a levar (`mudancas_do_salvamento`), sem depender do arquivo
+  da versão, que a limpeza pode ter apagado;
 * **os XMLs do período são lidos uma vez por arquivo.** Toda conferência e
   correção pelos XMLs usa o mesmo lote (`xmls`, de `origem_xmls`); pedir a
   pasta de novo a cada função era a maior fonte de ida e volta da tela.
@@ -21,6 +29,7 @@ A regra que atravessa as três fica aqui, testável sem tela:
 import os
 
 from sped_tables.dominio import alteracoes as alt
+from sped_tables.dominio import comparacao_impostos as ci
 from sped_tables.dominio.sped_model import SpedDocument
 from sped_tables.infra import arquivos
 from sped_tables.infra import falhas
@@ -40,6 +49,14 @@ class Resultado:
         return (self.entrada or {}).get("periodo", "")
 
 
+class ArquivoMudouPorFora(Exception):
+    """O arquivo no disco não é mais a versão de que a sessão partiu."""
+
+
+def _fatos_por_estab(doc):
+    return {c: ci.fatos(doc, c) for c in ci.estabelecimentos(doc) if c}
+
+
 class Sessao:
     """Estado do arquivo aberto na janela."""
 
@@ -51,6 +68,8 @@ class Sessao:
         self.alterado = False
         self._esquecer_versao()
         self.esquecer_xmls()
+        self.fatos_base = {}              # CNPJ do estabelecimento → Fatos
+        self.mudancas_do_salvamento = {}  # CNPJ → [Mudanca]
 
     def _esquecer_versao(self):
         self.versao = None            # número da versão de que a sessão partiu
@@ -76,13 +95,16 @@ class Sessao:
         self.doc, self.caminho, self.alterado = doc, caminho, False
         self._esquecer_versao()
         self.esquecer_xmls()
+        self.fatos_base = _fatos_por_estab(doc)
+        self.mudancas_do_salvamento = {}
         entrada, aviso = self._arquivar("abertura", caminho)
         self.versao = (entrada or {}).get("versao")
         if entrada is None and not aviso:
             aviso = "Arquivo sem CNPJ no 0000: não foi arquivado no histórico."
         return Resultado(caminho, entrada, aviso)
 
-    def salvar(self, caminho=None, descartar_invalidas=False):
+    def salvar(self, caminho=None, descartar_invalidas=False,
+               sobrescrever=False):
         """Grava (atomicamente — ver `SpedDocument.salvar`) e atualiza a
         cópia do período. Sem caminho, grava onde o arquivo está.
 
@@ -95,6 +117,8 @@ class Sessao:
         destino = caminho or self.doc.caminho or self.caminho
         if not destino:
             raise ValueError("O arquivo ainda não tem onde ser gravado.")
+        if not sobrescrever:
+            self._conferir_disco(destino)
         self.doc.salvar(destino, descartar_invalidas=descartar_invalidas)
         if descartar_invalidas:
             falhas.log.warning("gravado sem %d linha(s) fora do formato: %s",
@@ -102,6 +126,11 @@ class Sessao:
             self.doc.linhas_invalidas = []
         self.caminho = destino
         self.alterado = False
+        atual = _fatos_por_estab(self.doc)
+        self.mudancas_do_salvamento = {
+            c: ci.mudancas(self.fatos_base[c], f) for c, f in atual.items()
+            if c in self.fatos_base}
+        self.fatos_base = atual
         entrada, aviso = self._arquivar(
             "salvamento", destino, base=self.versao,
             restaurada=self.restaurada, acoes=self.acoes)
@@ -110,12 +139,33 @@ class Sessao:
             self.restaurada, self.acoes = None, []
         return Resultado(destino, entrada, aviso)
 
+    def _conferir_disco(self, destino):
+        """`ArquivoMudouPorFora` se o próprio arquivo aberto não é mais, no
+        disco, a versão de que a sessão partiu. Sem versão (Quick, arquivo
+        sem CNPJ) não há com o que conferir."""
+        if self.versao is None or not os.path.isfile(destino) or \
+                os.path.normcase(os.path.abspath(destino)) != \
+                os.path.normcase(os.path.abspath(self.caminho or "")):
+            return
+        chave = self.chave()
+        if chave is None:
+            return
+        v = next((v for v in versoes.listar(*chave)
+                  if v["numero"] == self.versao), None)
+        if v and v.get("sha256") and versoes.sha256(destino) != v["sha256"]:
+            raise ArquivoMudouPorFora(
+                "%s mudou no disco desde que foi aberto (alterado fora do "
+                "programa, em outra janela ou pelas correções levadas do "
+                "SPED do outro imposto)." % os.path.basename(destino))
+
     def fechar(self):
         self.doc = None
         self.caminho = ""
         self.alterado = False
         self._esquecer_versao()
         self.esquecer_xmls()
+        self.fatos_base = {}
+        self.mudancas_do_salvamento = {}
 
     def marcar_alterado(self, acao=""):
         """Marca alteração pendente; `acao` é o rótulo de quem alterou, que
@@ -151,6 +201,7 @@ class Sessao:
         doc = SpedDocument.carregar(copia)
         doc.caminho = self.caminho
         self.doc, self.alterado, self.restaurada = doc, True, numero
+        self.fatos_base = _fatos_por_estab(doc)
 
     # ----------------------------------------------------------- consultas
     def identificacao(self):
