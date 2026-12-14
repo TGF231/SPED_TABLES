@@ -20,7 +20,9 @@ A regra que atravessa as três fica aqui, testável sem tela:
   A conferência é pelo SHA-256 guardado na própria sessão, não pela versão
   do acervo — arquivamento que falhou não pode virar falso alarme;
 * **a sessão guarda os fatos em comum com o SPED do outro imposto**
-  (`fatos_base`, tirados ao abrir): o salvamento deriva deles as
+  (`fatos_base`, tirados ao abrir e a cada salvamento — restaurar não os
+  troca, e o que a restauração desfez também é levado; sem acervo, nem
+  são tirados): o salvamento deriva deles as
   correções a levar (`mudancas_do_salvamento`), sem depender do arquivo
   da versão, que a limpeza pode ter apagado;
 * **os XMLs do período são lidos uma vez por arquivo.** Toda conferência e
@@ -98,7 +100,7 @@ class Sessao:
         self.doc, self.caminho, self.alterado = doc, caminho, False
         self._esquecer_versao()
         self.esquecer_xmls()
-        self.fatos_base = _fatos_por_estab(doc)
+        self.fatos_base = self._fatos(doc)
         self.mudancas_do_salvamento = {}
         self._lembrar_disco(caminho)
         entrada, aviso = self._arquivar("abertura", caminho)
@@ -131,7 +133,7 @@ class Sessao:
         self.caminho = destino
         self.alterado = False
         self._lembrar_disco(destino)
-        atual = _fatos_por_estab(self.doc)
+        atual = self._fatos(self.doc)
         self.mudancas_do_salvamento = {
             c: ci.mudancas(self.fatos_base[c], f) for c, f in atual.items()
             if c in self.fatos_base}
@@ -143,6 +145,11 @@ class Sessao:
             self.versao = entrada.get("versao")
             self.restaurada, self.acoes = None, []
         return Resultado(destino, entrada, aviso)
+
+    def _fatos(self, doc):
+        """Fatos em comum com o outro imposto — só com acervo: sem ele
+        (Quick) não há outro arquivo para onde levar correções."""
+        return _fatos_por_estab(doc) if self.arquivar else {}
 
     def _lembrar_disco(self, caminho):
         """Guarda o SHA-256 do que está no disco (só com acervo: o Quick
@@ -210,8 +217,9 @@ class Sessao:
                 "As alterações dela continuam no histórico." % numero)
         doc = SpedDocument.carregar(copia)
         doc.caminho = self.caminho
+        # `fatos_base` continua o do disco: o salvamento oferece levar ao
+        # outro arquivo o que a restauração desfez
         self.doc, self.alterado, self.restaurada = doc, True, numero
-        self.fatos_base = _fatos_por_estab(doc)
 
     # ----------------------------------------------------------- consultas
     def identificacao(self):

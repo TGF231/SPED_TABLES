@@ -179,6 +179,24 @@ class TestSessao(Base):
         s.salvar()
         self.assertEqual(s.mudancas_do_salvamento, {CNPJ_TESTE: []})
 
+    def test_restaurar_e_salvar_oferece_levar_a_diferenca(self):
+        s, _ = self.importar(fabrica.icms_basico(), "icms.txt")
+        c170 = next(r for r in s.doc.registros if r.reg == "C170")
+        c170.set_valor(s.doc._ix("C170", "CFOP"), "1403")
+        s.salvar()
+        s.restaurar(1)
+        s.salvar()
+        volta = ci.Mudanca("itens", (CHV, "1"), "CFOP", "1403", "1102")
+        self.assertEqual(s.mudancas_do_salvamento, {CNPJ_TESTE: [volta]})
+
+    def test_quick_nao_tira_os_fatos(self):
+        caminho = fabrica.icms_basico().gravar(self.pasta, "q.txt")
+        s = Sessao(arquivar=False)
+        with mock.patch.object(ci, "fatos") as fatos:
+            s.abrir(caminho)
+            s.salvar()
+        fatos.assert_not_called()
+
     def test_quick_sem_acervo_nao_confere(self):
         caminho = fabrica.icms_basico().gravar(self.pasta, "q.txt")
         s = Sessao(arquivar=False)

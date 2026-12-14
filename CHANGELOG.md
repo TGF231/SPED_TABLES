@@ -32,7 +32,14 @@
   disco, que pode ser uma antiga quando o ERP exporta de novo o mesmo
   arquivo — e não está aberto, e vira versão nova ("Correções do SPED
   …"): desfazer é restaurar a anterior. Os ganchos de salvar e importar
-  saem da release junto com a ação, e falha neles vira aviso.
+  saem da release junto com a ação, e falha neles vira aviso. Leitura e
+  comparação rodam fora da thread da interface, com barra; o arquivo
+  escolhido à mão precisa ser do mesmo mês; o conflito diz o motivo também
+  no resumo; restaurar uma versão e salvar oferece levar o que a
+  restauração desfez. Na matriz com filiais, a unidade (0190) e a NFC-e
+  consolidada valem por estabelecimento.
+- **Companion de filial** mostra no início o SPED PIS/COFINS da matriz
+  (mesma raiz do CNPJ) — no quadro dos meses e no *Abrir o último*.
 
 ### Alterado
 

@@ -138,7 +138,7 @@ class DialogoComparacaoImpostos(QDialog):
         return out
 
 
-def _linha(m):
+def linha_mudanca(m):
     chave = "%s item %s" % m.chave if m.secao == "itens" else str(m.chave)
     return "%s — %s: %s → %s" % (chave, m.campo, m.de or "vazio",
                                  m.para or "vazio")
@@ -160,14 +160,14 @@ class DialogoLevarCorrecoes(QDialog):
         if aplicacao.aplicadas:
             texto.append("Vão para o %s (%d):" % (nome_destino,
                                                   len(aplicacao.aplicadas)))
-            texto += ["  " + _linha(m) for m in aplicacao.aplicadas]
+            texto += ["  " + linha_mudanca(m) for m in aplicacao.aplicadas]
         if aplicacao.ja_estavam:
             texto.append("Já estão assim (%d):" % len(aplicacao.ja_estavam))
-            texto += ["  " + _linha(m) for m in aplicacao.ja_estavam]
+            texto += ["  " + linha_mudanca(m) for m in aplicacao.ja_estavam]
         if aplicacao.conflitos:
             texto.append("Ficam de fora — conflito (%d):"
                          % len(aplicacao.conflitos))
-            texto += ["  %s — %s" % (_linha(m), motivo)
+            texto += ["  %s — %s" % (linha_mudanca(m), motivo)
                       for m, motivo in aplicacao.conflitos]
         self.lista = QLabel("\n".join(texto))
         self.lista.setWordWrap(True)

@@ -86,7 +86,7 @@ class TestFatos(unittest.TestCase):
               DT_DOC="05082026", VL_DOC="5,00", VL_MERC="5,00")
         f = ci.fatos(_doc(m), CNPJ_TESTE)
         chave = "55|1|123|0|11444777000161"
-        self.assertIn(chave, f.ambiguas)
+        self.assertIn(("notas", chave), f.ambiguas)
         self.assertNotIn(("notas", chave, "VL_DOC"), f.valores)
 
     def test_nfce(self):
@@ -149,6 +149,49 @@ def _contrib_par(itens=("P1", "P2", "P3"), cfop="1102"):
 def _par(icms=None, contrib=None):
     return (ci.fatos(_doc(icms or fabrica.icms_basico()), CNPJ_TESTE),
             ci.fatos(_doc(contrib or _contrib_par()), CNPJ_TESTE))
+
+
+class TestEscopoDoEstabelecimento(unittest.TestCase):
+
+    def test_ambigua_e_por_secao(self):
+        # 0150 repetido com o mesmo CNPJ de um código de produto só de
+        # dígitos: o produto não fica ambíguo
+        cod = "11444777000161"
+        m = fabrica.icms_basico([{"COD_ITEM": cod}])
+        m.reg("0150", COD_PART="F9", NOME="DE NOVO", COD_PAIS="1058",
+              CNPJ=cod, COD_MUN="3106200")
+        doc = _doc(m)
+        mud = ci.Mudanca("0200", cod, "DESCR_ITEM", "PRODUTO %s" % cod, "X")
+        self.assertEqual(ci.previa(doc, CNPJ_TESTE, [mud]).aplicadas, [mud])
+
+    def test_unidade_do_0140_do_estabelecimento(self):
+        m = _contrib_par()
+        m.reg("0140", COD_EST="2", NOME="FILIAL", CNPJ=FILIAL, UF="MG",
+              COD_MUN="3106200")
+        m.reg("0190", UNID="CX", DESCR="CAIXA")
+        doc = _doc(m)
+        mud = ci.Mudanca("itens", (CHV, "1"), "UNID", "UN", "CX")
+        res = ci.previa(doc, CNPJ_TESTE, [mud])
+        self.assertEqual(res.aplicadas, [])
+        self.assertIn("cadastro", res.conflitos[0][1])
+
+    def test_nfce_consolidada_e_por_estabelecimento(self):
+        m = fabrica.Montador("CONTRIB")
+        m.reg("0000", COD_VER="006", TIPO_ESCRIT="0", DT_INI="01082026",
+              DT_FIN="31082026", NOME="EMPRESA TESTE LTDA", CNPJ=CNPJ_TESTE,
+              UF="MG", COD_MUN="3106200", IND_NAT_PJ="00", IND_ATIV="2")
+        m.reg("0110", COD_INC_TRIB="1", IND_APRO_CRED="1", COD_TIPO_CONT="1")
+        m.reg("C010", CNPJ=CNPJ_TESTE, IND_ESCRI="2")
+        m.reg("C100", IND_OPER="1", IND_EMIT="0", COD_MOD="65",
+              COD_SIT="00", SER="1", NUM_DOC="9", CHV_NFE="3126%040d" % 9,
+              DT_DOC="05082026", VL_DOC="10,00", VL_MERC="10,00")
+        m.reg("C175", CFOP="5102", VL_OPR="10,00", CST_PIS="01")
+        m.reg("C010", CNPJ=FILIAL, IND_ESCRI="2")
+        m.reg("C180", COD_MOD="65", DT_DOC_INI="01082026",
+              DT_DOC_FIN="31082026", VL_TOT_ITEM="5,00")
+        doc = _doc(m)
+        self.assertIsNotNone(ci.fatos(doc, CNPJ_TESTE).nfce)
+        self.assertIsNone(ci.fatos(doc, FILIAL).nfce)
 
 
 class TestComparar(unittest.TestCase):

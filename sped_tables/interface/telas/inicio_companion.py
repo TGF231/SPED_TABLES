@@ -201,8 +201,8 @@ class InicioCompanion(QWidget):
             e.uf or "UF?"))
         self._mostrar_fontes()
         self._mostrar_meses()
-        self._ultimo = next((h for h in arq_mod.historico(e.cnpj)
-                             if h.get("existe")), None)
+        self._ultimo = next((h for h in arq_mod.historico(
+            e.cnpj, contrib_da_matriz=True) if h.get("existe")), None)
         self.b_ultimo.setEnabled(self._ultimo is not None)
         self.paginas.setCurrentWidget(self.pag_empresa)
 
@@ -247,12 +247,17 @@ class InicioCompanion(QWidget):
     def _mostrar_meses(self):
         _esvaziar(self.grade_meses)
         cob = arq_mod.cobertura(MESES, {self.empresa.cnpj: self.empresa.nome})
-        linha = next((x for x in cob["empresas"]
-                      if x["cnpj"] == self.empresa.cnpj), None)
+        cnpj = self.empresa.cnpj
+        linha = next((x for x in cob["empresas"] if x["cnpj"] == cnpj), None)
+        # o Contribuições da filial é o da matriz (mesma raiz, num C010)
+        matriz = [x for x in cob["empresas"]
+                  if x["cnpj"] != cnpj and x["cnpj"][:8] == cnpj[:8]]
         for n, cel in enumerate(linha["celulas"] if linha else []):
-            marcas = [nome for chave, nome in (("icms", "ICMS/IPI"),
-                                               ("contrib", "Contribuições"))
-                      if cel[chave]]
+            contrib = cel["contrib"] or any(x["celulas"][n]["contrib"]
+                                            for x in matriz)
+            marcas = [nome for tem, nome in ((cel["icms"], "ICMS/IPI"),
+                                             (contrib, "Contribuições"))
+                      if tem]
             rotulo = QLabel("%s\n%s" % (arq_mod.formatar_periodo(
                 cel["periodo"]), " · ".join(marcas) or "—"))
             rotulo.setProperty("role", "info" if marcas else "dica")

@@ -193,12 +193,23 @@ def arquivar(doc, caminho_origem=None, motivo="abertura", base=None,
     return dict(entrada, versao=versao["numero"], nova=nova)
 
 
-def historico(cnpj=None):
-    """Entradas do histórico, mais recentes primeiro. Filtra por CNPJ."""
+def do_estabelecimento(e, cnpj):
+    """A entrada do índice é do estabelecimento `cnpj`? O Contribuições é
+    da matriz (o estabelecimento vem num C010): vale pela raiz do CNPJ."""
+    alvo = so_digitos(cnpj)
+    return e.get("cnpj") == alvo or (
+        e.get("layout") == "CONTRIB" and (e.get("cnpj") or "")[:8] == alvo[:8])
+
+
+def historico(cnpj=None, contrib_da_matriz=False):
+    """Entradas do histórico, mais recentes primeiro. Filtra por CNPJ;
+    com `contrib_da_matriz`, entra também o Contribuições de mesma raiz
+    (`do_estabelecimento`)."""
     entradas = carregar_indice()
     if cnpj:
         alvo = so_digitos(cnpj)
-        entradas = [e for e in entradas if e.get("cnpj") == alvo]
+        entradas = [e for e in entradas if e.get("cnpj") == alvo or (
+            contrib_da_matriz and do_estabelecimento(e, alvo))]
     entradas.sort(key=lambda e: (e.get("periodo", ""),
                                  e.get("atualizado_em", "")), reverse=True)
     for e in entradas:

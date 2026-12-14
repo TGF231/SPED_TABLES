@@ -23,9 +23,11 @@ from sped_tables.dominio import comparacao_impostos as ci
 from sped_tables.dominio import empresas as emp_mod
 from sped_tables.dominio.sped_model import EntradaInvalida, SpedDocument
 from sped_tables.infra import falhas
-from sped_tables.interface.comum import abrir_janela, informar
+from sped_tables.interface.comum import (
+    abrir_janela, em_segundo_plano, informar,
+)
 from sped_tables.interface.dialogos.comparacao_impostos import (
-    TITULO, DialogoComparacaoImpostos, DialogoLevarCorrecoes,
+    TITULO, DialogoComparacaoImpostos, DialogoLevarCorrecoes, linha_mudanca,
 )
 
 NOMES = app.NOMES
@@ -41,7 +43,9 @@ def _resumo(res, destino):
     if res.ja_estavam:
         partes.append("%d já estavam assim." % len(res.ja_estavam))
     if res.conflitos:
-        partes.append("%d ficaram de fora por conflito." % len(res.conflitos))
+        partes.append("%d ficaram de fora por conflito:" % len(res.conflitos))
+        partes += ["  %s — %s" % (linha_mudanca(m), motivo)
+                   for m, motivo in res.conflitos]
     if res.refeito:
         partes.append("Refeito: %s." % ", ".join(res.refeito))
     partes += res.avisos
@@ -66,6 +70,11 @@ class ControladorComparacaoImpostos:
             falhas.log.exception("comparação com o outro imposto")
             informar(self, TITULO, "Não foi possível conferir o SPED do "
                      "outro imposto: %s" % e)
+
+    def _em_fundo(self, texto, funcao):
+        """Leitura de arquivo e comparação fora da thread da interface."""
+        return em_segundo_plano(self, TITULO, texto,
+                                lambda _progresso, _cancelar: funcao())
 
     def _outros_do_aberto(self):
         """`[Outro]` do arquivo aberto, só dos estabelecimentos dele."""
@@ -106,8 +115,10 @@ class ControladorComparacaoImpostos:
             if not ok:
                 return
             outro = outros[rotulos.index(escolha)]
-        self._mostrar(SpedDocument.carregar(outro.caminho_versao),
-                      outro.estab, outro)
+        self._mostrar(self._em_fundo(
+            "Lendo o %s…" % _nome(outro.layout),
+            lambda: SpedDocument.carregar(outro.caminho_versao)),
+            outro.estab, outro)
 
     def _comparar_com_arquivo(self):
         if not self.doc:
@@ -118,12 +129,13 @@ class ControladorComparacaoImpostos:
         if not caminho:
             return
         try:
-            outro_doc = SpedDocument.carregar(caminho)
+            outro_doc = self._em_fundo("Lendo o arquivo…",
+                                       lambda: SpedDocument.carregar(caminho))
         except Exception as e:                              # noqa: BLE001
             informar(self, TITULO, "Não foi possível ler o arquivo:\n%s" % e)
             return
         if outro_doc.layout == self.doc.layout or outro_doc.layout not in \
-                NOMES:
+                NOMES or ci.periodo(outro_doc) != ci.periodo(self.doc):
             informar(self, TITULO, "Escolha o %s do mesmo mês."
                      % _nome("CONTRIB" if self.doc.layout == "ICMS"
                              else "ICMS"))
@@ -142,17 +154,20 @@ class ControladorComparacaoImpostos:
         """A tela de comparação; `outro` (do acervo) permite gravar o
         outro arquivo e dá a direção pelo histórico."""
         doc = self.doc
-        aberto = ci.fatos(doc, estab)
-        do_outro = ci.fatos(outro_doc, estab)
-        corr_aberto = corr_outro = frozenset()
-        if outro is not None:
-            corr_aberto = app.corrigidos(*self.sessao.chave(), estab)
-            corr_outro = app.corrigidos(outro.cnpj, outro.layout,
-                                        outro.periodo, estab)
-        if doc.layout == "ICMS":
-            difs = ci.comparar(aberto, do_outro, corr_aberto, corr_outro)
-        else:
-            difs = ci.comparar(do_outro, aberto, corr_outro, corr_aberto)
+        chave = self.sessao.chave()
+
+        def calcular():
+            aberto = ci.fatos(doc, estab)
+            do_outro = ci.fatos(outro_doc, estab)
+            corr_aberto = corr_outro = frozenset()
+            if outro is not None:
+                corr_aberto = app.corrigidos(*chave, estab)
+                corr_outro = app.corrigidos(outro.cnpj, outro.layout,
+                                            outro.periodo, estab)
+            if doc.layout == "ICMS":
+                return ci.comparar(aberto, do_outro, corr_aberto, corr_outro)
+            return ci.comparar(do_outro, aberto, corr_outro, corr_aberto)
+        difs = self._em_fundo("Comparando…", calcular)
         nome_outro = "o %s %s" % (_nome(outro_doc.layout), os.path.basename(
             outro.caminho_origem if outro else outro_doc.caminho or ""))
         dlg = DialogoComparacaoImpostos(self, doc.layout, difs, nome_outro,
@@ -215,9 +230,12 @@ class ControladorComparacaoImpostos:
             if not muds:
                 continue
             try:
-                prev = ci.previa(SpedDocument.carregar(outro.caminho_versao),
-                                 outro.estab, muds)
+                prev = self._em_fundo(
+                    "Conferindo o %s…" % _nome(outro.layout),
+                    lambda o=outro, m=muds: ci.previa(
+                        SpedDocument.carregar(o.caminho_versao), o.estab, m))
             except Exception:                               # noqa: BLE001
+                falhas.log.exception("prévia do outro imposto")
                 continue
             if not (prev.aplicadas or prev.conflitos):
                 continue
@@ -243,10 +261,14 @@ class ControladorComparacaoImpostos:
     def _oferecer_trazer(self):
         doc = self.doc
         for outro in self._outros_do_aberto():
+            def conferir(o=outro):
+                m = app.mudancas_desde_importacao(o, o.estab)
+                return m, (ci.previa(doc, o.estab, m) if m else None)
             try:
-                muds = app.mudancas_desde_importacao(outro, outro.estab)
-                prev = ci.previa(doc, outro.estab, muds) if muds else None
+                muds, prev = self._em_fundo(
+                    "Conferindo o %s…" % _nome(outro.layout), conferir)
             except Exception:                               # noqa: BLE001
+                falhas.log.exception("correções do outro imposto")
                 continue
             if prev is None or not prev.aplicadas:
                 continue

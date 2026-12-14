@@ -8,6 +8,7 @@ from unittest import mock
 
 from PyQt6.QtWidgets import QMessageBox
 
+from sped_tables.dominio import comparacao_impostos as ci
 from sped_tables.dominio.sped_model import SpedDocument
 from sped_tables.interface.controladores import comparacao_impostos as ctl
 from sped_tables.interface.dialogos import comparacao_impostos as tela
@@ -129,6 +130,24 @@ class TestTela(BaseTela):
         self.assertTrue(self.j.alterado)
 
 
+    def test_escolher_arquivo_de_outro_mes_recusa(self):
+        self.abrir(self.gravar(fabrica.icms_basico(), "icms"))
+        m = _contrib_par()
+        m.alterar("0000", DT_INI="01092026", DT_FIN="30092026")
+        outro = self.gravar(m, "contrib")
+        with mock.patch.object(ctl.QFileDialog, "getOpenFileName",
+                               return_value=(outro, "")):
+            self.j._comparar_com_arquivo()
+        self.assertIn("mesmo mês", self.avisos[-1][2])
+        self.assertNotIn("DialogoComparacaoImpostos",
+                         getattr(self.j, "_janelas", {}))
+
+    def test_resumo_diz_o_motivo_do_conflito(self):
+        res = ci.Aplicacao(conflitos=[(ci.Mudanca(
+            "itens", ("X", "1"), "CFOP", "1102", "1403"),
+            "neste arquivo está 2102")])
+        self.assertIn("neste arquivo está 2102", ctl._resumo(res, "outro"))
+
     def _salvar_com_cfop(self):
         self.gravar(_contrib_par(), "contrib")
         self.abrir(os.path.join(self.p, "contrib", os.listdir(
@@ -172,6 +191,24 @@ class TestCompanion(BaseTela):
         self.assertEqual(self.j.doc.layout, "CONTRIB")
         self.assertFalse(self.j.abrir_caminho(
             self.gravar(fabrica.icms_basico(), "icms")))
+
+    def test_companion_da_filial_ve_o_contrib_da_matriz_no_inicio(self):
+        from sped_tables.dominio import empresas as emp_mod
+        from sped_tables.infra import cadastro
+        filial = "11222333000262"
+        cadastro.definir_empresa_unica(emp_mod.Empresa(cnpj=filial,
+                                                       nome="FILIAL"))
+        m = _contrib_par()
+        m.reg("C010", CNPJ=filial, IND_ESCRI="2")
+        self.assertTrue(self.j.abrir_caminho(self.gravar(m, "contrib")))
+        self.j.sessao.alterado = False
+        self.j.fechar_arquivo()
+        tela = self.j.tela_inicial
+        tela.recarregar()
+        self.assertTrue(tela.b_ultimo.isEnabled())
+        textos = [tela.grade_meses.itemAt(i).widget().text()
+                  for i in range(tela.grade_meses.count())]
+        self.assertTrue(any("Contribuições" in t for t in textos), textos)
 
 
 if __name__ == "__main__":

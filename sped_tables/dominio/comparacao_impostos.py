@@ -44,7 +44,8 @@ class Fatos:
     notas: dict = field(default_factory=dict)      # chave → dados da nota
     registros: dict = field(default_factory=dict)  # (secao, chave) → reg.
     nfce: dict | None = field(default_factory=dict)  # chave → VL_OPR
-    ambiguas: set = field(default_factory=set)
+    ambiguas: set = field(default_factory=set)     # (secao, chave)
+    unidades: set = field(default_factory=set)     # UNID dos 0190
 
 
 def _digitos(v):
@@ -66,23 +67,46 @@ def estabelecimentos(doc):
     return [_digitos(_v(doc, r0, "CNPJ"))] if r0 is not None else []
 
 
+_CADASTROS = ("0150", "0190", "0200")
+
+
+def _descendentes(r):
+    for f in r.filhos:
+        yield f
+        yield from _descendentes(f)
+
+
 def _escopo(doc, cnpj):
-    """`(c100s, cadastros)` do estabelecimento."""
+    """`(c100s, cadastros, consolidada)` do estabelecimento: os C100, os
+    0150/0190/0200 e se a NFC-e dele é escriturada consolidada (sem C175 e
+    com C180/C490/F500…), sem valor por documento."""
     if doc.layout != "CONTRIB":
         return ([r for r in doc.registros if r.reg == "C100"],
-                [r for r in doc.registros if r.reg in ("0150", "0200")])
-    c100s = []
-    for c010 in doc.registros:
-        if c010.reg == "C010" and _digitos(_v(doc, c010, "CNPJ")) == cnpj:
-            c100s += [f for f in c010.filhos if f.reg == "C100"]
+                [r for r in doc.registros if r.reg in _CADASTROS], False)
+    c100s, abaixo = [], []
+    for r in doc.registros:
+        if r.reg in ("C010", "F010") and _digitos(_v(doc, r, "CNPJ")) == cnpj:
+            abaixo += list(_descendentes(r))
+            if r.reg == "C010":
+                c100s += [f for f in r.filhos if f.reg == "C100"]
+    consolidada = not any(r.reg == "C175" for r in abaixo) and any(
+        r.reg in _NFCE_CONSOLIDADA for r in abaixo)
     r0140 = [r for r in doc.registros if r.reg == "0140"]
     if r0140:
         cadastros = [f for r in r0140
                      if _digitos(_v(doc, r, "CNPJ")) == cnpj
-                     for f in r.filhos if f.reg in ("0150", "0200")]
+                     for f in r.filhos if f.reg in _CADASTROS]
     else:
-        cadastros = [r for r in doc.registros if r.reg in ("0150", "0200")]
-    return c100s, cadastros
+        cadastros = [r for r in doc.registros if r.reg in _CADASTROS]
+    return c100s, cadastros, consolidada
+
+
+def periodo(doc):
+    """`(DT_INI, DT_FIN)` do 0000 — o par de arquivos é do mesmo mês."""
+    r0 = next((r for r in doc.registros if r.reg == "0000"), None)
+    if r0 is None:
+        return ("", "")
+    return (_v(doc, r0, "DT_INI"), _v(doc, r0, "DT_FIN"))
 
 
 def _num_item(v):
@@ -100,7 +124,7 @@ def _unicos(pares):
 def fatos(doc, cnpj):
     """Os fatos em comum do estabelecimento `cnpj` (ver `Fatos`)."""
     f = Fatos(doc.layout, cnpj)
-    c100s, cadastros = _escopo(doc, cnpj)
+    c100s, cadastros, consolidada = _escopo(doc, cnpj)
 
     def guardar(secao, chave, r):
         f.registros[(secao, chave)] = r
@@ -118,11 +142,13 @@ def fatos(doc, cnpj):
             participantes[_v(doc, r, "COD_PART")] = documento
             if documento:
                 p150.append((documento, r))
+        elif r.reg == "0190":
+            f.unidades.add(_v(doc, r, "UNID"))
         else:
             p200.append((_v(doc, r, "COD_ITEM"), r))
     for secao, pares in (("0150", p150), ("0200", p200)):
         mapa, repetidas = _unicos(pares)
-        f.ambiguas |= repetidas
+        f.ambiguas |= {(secao, k) for k in repetidas}
         for chave, r in mapa.items():
             guardar(secao, chave, r)
 
@@ -135,10 +161,7 @@ def fatos(doc, cnpj):
                          participantes.get(_v(doc, r, "COD_PART"), "")))
 
     notas, repetidas = _unicos([(chave_nota(r), r) for r in c100s])
-    f.ambiguas |= repetidas
-    consolidada = doc.layout == "CONTRIB" and not any(
-        r.reg == "C175" for r in doc.registros) and any(
-        r.reg in _NFCE_CONSOLIDADA for r in doc.registros)
+    f.ambiguas |= {("notas", k) for k in repetidas}
     f.nfce = None if consolidada else {}
     for chave, r in notas.items():
         guardar("notas", chave, r)
@@ -149,7 +172,7 @@ def fatos(doc, cnpj):
                           "tem_itens": bool(itens)}
         por_item, rep_itens = _unicos(
             [((chave, _num_item(_v(doc, x, "NUM_ITEM"))), x) for x in itens])
-        f.ambiguas |= rep_itens
+        f.ambiguas |= {("itens", k) for k in rep_itens}
         for k, x in por_item.items():
             guardar("itens", k, x)
         if f.nfce is not None and f.notas[chave]["modelo"] == "65":
@@ -346,12 +369,11 @@ def _classificar(doc, alvo, mudancas):
     """`Aplicacao` sem gravar nada (aplicadas = as que vão)."""
     res = Aplicacao()
     cadastro = {k for (s, k) in alvo.registros if s == "0200"}
-    unidades = {(r.valor(doc._ix("0190", "UNID")) or "").strip()
-                for r in doc.registros if r.reg == "0190"}
+    unidades = alvo.unidades
     for m in mudancas:
         k = (m.secao, m.chave, m.campo)
-        if k not in alvo.valores or m.chave in alvo.ambiguas or (
-                m.secao == "itens" and m.chave[0] in alvo.ambiguas):
+        if k not in alvo.valores or (m.secao, m.chave) in alvo.ambiguas or (
+                m.secao == "itens" and ("notas", m.chave[0]) in alvo.ambiguas):
             res.conflitos.append((m, "não existe neste arquivo"))
             continue
         atual = alvo.valores[k]
