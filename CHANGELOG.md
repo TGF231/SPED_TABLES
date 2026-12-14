@@ -43,6 +43,10 @@
 
 ### Alterado
 
+- **Base de referência `2026.12.1`.** A tabela de prazos de entrega do
+  EFD Contribuições (`SPEDPISCOFINS_DATA_LIMITE_ENTREGA`) passou da versão
+  51 para a 53 no PVA: entram os prazos de outubro a dezembro de 2026. O
+  resto da base não mudou.
 - **Salvar confere o disco.** Se o arquivo mudou desde que foi aberto
   (fora do programa, em outra janela ou pelas correções levadas), o
   programa pergunta antes de gravar por cima.
