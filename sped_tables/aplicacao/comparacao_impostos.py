@@ -6,11 +6,13 @@ casados no acervo pela **raiz do CNPJ** e pelo **C010** do Contribuições
 (o ICMS/IPI é do estabelecimento, o Contribuições é da matriz).
 
 O que foi corrigido em cada lado sai do **histórico de versões**: os fatos
-da primeira versão importada contra os da última. Não há estado à parte —
+da primeira versão importada contra os da **atual** — a versão cujo
+conteúdo é o do arquivo no disco hoje, que nem sempre é a última da lista
+(o ERP pode exportar de novo o arquivo da importação). Não há estado à parte —
 a correção recusada continua aparecendo na comparação, e a já levada volta
 como "já está".
 
-O outro arquivo só é gravado se continua sendo a última versão guardada
+O outro arquivo só é gravado se continua sendo a versão comparada
 (mesmo SHA-256) e não está aberto: arquivo mudado por fora não é tocado.
 """
 
@@ -33,10 +35,10 @@ class Outro:
     cnpj: str             # do 0000 do outro arquivo
     layout: str
     periodo: str
-    numero: int           # última versão guardada
+    numero: int           # versão atual (a do conteúdo no disco)
     caminho_versao: str
     caminho_origem: str
-    sha: str              # da última versão
+    sha: str              # da versão atual
     estab: str            # CNPJ do estabelecimento comparado
 
 
@@ -55,6 +57,23 @@ def _c010s(caminho):
     return out
 
 
+def _versoes_e_atual(cnpj, layout, periodo):
+    """`(lista, atual)`: as versões com arquivo e a do conteúdo que o
+    arquivo de origem tem hoje — a última quando ele mudou para algo que o
+    histórico não tem (ou sumiu), e `levar` recusa por isso."""
+    lista = [v for v in versoes.listar(cnpj, layout, periodo) if v["existe"]]
+    if not lista:
+        return lista, None
+    origem = lista[-1].get("caminho_origem") or ""
+    try:
+        sha = versoes.sha256(origem) if os.path.isfile(origem) else ""
+    except OSError:
+        sha = ""
+    atual = next((v for v in reversed(lista) if sha and
+                  v.get("sha256") == sha), lista[-1])
+    return lista, atual
+
+
 def outros(cnpj, layout, periodo):
     """O SPED do outro imposto do mesmo período no acervo (`[Outro]`).
 
@@ -69,11 +88,9 @@ def outros(cnpj, layout, periodo):
         if (e.get("layout"), e.get("periodo")) != (alvo, periodo) \
                 or (e.get("cnpj") or "")[:8] != cnpj[:8]:
             continue
-        lista = [v for v in versoes.listar(e["cnpj"], alvo, periodo)
-                 if v["existe"]]
-        if not lista:
+        _lista, v = _versoes_e_atual(e["cnpj"], alvo, periodo)
+        if v is None:
             continue
-        v = lista[-1]
         if alvo == "CONTRIB":
             if cnpj not in _c010s(v["caminho"]):
                 continue
@@ -87,21 +104,21 @@ def outros(cnpj, layout, periodo):
 
 
 def _primeira_e_ultima(cnpj, layout, periodo):
-    lista = [v for v in versoes.listar(cnpj, layout, periodo) if v["existe"]]
+    lista, atual = _versoes_e_atual(cnpj, layout, periodo)
     if len(lista) < 2:
         return None
     primeira = next((v for v in lista if v.get("origem") == "importacao"),
                     lista[0])
-    if primeira is lista[-1]:
+    if primeira["numero"] == atual["numero"]:
         return None
     return (SpedDocument.carregar(primeira["caminho"]),
-            SpedDocument.carregar(lista[-1]["caminho"]))
+            SpedDocument.carregar(atual["caminho"]))
 
 
 def corrigidos(cnpj, layout, periodo, cnpj_estab):
     """Fatos alterados desde a importação (`frozenset` de
     `(secao, chave, campo)`), pela primeira versão importada que ainda tem
-    arquivo contra a última."""
+    arquivo contra a atual."""
     par = _primeira_e_ultima(cnpj, layout, periodo)
     if par is None:
         return frozenset()
@@ -126,7 +143,7 @@ def levar(outro, cnpj_estab, mudancas, caminho_aberto, rotulo_acao):
     versão nova. Devolve a `Aplicacao`; sem nada a aplicar, não grava.
 
     Levanta `OutroIndisponivel` quando o arquivo sumiu, está aberto no
-    programa ou mudou desde a última versão guardada.
+    programa ou mudou desde a versão comparada.
     """
     nome = "SPED %s" % NOMES.get(outro.layout, outro.layout)
     origem = outro.caminho_origem
@@ -140,7 +157,7 @@ def levar(outro, cnpj_estab, mudancas, caminho_aberto, rotulo_acao):
             "quando for salvo e reaberto, ou pela comparação." % nome)
     if versoes.sha256(origem) != outro.sha:
         raise OutroIndisponivel(
-            "O %s mudou desde a última versão guardada (foi alterado fora "
+            "O %s mudou desde a versão comparada (foi alterado fora "
             "do programa ou em outra janela). Nada foi gravado nele: abra-o "
             "no programa e compare." % nome)
     doc = SpedDocument.carregar(origem)

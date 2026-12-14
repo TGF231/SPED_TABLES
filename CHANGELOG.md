@@ -22,9 +22,17 @@
   no programa é oferecido para ele. A troca só acontece onde o outro ainda
   tem o valor de antes — outro valor, fato ausente, código sem 0200 ou
   unidade sem 0190 é conflito, com o motivo — e o que depende é refeito
-  (C190, totais e E110; bloco M). O outro arquivo só é gravado se continua
-  sendo a última versão guardada e não está aberto, e vira versão nova
-  ("Correções do SPED …"): desfazer é restaurar a anterior.
+  (C190, totais e E110; totais e bloco M). Tudo o que o recálculo lê é
+  conferido antes do primeiro campo gravado: número inválido recusa sem
+  alterar nada. Cancelar ou reativar a nota (COD_SIT 02–05) não se leva
+  campo a campo; a mudança de situação refaz a apuração. A prévia avisa o
+  que não acompanha: imposto do item quando o valor muda, crédito do bloco
+  M que não pôde ser refeito, apuração do IPI. O outro arquivo só é
+  gravado se continua sendo a versão comparada — a do conteúdo que está no
+  disco, que pode ser uma antiga quando o ERP exporta de novo o mesmo
+  arquivo — e não está aberto, e vira versão nova ("Correções do SPED
+  …"): desfazer é restaurar a anterior. Os ganchos de salvar e importar
+  saem da release junto com a ação, e falha neles vira aviso.
 
 ### Alterado
 

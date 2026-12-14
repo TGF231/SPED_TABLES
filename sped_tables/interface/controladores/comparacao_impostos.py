@@ -7,6 +7,11 @@ depois de salvar (para o outro arquivo, no disco) e depois de importar
 Tudo o que decide está no domínio (`dominio/comparacao_impostos.py`) e na
 aplicação (`aplicacao/comparacao_impostos.py`); aqui só se pergunta e
 mostra. Só o Companion e o Full têm o acervo onde o outro arquivo mora.
+
+Os ganchos só valem quando a ação está na versão (`act_comparar_impostos`
+existe): numa release ela sai enquanto não estiver pronta, e os ganchos
+saem com ela. Falha neles vira aviso — o salvamento já aconteceu, e
+exceção num slot do Qt derruba o programa.
 """
 
 import os
@@ -17,6 +22,7 @@ from sped_tables.aplicacao import comparacao_impostos as app
 from sped_tables.dominio import comparacao_impostos as ci
 from sped_tables.dominio import empresas as emp_mod
 from sped_tables.dominio.sped_model import EntradaInvalida, SpedDocument
+from sped_tables.infra import falhas
 from sped_tables.interface.comum import abrir_janela, informar
 from sped_tables.interface.dialogos.comparacao_impostos import (
     TITULO, DialogoComparacaoImpostos, DialogoLevarCorrecoes,
@@ -48,6 +54,19 @@ class ControladorComparacaoImpostos:
     def _com_acervo(self):
         return self.sessao.arquivar and self.sessao.chave() is not None
 
+    def _ganchos_ligados(self):
+        return getattr(self, "act_comparar_impostos", None) is not None \
+            and self.doc is not None and self._com_acervo()
+
+    def _sem_derrubar(self, funcao, *args):
+        """Roda `funcao`; exceção vira aviso em vez de subir ao slot."""
+        try:
+            funcao(*args)
+        except Exception as e:                              # noqa: BLE001
+            falhas.log.exception("comparação com o outro imposto")
+            informar(self, TITULO, "Não foi possível conferir o SPED do "
+                     "outro imposto: %s" % e)
+
     def _outros_do_aberto(self):
         """`[Outro]` do arquivo aberto, só dos estabelecimentos dele."""
         if not self._com_acervo():
@@ -59,6 +78,9 @@ class ControladorComparacaoImpostos:
 
     # ------------------------------------------------------------ ação
     def comparar_impostos(self):
+        self._sem_derrubar(self._comparar_impostos)
+
+    def _comparar_impostos(self):
         if not self.doc:
             return
         outros = self._outros_do_aberto()
@@ -170,7 +192,8 @@ class ControladorComparacaoImpostos:
                             self.sessao.caminho, app.rotulo(self.doc.layout))
         except app.OutroIndisponivel as e:
             return str(e)
-        except (EntradaInvalida, OSError) as e:
+        except Exception as e:                              # noqa: BLE001
+            falhas.log.exception("levar ao outro imposto")
             return "Nada foi gravado no %s: %s" % (_nome(outro.layout), e)
         texto = _resumo(res, _nome(outro.layout))
         if res.aplicadas:
@@ -182,8 +205,10 @@ class ControladorComparacaoImpostos:
     def _levar_depois_de_salvar(self):
         """Depois de salvar: oferece levar ao outro arquivo as correções de
         campo em comum feitas neste salvamento."""
-        if not self.doc or not self._com_acervo():
-            return
+        if self._ganchos_ligados():
+            self._sem_derrubar(self._oferecer_levar)
+
+    def _oferecer_levar(self):
         mudancas = self.sessao.mudancas_do_salvamento
         for outro in self._outros_do_aberto():
             muds = mudancas.get(outro.estab) or []
@@ -211,9 +236,11 @@ class ControladorComparacaoImpostos:
         """Depois de importar o arquivo pela primeira vez: oferece aplicar
         nele o que o outro arquivo já corrigiu desde a importação dele."""
         entrada = resultado.entrada or {}
-        if not self.doc or not entrada.get("nova") \
-                or entrada.get("motivo") != "abertura":
-            return
+        if self._ganchos_ligados() and entrada.get("nova") \
+                and entrada.get("motivo") == "abertura":
+            self._sem_derrubar(self._oferecer_trazer)
+
+    def _oferecer_trazer(self):
         doc = self.doc
         for outro in self._outros_do_aberto():
             try:

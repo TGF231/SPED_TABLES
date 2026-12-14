@@ -129,6 +129,34 @@ class TestTela(BaseTela):
         self.assertTrue(self.j.alterado)
 
 
+    def _salvar_com_cfop(self):
+        self.gravar(_contrib_par(), "contrib")
+        self.abrir(os.path.join(self.p, "contrib", os.listdir(
+            os.path.join(self.p, "contrib"))[0]))
+        icms = self.gravar(fabrica.icms_basico(), "icms")
+        self.abrir(icms)
+        doc = self.j.doc
+        c170 = next(r for r in doc.registros if r.reg == "C170")
+        c170.set_valor(doc._ix("C170", "CFOP"), "1403")
+        self.j._marcar_alterado()
+        return icms
+
+    def test_ganchos_desligados_quando_a_acao_nao_esta_na_versao(self):
+        icms = self._salvar_com_cfop()
+        del self.j.act_comparar_impostos      # numa release, pronta=False
+        self.j._gravar(icms)
+        self.assertNotIn("levar:CONTRIB:%s" % CNPJ_TESTE,
+                         getattr(self.j, "_janelas", {}))
+
+    def test_falha_no_gancho_nao_derruba_o_salvar(self):
+        icms = self._salvar_com_cfop()
+        with mock.patch.object(ctl.app, "outros",
+                               side_effect=RuntimeError("índice ruim")):
+            self.j._gravar(icms)
+        self.assertFalse(self.j.alterado)
+        self.assertIn("índice ruim", self.avisos[-1][2])
+
+
 class TestCompanion(BaseTela):
     MODO = "companion"
 

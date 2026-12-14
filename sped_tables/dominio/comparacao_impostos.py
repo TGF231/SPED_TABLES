@@ -336,6 +336,10 @@ class Aplicacao:
 
 # o que muda o resumo da nota (C190) e a apuração
 _CAMPOS_DE_VALOR = ("VL_ITEM", "VL_DESC", "QTD", "CFOP")
+# o que muda a base do item sem que o imposto dele seja refeito
+_VALORES_DO_ITEM = ("VL_ITEM", "VL_DESC", "QTD")
+# a nota cancelada, denegada ou inutilizada leva só a identificação
+_CANCELADA = ("02", "03", "04", "05")
 
 
 def _classificar(doc, alvo, mudancas):
@@ -357,12 +361,28 @@ def _classificar(doc, alvo, mudancas):
             res.conflitos.append((m, "neste arquivo está %s (gerado em outra "
                                      "data ou corrigido de outro jeito)"
                                      % (atual or "vazio")))
+        elif m.campo == "COD_SIT" and (
+                (m.de or "").strip() in _CANCELADA
+                or (m.para or "").strip() in _CANCELADA):
+            res.conflitos.append((m, "cancelar ou reativar a nota não se "
+                                     "leva campo a campo (a cancelada leva "
+                                     "só a identificação): faça-o neste "
+                                     "arquivo"))
         elif m.campo == "COD_ITEM" and m.para not in cadastro or (
                 m.campo in ("UNID", "UNID_INV") and m.para not in unidades):
             res.conflitos.append((m, "%s não está no cadastro deste arquivo"
                                      % m.para))
         else:
             res.aplicadas.append(m)
+    if any(m.secao == "itens" and m.campo in _VALORES_DO_ITEM
+           for m in res.aplicadas):
+        res.avisos.append("A base e o valor do imposto dos itens alterados "
+                          "não acompanham a mudança de valor: confira-os.")
+    if doc.layout == "ICMS" and any(r.reg == "E510" for r in doc.registros) \
+            and any(m.secao == "itens" and m.campo in _CAMPOS_DE_VALOR
+                    for m in res.aplicadas):
+        res.avisos.append("A apuração do IPI (E510/E520) não é refeita: "
+                          "confira-a.")
     return res
 
 
@@ -384,37 +404,57 @@ def aplicar(doc, cnpj, mudancas, refazer=True):
 
     Valor que já é o novo fica como está; outro valor, fato que o arquivo
     não tem e código ou unidade fora do cadastro dele são conflito, e nada
-    se grava neles. Com `refazer`, refaz o que depende dos itens alterados:
-    C190, totais e E110 no ICMS/IPI; bloco M no Contribuições (recusa dele
-    vira aviso — os campos já foram gravados).
+    se grava neles. Com `refazer`, refaz o que depende dos itens alterados
+    e da situação da nota: C190, totais e E110 no ICMS/IPI; totais e bloco
+    M no Contribuições. Tudo o que o refazer lê é conferido antes do
+    primeiro campo gravado (`CamposInvalidos` deixa o arquivo intacto).
     """
     alvo = fatos(doc, cnpj)
     res = _classificar(doc, alvo, mudancas)
     if not res.aplicadas:
         return res
     regs = [alvo.registros[(m.secao, m.chave)] for m in res.aplicadas]
-    doc._exigir_numeros(regs)
     notas = []
+    for m, r in zip(res.aplicadas, regs):
+        if m.secao == "itens" and m.campo in _CAMPOS_DE_VALOR \
+                and r.pai is not None and r.pai not in notas:
+            notas.append(r.pai)
+    apuracao = refazer and (notas or any(
+        m.secao == "notas" and m.campo == "COD_SIT" for m in res.aplicadas))
+    lidos = list(regs)
+    if apuracao and doc.layout == "CONTRIB":
+        lidos += [r for r in doc.registros
+                  if r.bloco in ("A", "C", "D", "F", "M")]
+    elif apuracao:
+        lidos += doc._com_itens(notas) + [
+            r for r in doc.registros if r.reg in doc.ANALITICOS_ICMS
+            or r.reg in ("E110", "E111")]
+    doc._exigir_numeros(lidos)
     with doc.lote():
         for m, r in zip(res.aplicadas, regs):
             r.set_valor(doc._ix(r.reg, m.campo), _formatar(m.campo, m.para))
-            if m.secao == "itens" and m.campo in _CAMPOS_DE_VALOR \
-                    and r.pai is not None and r.pai not in notas:
-                notas.append(r.pai)
-    if not (refazer and notas):
+    if not apuracao:
         return res
+    if notas:
+        with doc.lote():
+            for c100 in notas:
+                if doc.layout == "ICMS":
+                    doc.consolidar_c190(c100)
+                doc.recalcular_totais_c100(c100)
+        res.refeito.append("%stotais de %d nota(s)" % (
+            "C190 e " if doc.layout == "ICMS" else "", len(notas)))
     if doc.layout == "CONTRIB":
         try:
-            if doc.recalcular_bloco_m() is not None:
-                res.refeito.append("bloco M")
+            resumo = doc.recalcular_bloco_m()
         except EntradaInvalida as e:
             res.avisos.append("O bloco M não foi refeito: %s" % e)
+            return res
+        if resumo is not None:
+            res.refeito.append("apuração do bloco M")
+            if resumo.get("creditos_motivo"):
+                res.avisos.append("Os créditos do bloco M não foram "
+                                  "refeitos: %s" % resumo["creditos_motivo"])
         return res
-    with doc.lote():
-        for c100 in notas:
-            doc.consolidar_c190(c100)
-            doc.recalcular_totais_c100(c100)
-    res.refeito.append("C190 e totais de %d nota(s)" % len(notas))
-    doc.recalcular_e110()
-    res.refeito.append("apuração do ICMS (E110)")
+    if doc.recalcular_e110() is not None:
+        res.refeito.append("apuração do ICMS (E110)")
     return res

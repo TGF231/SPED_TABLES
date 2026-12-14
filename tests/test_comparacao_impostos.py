@@ -2,9 +2,10 @@
 """Comparação entre o SPED ICMS/IPI e o SPED PIS/COFINS do mesmo mês."""
 
 import unittest
+from unittest import mock
 
 from sped_tables.dominio import comparacao_impostos as ci
-from sped_tables.dominio.sped_model import SpedDocument
+from sped_tables.dominio.sped_model import CamposInvalidos, SpedDocument
 from tests import fabrica
 from tests.fabrica import CNPJ_TESTE
 
@@ -336,6 +337,48 @@ class TestAplicar(unittest.TestCase):
         res = ci.aplicar(doc, CNPJ_TESTE, [mud])
         self.assertEqual(len(res.aplicadas), 1)
         self.assertTrue(res.refeito or res.avisos)
+
+    def test_lixo_no_que_o_recalculo_le_nao_altera_nada(self):
+        m = fabrica.icms_basico()
+        m.reg("E110", VL_TOT_DEBITOS="abc")
+        doc = _doc(m)
+        antes = doc.gerar_texto()
+        with self.assertRaises(CamposInvalidos):
+            ci.aplicar(doc, CNPJ_TESTE, [self.MUD])
+        self.assertEqual(doc.gerar_texto(), antes)
+
+    def test_cancelamento_nao_se_leva_campo_a_campo(self):
+        for de, para in (("00", "02"), ("02", "00")):
+            m = fabrica.icms_basico()
+            m.alterar("C100", COD_SIT=de)
+            doc = _doc(m)
+            mud = ci.Mudanca("notas", CHV, "COD_SIT", de, para)
+            res = ci.previa(doc, CNPJ_TESTE, [mud])
+            self.assertEqual(res.aplicadas, [])
+            self.assertIn("cancel", res.conflitos[0][1])
+
+    def test_cod_sit_refaz_a_apuracao(self):
+        m = fabrica.icms_basico()
+        m.reg("E110", VL_TOT_DEBITOS="0")
+        doc = _doc(m)
+        mud = ci.Mudanca("notas", CHV, "COD_SIT", "00", "01")
+        res = ci.aplicar(doc, CNPJ_TESTE, [mud])
+        self.assertEqual(res.aplicadas, [mud])
+        self.assertIn("apuração do ICMS (E110)", res.refeito)
+
+    def test_credito_nao_refeito_vira_aviso(self):
+        doc = _doc(_contrib_par())
+        mud = ci.Mudanca("itens", (CHV, "1"), "CFOP", "1102", "1403")
+        with mock.patch.object(doc, "recalcular_bloco_m",
+                               return_value={"creditos_motivo": "há M110"}):
+            res = ci.aplicar(doc, CNPJ_TESTE, [mud])
+        self.assertTrue(any("há M110" in a for a in res.avisos))
+
+    def test_previa_avisa_que_o_imposto_do_item_nao_acompanha(self):
+        doc = _doc(fabrica.icms_basico())
+        mud = ci.Mudanca("itens", (CHV, "1"), "VL_ITEM", "10,00", "12,00")
+        res = ci.previa(doc, CNPJ_TESTE, [mud])
+        self.assertTrue(any("imposto" in a for a in res.avisos))
 
 
 if __name__ == "__main__":

@@ -14,9 +14,11 @@ A regra que atravessa as três fica aqui, testável sem tela:
   salvamento calcula as alterações, e restaurar uma versão antiga mantém a
   base, para que o registro diga o que a restauração mudou;
 * **salvar não grava por cima do que mudou no disco:** se o arquivo não é
-  mais a versão de que a sessão partiu (alterado fora, em outra janela, ou
-  pelas correções levadas do SPED do outro imposto), levanta
-  `ArquivoMudouPorFora`; a interface pergunta e repete com `sobrescrever`;
+  mais o que a sessão leu ou gravou por último (alterado fora, em outra
+  janela, ou pelas correções levadas do SPED do outro imposto), levanta
+  `ArquivoMudouPorFora`; a interface pergunta e repete com `sobrescrever`.
+  A conferência é pelo SHA-256 guardado na própria sessão, não pela versão
+  do acervo — arquivamento que falhou não pode virar falso alarme;
 * **a sessão guarda os fatos em comum com o SPED do outro imposto**
   (`fatos_base`, tirados ao abrir): o salvamento deriva deles as
   correções a levar (`mudancas_do_salvamento`), sem depender do arquivo
@@ -70,6 +72,7 @@ class Sessao:
         self.esquecer_xmls()
         self.fatos_base = {}              # CNPJ do estabelecimento → Fatos
         self.mudancas_do_salvamento = {}  # CNPJ → [Mudanca]
+        self._sha_disco = ""              # do arquivo lido ou gravado
 
     def _esquecer_versao(self):
         self.versao = None            # número da versão de que a sessão partiu
@@ -97,6 +100,7 @@ class Sessao:
         self.esquecer_xmls()
         self.fatos_base = _fatos_por_estab(doc)
         self.mudancas_do_salvamento = {}
+        self._lembrar_disco(caminho)
         entrada, aviso = self._arquivar("abertura", caminho)
         self.versao = (entrada or {}).get("versao")
         if entrada is None and not aviso:
@@ -126,6 +130,7 @@ class Sessao:
             self.doc.linhas_invalidas = []
         self.caminho = destino
         self.alterado = False
+        self._lembrar_disco(destino)
         atual = _fatos_por_estab(self.doc)
         self.mudancas_do_salvamento = {
             c: ci.mudancas(self.fatos_base[c], f) for c, f in atual.items()
@@ -139,20 +144,24 @@ class Sessao:
             self.restaurada, self.acoes = None, []
         return Resultado(destino, entrada, aviso)
 
+    def _lembrar_disco(self, caminho):
+        """Guarda o SHA-256 do que está no disco (só com acervo: o Quick
+        não confere)."""
+        self._sha_disco = ""
+        if self.arquivar:
+            try:
+                self._sha_disco = versoes.sha256(caminho)
+            except OSError:
+                pass
+
     def _conferir_disco(self, destino):
         """`ArquivoMudouPorFora` se o próprio arquivo aberto não é mais, no
-        disco, a versão de que a sessão partiu. Sem versão (Quick, arquivo
-        sem CNPJ) não há com o que conferir."""
-        if self.versao is None or not os.path.isfile(destino) or \
+        disco, o que a sessão leu ou gravou por último."""
+        if not self._sha_disco or not os.path.isfile(destino) or \
                 os.path.normcase(os.path.abspath(destino)) != \
                 os.path.normcase(os.path.abspath(self.caminho or "")):
             return
-        chave = self.chave()
-        if chave is None:
-            return
-        v = next((v for v in versoes.listar(*chave)
-                  if v["numero"] == self.versao), None)
-        if v and v.get("sha256") and versoes.sha256(destino) != v["sha256"]:
+        if versoes.sha256(destino) != self._sha_disco:
             raise ArquivoMudouPorFora(
                 "%s mudou no disco desde que foi aberto (alterado fora do "
                 "programa, em outra janela ou pelas correções levadas do "
@@ -166,6 +175,7 @@ class Sessao:
         self.esquecer_xmls()
         self.fatos_base = {}
         self.mudancas_do_salvamento = {}
+        self._sha_disco = ""
 
     def marcar_alterado(self, acao=""):
         """Marca alteração pendente; `acao` é o rótulo de quem alterou, que

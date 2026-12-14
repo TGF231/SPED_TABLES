@@ -954,13 +954,19 @@ arquivo e grava. Quatro regras:
   estabelecimento e os cadastros dentro do 0140. Os fatos são sempre
   tirados para um CNPJ de estabelecimento.
 - **A direção sai do histórico, nunca da data.** O lado que mudou o campo
-  entre a primeira versão importada e a última é o corrigido; o ERP pode
+  entre a primeira versão importada e a **atual** é o corrigido — atual é
+  a versão cujo SHA-256 é o do arquivo no disco hoje, não a última da
+  lista (`versoes.registrar` devolve a antiga quando o conteúdo volta); o ERP pode
   exportar de novo o arquivo com o erro, e a data de importação diria o
   contrário. Não há arquivo de pendências: a recusada continua na
   comparação, a já levada volta como "já está".
-- **O outro arquivo só é gravado intacto e fechado** (SHA-256 da última
-  versão, caminho diferente do aberto), e a troca só onde ele ainda tem o
-  valor de antes. `Sessao.salvar` confere o disco (`ArquivoMudouPorFora`).
+- **O outro arquivo só é gravado intacto e fechado** (SHA-256 da versão
+  atual, caminho diferente do aberto), e a troca só onde ele ainda tem o
+  valor de antes. `aplicar` confere tudo o que o recálculo lê antes de
+  gravar, e cancelamento (COD_SIT 02–05) é conflito, não troca de campo.
+  `Sessao.salvar` confere o disco pelo SHA-256 que ela mesma guardou
+  (`ArquivoMudouPorFora`). Os ganchos de salvar/importar só valem com a
+  ação na versão (`act_comparar_impostos`).
 - **Não são diferença:** data do extemporâneo (COD_SIT 01/07), itens da
   saída própria que só o Contribuições traz, cadastro que só um lado tem,
   NFC-e consolidada no Contribuições. Nos arquivos reais aparecem

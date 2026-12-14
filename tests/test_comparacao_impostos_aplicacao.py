@@ -3,6 +3,7 @@
 
 import os
 import unittest
+from unittest import mock
 
 from sped_tables.aplicacao import comparacao_impostos as app
 from sped_tables.aplicacao.sessao import ArquivoMudouPorFora, Sessao
@@ -124,7 +125,41 @@ class TestHistorico(Base):
         self.assertEqual(app.mudancas_desde_importacao(o, CNPJ_TESTE), [MUD])
 
 
+class TestReexportado(Base):
+    """O ERP exporta de novo o arquivo da importação: o conteúdo volta ao de
+    uma versão antiga, e é ela a atual (não a última da lista)."""
+
+    def test_volta_ao_conteudo_da_importacao(self):
+        _, (sc, cc) = self.par()
+        original = _ler(cc)
+        c170 = next(r for r in sc.doc.registros if r.reg == "C170")
+        c170.set_valor(sc.doc._ix("C170", "CFOP"), "1403")
+        sc.salvar()
+        with open(cc, "wb") as fh:
+            fh.write(original)
+        o, = app.outros(CNPJ_TESTE, "ICMS", "202608")
+        self.assertEqual(o.numero, 1)
+        self.assertEqual(_cfop(SpedDocument.carregar(o.caminho_versao)),
+                         "1102")
+        self.assertEqual(app.corrigidos(CNPJ_TESTE, "CONTRIB", "202608",
+                                        CNPJ_TESTE), frozenset())
+        self.assertEqual(app.mudancas_desde_importacao(o, CNPJ_TESTE), [])
+        self.assertEqual(app.levar(o, o.estab, [MUD], "", ROTULO).aplicadas,
+                         [MUD])
+
+
 class TestSessao(Base):
+
+    def test_arquivamento_falhando_nao_acusa_mudanca_no_disco(self):
+        s, _ = self.importar(fabrica.icms_basico(), "icms.txt")
+        with mock.patch.object(arquivos, "arquivar",
+                               side_effect=OSError("disco cheio")):
+            c170 = next(r for r in s.doc.registros if r.reg == "C170")
+            c170.set_valor(s.doc._ix("C170", "CFOP"), "1403")
+            s.salvar()
+            c170.set_valor(s.doc._ix("C170", "CFOP"), "1102")
+            s.salvar()                  # não levanta ArquivoMudouPorFora
+        self.assertFalse(s.alterado)
 
     def test_salvar_confere_o_disco(self):
         s, caminho = self.importar(fabrica.icms_basico(), "icms.txt")
