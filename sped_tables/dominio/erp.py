@@ -441,14 +441,29 @@ def valor(v):
     return str(v).strip()
 
 
+_RE_GUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I)
+
+
 def linhas(entidade, registros):
     """Converte as linhas do banco (`{chave: valor bruto}`) para as chaves
     canônicas, como a planilha entrega. Linha sem a informação obrigatória
-    (código vazio) é descartada."""
-    obrig = [i.chave for i in ENTIDADES[entidade].obrigatorias]
+    (código vazio) é descartada. `ValueError` se uma informação vier como
+    identificador interno do banco (GUID): a coluna aponta para outra tabela,
+    e a sigla da unidade ou o CEST estão lá, não aqui."""
+    ent = ENTIDADES[entidade]
+    obrig = [i.chave for i in ent.obrigatorias]
     saida = []
     for reg in registros:
         d = {k: valor(v) for k, v in reg.items()}
+        for k, v in d.items():
+            if (isinstance(v, str) and len(v) == 36 and k not in obrig
+                    and _RE_GUID.fullmatch(v)):
+                raise ValueError(
+                    "%s: a coluna de \"%s\" traz o identificador interno do "
+                    "sistema (%s), e não o valor. Nada foi lido. Corrija a "
+                    "coluna em Configurações → Conexões com sistemas → "
+                    "Avançado."
+                    % (ent.rotulo, ent.informacao(k).rotulo, v))
         if all(_preenchido(d.get(k)) for k in obrig):
             saida.append(d)
     return saida

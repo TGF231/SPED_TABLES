@@ -168,6 +168,36 @@ def completar(sistema):
     return mudou
 
 
+def _tabela_crua(sistema, m):
+    """O mapeamento lê direto uma tabela do E-Trade por uma coluna que só
+    aponta para outra (`Unidade_Venda__Ide`, o `CEST` do produto): o que
+    volta é o GUID, não a sigla nem o código."""
+    if m.sql or m.tabela.split(".")[-1] not in TABELAS:
+        return False
+    return (any(c.endswith("__Ide") for c in m.colunas.values())
+            or (sistema.ident == IDENT and m.colunas.get("cest") == "CEST"))
+
+
+def corrigir_tabelas_cruas(sistema):
+    """Troca pela consulta pronta o mapeamento que lê a tabela crua do
+    E-Trade — o que *Sugerir pelo nome* montava —, em qualquer perfil de SQL
+    Server. True se mudou alguma coisa."""
+    if sistema.banco != "sqlserver":
+        return False
+    prontas = perfil().entidades
+    cruas = [e for e, m in sistema.entidades.items()
+             if e in prontas and _tabela_crua(sistema, m)]
+    for entidade in cruas:
+        sistema.entidades[entidade] = prontas[entidade]
+    return bool(cruas)
+
+
+def precisa_de_filial(sistema):
+    """O perfil usa uma das consultas prontas que leem uma filial só."""
+    return any(m.sql in (_PRODUTOS, _ESTOQUE)
+               for m in sistema.entidades.values())
+
+
 def custo_de_hoje(sistema, dia, hoje):
     """O valor do estoque é o custo atual, e não o do `dia`: só quando a
     posição de um dia passado foi recalculada pela consulta deste perfil. Da

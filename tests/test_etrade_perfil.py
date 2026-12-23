@@ -194,6 +194,47 @@ class TestCompletar(unittest.TestCase):
         self.assertEqual(s.mapeamento("produtos").sql, self.ANTIGO["sql"])
 
 
+class TestTabelaCrua(unittest.TestCase):
+    """O *Sugerir pelo nome* casava a unidade com `Unidade_Venda__Ide` e o
+    CEST com a coluna que só aponta para a tabela dele: o 0200 recebia o
+    GUID, e o TIPO_ITEM, o `N` da coluna `Tipo`."""
+
+    COLUNAS = ("Codigo", "Nome", "Unidade_Venda__Ide", "NCM", "CEST",
+               "Codigo_EAN", "Tipo")
+
+    def _sistema(self, ident, tabela="Produto", banco="sqlserver"):
+        return erp.Sistema("X", banco, {"produtos": erp.Mapeamento(
+            tabela=tabela, colunas=erp.sugerir("produtos", self.COLUNAS))},
+            ident)
+
+    def test_vira_a_consulta_pronta_em_qualquer_perfil(self):
+        for ident in (etrade.IDENT, "feito_a_mao"):
+            for tabela in ("Produto", "dbo.Produto"):
+                with self.subTest(ident=ident, tabela=tabela):
+                    s = self._sistema(ident, tabela)
+                    self.assertEqual(s.mapeamento("produtos").colunas["unid"],
+                                     "Unidade_Venda__Ide")
+                    self.assertTrue(etrade.corrigir_tabelas_cruas(s))
+                    self.assertEqual(
+                        s.mapeamento("produtos").para_dict(),
+                        etrade.perfil().mapeamento("produtos").para_dict())
+                    self.assertTrue(etrade.precisa_de_filial(s))
+                    self.assertFalse(etrade.corrigir_tabelas_cruas(s))
+
+    def test_outro_banco_ou_tabela_fica(self):
+        for s in (self._sistema("x", "PRODUTOS"),
+                  self._sistema("x", banco="mysql")):
+            self.assertFalse(etrade.corrigir_tabelas_cruas(s))
+
+    def test_guid_nunca_passa_por_valor(self):
+        guid = "A808C649-C097-489E-AEC3-BD2B181E68FB"
+        with self.assertRaises(ValueError) as ctx:
+            erp.linhas("produtos", [{"cod_item": "1", "unid": guid}])
+        self.assertIn("Unidade", str(ctx.exception))
+        # o código do item pode ser o que o ERP quiser
+        self.assertEqual(len(erp.linhas("produtos", [{"cod_item": guid}])), 1)
+
+
 class TestPreencher(unittest.TestCase):
 
     def test_preencher(self):

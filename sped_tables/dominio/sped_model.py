@@ -12,6 +12,7 @@ Modelo de dados do SPED em árvore.
 """
 
 import contextlib
+import bisect
 import itertools
 import os
 import re
@@ -337,6 +338,26 @@ class ItensSemCadastro(EntradaInvalida):
             "cadastrá-los.\n%s%s\n\nComplete o cadastro desses itens "
             "na origem e importe de novo."
             % (len(self.itens), amostra,
+               "\n… e mais %d." % mais if mais > 0 else ""))
+
+
+class CadastroInvalido(EntradaInvalida):
+    """Unidade, CEST ou tipo do item que o 0200 não aceita — quase sempre a
+    coluna errada escolhida na origem. `itens` = `[(linha, código, campo,
+    valor)]`."""
+
+    def __init__(self, itens):
+        self.itens = list(itens)
+        campos = sorted({c for _n, _cod, c, _v in self.itens})
+        amostra = "\n".join("linha %s, %s: %s = \"%s\"" % x
+                            for x in self.itens[:5])
+        mais = len(self.itens) - 5
+        super().__init__(
+            "O inventário não foi importado: %d valor(es) que o SPED não "
+            "aceita em %s.\n%s%s\n\nConfira se a coluna escolhida é a certa "
+            "(ou deixe em \"(não usar)\"). A unidade tem até 6 caracteres; o "
+            "CEST, 7 dígitos; o tipo do item vai de 00 a 10, ou 99."
+            % (len(self.itens), ", ".join(campos), amostra,
                "\n… e mais %d." % mais if mais > 0 else ""))
 
 
@@ -3171,16 +3192,30 @@ class SpedDocument:
         unid_0200 = {(r.valor(i_cod2) or "").strip():
                      (r.valor(i_un2) or "").strip()
                      for r in self.registros if r.reg == "0200"}
-        sem_cadastro, vistos_pre = [], set()
+        sem_cadastro, invalidos, vistos_pre = [], [], set()
         for k, ln in enumerate(linhas, 1):
             cod = _texto_planilha(ln.get("cod_item"))
             if not cod or cod in vistos_pre:
                 continue
             vistos_pre.add(cod)
+            unid = _texto_planilha(ln.get("unid"))
+            if len(unid) > 6:
+                invalidos.append((ln.get("_linha", k), cod, "unidade", unid))
+            if cod not in unid_0200 and criar_0200:
+                tipo = _valor_0200("tipo_item", ln)
+                if tipo and tipo not in TIPOS_ITEM_0200:
+                    invalidos.append((ln.get("_linha", k), cod,
+                                      "tipo do item", tipo))
+                cest = _valor_0200("cest", ln)
+                if cest and not re.fullmatch(r"\d{7}",
+                                             re.sub(r"[.\s]", "", cest)):
+                    invalidos.append((ln.get("_linha", k), cod, "CEST", cest))
             if cod not in unid_0200 and criar_0200:
                 falta = self.falta_no_cadastro(ln)
                 if falta:
                     sem_cadastro.append((ln.get("_linha", k), cod, falta))
+        if invalidos:
+            raise CadastroInvalido(invalidos)
         if sem_cadastro:
             raise ItensSemCadastro(sem_cadastro)
 
@@ -4536,12 +4571,10 @@ class SpedDocument:
         else:
             r.ordem = (self.registros[-1].ordem + 1) if self.registros else 0
 
-        if pai is not None:
-            pai.filhos.append(r)
-            pai.filhos.sort(key=lambda x: x.ordem)
-        else:
-            self.raizes.append(r)
-            self.raizes.sort(key=lambda x: x.ordem)
+        # os irmãos já estão em ordem: achar o lugar, em vez de reordenar
+        # todos a cada inserção (45 mil itens de inventário levavam 80 s)
+        bisect.insort(pai.filhos if pai is not None else self.raizes, r,
+                      key=lambda x: x.ordem)
         self.registros.append(r)
         if self._lote is None:
             self._reordenar()

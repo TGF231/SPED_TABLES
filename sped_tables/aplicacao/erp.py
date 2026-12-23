@@ -20,7 +20,12 @@ __all__ = ["ErroDeBanco"]
 
 
 def carregar():
-    return sistemas_erp.carregar()
+    """A configuração do disco, com o mapeamento da tabela crua do E-Trade já
+    trocado pela consulta pronta (vai para o disco no próximo `salvar`)."""
+    cfg = sistemas_erp.carregar()
+    for sistema in cfg.sistemas.values():
+        etrade.corrigir_tabelas_cruas(sistema)
+    return cfg
 
 
 def salvar(cfg):

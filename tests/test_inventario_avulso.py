@@ -96,6 +96,33 @@ class TestInventarioAvulso(unittest.TestCase):
             [r.valor(i_cod) for r in doc.registros if r.reg == "H010"],
             [ln["cod_item"] for ln in linhas])
 
+    def test_valor_que_o_0200_nao_aceita_recusa_sem_mexer(self):
+        from sped_tables.dominio.sped_model import CadastroInvalido
+        doc = SpedDocument.de_texto(icms_basico().texto())
+        antes = doc.gerar_texto()
+        base = {"cod_item": "NOVO", "descr_item": "X", "unid": "UN",
+                "qtd": "1", "vl_item": "1"}
+        for campo, valor in (("unid", "A808C649-C097-489E"),
+                             ("tipo_item", "N"), ("cest", "9A7C9BA2-6478")):
+            with self.subTest(campo=campo):
+                with self.assertRaises(CadastroInvalido) as ctx:
+                    doc.importar_inventario_h010(
+                        [dict(base, **{campo: valor})], "30112026")
+                self.assertIn(valor, str(ctx.exception))
+                self.assertEqual(doc.gerar_texto(), antes)
+
+    def test_irmaos_ficam_na_ordem_sem_reordenar_tudo(self):
+        doc = SpedDocument.de_texto(icms_basico().texto())
+        doc.importar_inventario_h010(
+            [{"cod_item": "N%d" % i, "descr_item": "X", "unid": "UN",
+              "qtd": "1", "vl_item": "1"} for i in range(300)], "30112026")
+        for r in doc.registros:
+            ordens = [f.ordem for f in r.filhos]
+            self.assertEqual(ordens, sorted(ordens))
+        self.assertEqual([r.campos[1] for r in doc.registros
+                          if r.reg == "H010"],
+                         ["N%d" % i for i in range(300)])
+
     def test_conferencia_aponta_sem_cadastro(self):
         c = _doc().conferir_itens_inventario(
             [{"cod_item": "P1", "qtd": "1"}, {"cod_item": "X9", "qtd": "1"}])

@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.1.0-dev.58] — 2026-12-23
+
+### Corrigido
+
+- **Unidade, CEST e tipo do item errados no cadastro lido do E-Trade.** O
+  perfil montado por *Sugerir pelo nome* lia a tabela de produtos direto, e
+  o 0190, o 0200 e o H010 recebiam o identificador interno da unidade e do
+  CEST, e o `N` da coluna `Tipo`. Esse mapeamento é trocado sozinho pela
+  consulta pronta, que traz a sigla e o código. Se a conexão não disser a
+  filial, o programa a acha de novo pelo CNPJ.
+- **A importação do inventário não congela mais a tela.** Cada item novo
+  reordenava todos os outros: 45 mil itens levavam 81 s e levam 0,8 s.
+
+### Alterado
+
+- Identificador interno (GUID) no lugar de um valor é recusado na leitura de
+  qualquer sistema, dizendo a coluna. A importação do inventário recusa, sem
+  mexer no arquivo, unidade com mais de 6 caracteres e, no item novo, CEST ou
+  tipo do item que o 0200 não aceita.
+
 ## [1.1.0-dev.57] — 2026-12-23
 
 ### Corrigido

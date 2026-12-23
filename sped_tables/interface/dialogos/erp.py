@@ -74,7 +74,7 @@ def escolher_conexao(pai, doc, entidade, titulo, opcional=False):
     cnpj = dados_do_arquivo(doc)[0] if doc is not None else ""
     cfg = caso.carregar()
     candidatas = [c for c in caso.conexoes_da_empresa(cfg, cnpj, entidade)
-                  if not _sem_filial(c)]
+                  if not _sem_filial(cfg, c)]
     if not candidatas:
         if opcional and not cfg.da_empresa(cnpj) and not tem_etrade():
             return None
@@ -89,10 +89,13 @@ def escolher_conexao(pai, doc, entidade, titulo, opcional=False):
     return cfg, candidatas[nomes.index(nome)]
 
 
-def _sem_filial(conexao):
+def _sem_filial(cfg, conexao):
     """A conexão do E-Trade gravada por versão anterior não diz a filial:
     vale como não ligada, senão leria os dados de outra empresa."""
-    return conexao.sistema == etrade.IDENT and not conexao.empresa
+    sistema = cfg.sistema_da(conexao)
+    return not conexao.empresa and (
+        conexao.sistema == etrade.IDENT
+        or (sistema is not None and etrade.precisa_de_filial(sistema)))
 
 
 def _pelo_etrade(pai, cfg, cnpj, entidade, titulo):
@@ -434,7 +437,7 @@ class DialogoSistemasERP(QDialog):
         abrir a tela, a que a empresa já tem."""
         con = conectada or next(
             (c for c in self.cfg.da_empresa(self._cnpj())
-             if c.sistema == etrade.IDENT and not _sem_filial(c)), None)
+             if c.sistema == etrade.IDENT and not _sem_filial(self.cfg, c)), None)
         if con is None:
             self.lbl_etrade.setText("Ainda não conectado.")
             definir_papel(self.lbl_etrade, "dica")
