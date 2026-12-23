@@ -525,7 +525,11 @@ alterado, e fechá-lo perdia tudo sem perguntar
   na **pilha da guarda** (`segurar`/`soltar`): só o cartão de cima recebe
   mouse, teclado e atalho, e o foco não sai dele — sem isso o Ctrl+O
   abria outro arquivo com a pergunta sem resposta, e uma pergunta aberta
-  durante o andamento ficava surda. **Quem mostra um `Progresso` fecha em
+  durante o andamento ficava surda. **O filtro deixa passar o que vai à
+  `QWindow`** (o clique de verdade chega primeiro a ela e só depois ao
+  widget; barrá-lo deixava o cartão surdo), e teste de clique passa pela
+  `windowHandle()`: `click()` pula essa passagem. A barra de título vale
+  com a guarda, e o `closeEvent` cancela a pergunta antes de sair. **Quem mostra um `Progresso` fecha em
   `finally`**: a guarda que sobra deixa o programa sem mouse e teclado.
   Sem janela nenhuma (a partida do programa), cai na caixa do Windows.
 - **`informar(pai, titulo, texto, proximos=())`** é o aviso de resultado:

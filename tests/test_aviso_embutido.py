@@ -6,6 +6,7 @@ import unittest
 
 from PyQt6.QtCore import QEvent, Qt, QTimer
 from PyQt6.QtGui import QKeyEvent
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QMainWindow,
                              QPushButton, QVBoxLayout, QWidget)
 
@@ -203,6 +204,74 @@ class TestAvisoEmbutido(unittest.TestCase):
         QTest.keyClick(self.vizinho, Qt.Key.Key_O,
                        Qt.KeyboardModifier.ControlModifier)
         self.assertEqual(disparos, [1])
+
+    def _clicar_pela_janela(self, w):
+        """O clique como o Windows o entrega: à `QWindow`, que o repassa
+        ao widget. `w.click()` e `QTest` no widget pulam essa passagem."""
+        QTest.mouseClick(self.janela.windowHandle(), Qt.MouseButton.LeftButton,
+                         Qt.KeyboardModifier.NoModifier,
+                         w.mapTo(self.janela, w.rect().center()))
+
+    def test_clique_de_verdade_chega_ao_cartao(self):
+        from sped_tables.interface import aviso_embutido as ae
+        surdo, fora = [], []
+        self.vizinho.clicked.connect(lambda: fora.append(1))
+
+        def clicar(rotulo):
+            topo = ae._PILHA[-1]
+            self._clicar_pela_janela(self.vizinho)      # segue barrado
+            self._clicar_pela_janela(next(
+                b for b in topo.findChildren(QPushButton)
+                if b.text() == rotulo))
+            limite.start()
+
+        # o que sobra de um `singleShot` responderia à pergunta do teste
+        # seguinte: este para junto com o teste
+        limite = QTimer(self.janela)
+        limite.setSingleShot(True)
+        limite.setInterval(200)
+        limite.timeout.connect(
+            lambda: ae._PILHA and (surdo.append(1), ae.dispensar()))
+        self.addCleanup(limite.stop)
+
+        QTimer.singleShot(50, lambda: clicar("OK"))
+        self.assertEqual(ae.Pergunta.getItem(self.ferramenta, "Filial",
+                                             "Qual?", ["1", "2"]), ("1", True))
+        limite.stop()
+        QTimer.singleShot(50, lambda: clicar("Sim"))
+        self.assertEqual(self.Caixa.question(self.ferramenta, "a", "b"),
+                         self.Caixa.StandardButton.Yes)
+        self.assertEqual((surdo, fora), ([], []))
+
+    def test_barra_de_titulo_vale_com_pergunta_aberta(self):
+        from sped_tables.interface import aviso_embutido as ae
+        from sped_tables.interface.barra_titulo import BarraTitulo
+        barra = BarraTitulo(self.janela)
+        self.janela.setMenuWidget(barra)
+        QApplication.processEvents()
+        cliques = []
+        barra.botoes[0].clicked.disconnect()
+        barra.botoes[0].clicked.connect(lambda: cliques.append(1))
+
+        def clicar():
+            self._clicar_pela_janela(barra.botoes[0])
+            ae.dispensar()
+        QTimer.singleShot(50, clicar)
+        self.assertEqual(self.Caixa.question(self.ferramenta, "a", "b"),
+                         self.Caixa.StandardButton.No)
+        self.assertEqual(cliques, [1])
+
+    def test_fechar_a_janela_cancela_a_pergunta_antes(self):
+        from sped_tables.interface import aviso_embutido as ae
+        from sped_tables.interface.janela import JanelaPrincipal
+        j = JanelaPrincipal()
+        j.show()
+        self.addCleanup(j.close)
+        QTimer.singleShot(50, j.close)
+        self.assertEqual(ae.Pergunta.getItem(j, "Filial", "Qual?", ["1"]),
+                         ("", False))
+        QTest.qWait(50)
+        self.assertFalse(j.isVisible())
 
     def test_pergunta_durante_o_andamento_responde(self):
         """Pergunta aberta com a barra de andamento à vista: o cartão de

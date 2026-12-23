@@ -27,6 +27,7 @@ linha (`Pergunta.getItem` / `getText`, no lugar da `QInputDialog`).
 
 from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer
+from PyQt6.QtGui import QWindow
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QFrame, QHBoxLayout, QInputDialog, QLabel,
     QMainWindow, QMessageBox, QProgressBar, QProgressDialog, QPushButton,
@@ -34,6 +35,7 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.interface import tema_tokens as megui
+from sped_tables.interface.barra_titulo import BarraTitulo
 
 E = megui.ESPACO
 LARGURA_MAX = 560          # o cartão do aviso não passa disto
@@ -333,11 +335,16 @@ class Caixa(QFrame):
                 veu.hide()
                 veu.deleteLater()
 
+    def dispensar(self):
+        saida = self._botao_de_saida()
+        if saida is None:
+            return False
+        self._responder(saida)
+        return True
+
     def tecla(self, evento):
         if evento.key() == Qt.Key.Key_Escape:
-            saida = self._botao_de_saida()
-            if saida is not None:
-                self._responder(saida)
+            self.dispensar()
             return True
         if evento.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             foco = QApplication.focusWidget()
@@ -404,7 +411,8 @@ _ENTRADA = {QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
             QEvent.Type.MouseButtonDblClick, QEvent.Type.KeyPress,
             QEvent.Type.KeyRelease, QEvent.Type.Wheel,
             QEvent.Type.Shortcut, QEvent.Type.ShortcutOverride}
-_TECLAS = {QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride}
+_MOUSE = {QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
+          QEvent.Type.MouseButtonDblClick}
 
 
 def _dentro(cartao, w):
@@ -412,6 +420,14 @@ def _dentro(cartao, w):
     dele (a lista de uma caixa de escolha é uma janela à parte)."""
     while w is not None:
         if w is cartao:
+            return True
+        w = w.parentWidget()
+    return False
+
+
+def _na_barra_de_titulo(w):
+    while isinstance(w, QWidget):
+        if isinstance(w, BarraTitulo):
             return True
         w = w.parentWidget()
     return False
@@ -425,7 +441,15 @@ class _Guarda(QObject):
     surda, porque o filtro do andamento engolia os cliques dela.
 
     Os cartões formam uma pilha (`_PILHA`): o de cima é o que responde; a
-    tecla dirigida para fora dele vai para a `tecla()` dele (Esc, Enter)."""
+    tecla dirigida para fora dele vai para a `tecla()` dele (Esc, Enter).
+
+    O clique e a tecla de verdade passam pelo filtro **duas vezes**: o
+    Windows os entrega à `QWindow`, e é ela que os repassa ao widget. A
+    primeira passagem não diz a quem o evento vai: barrá-la deixava surdo o
+    próprio cartão. Quem decide é a segunda, a do widget.
+
+    Os botões da barra de título (minimizar, maximizar, fechar) são da
+    janela, não do conteúdo, e continuam valendo (ver `dispensar`)."""
 
     def eventFilter(self, obj, evento):
         if not _PILHA:
@@ -440,7 +464,11 @@ class _Guarda(QObject):
             return False
         if tipo not in _ENTRADA:
             return False
+        if isinstance(obj, QWindow):
+            return False
         if isinstance(obj, QWidget) and _dentro(topo, obj):
+            return False
+        if tipo in _MOUSE and _na_barra_de_titulo(obj):
             return False
         if tipo == QEvent.Type.KeyPress and not evento.isAutoRepeat():
             topo.tecla(evento)
@@ -481,6 +509,18 @@ def soltar(cartao):
         _PILHA.remove(cartao)
     if not _PILHA and _GUARDA:
         QApplication.instance().removeEventFilter(_GUARDA.pop())
+
+
+def esperando():
+    """Há pergunta ou andamento segurando a janela?"""
+    return bool(_PILHA)
+
+
+def dispensar():
+    """Responde ao cartão de cima como quem cancela. Devolve se quem fecha
+    a janela pode tentar de novo: o andamento só recebe o pedido de
+    cancelar, e a pergunta sem saída precisa de resposta."""
+    return _PILHA[-1].dispensar()
 
 
 # ================================================================ andamento
@@ -597,6 +637,10 @@ class Progresso(QFrame):
     def altura_para(self, largura):
         return self.layout().totalHeightForWidth(largura)
 
+    def dispensar(self):
+        self.cancelar()
+        return False
+
     def tecla(self, evento):
         if evento.key() == Qt.Key.Key_Escape:
             self.cancelar()
@@ -626,6 +670,10 @@ class _CartaoDialogo(QFrame):
     def altura_para(self, largura):
         alt = self.layout().totalHeightForWidth(largura)
         return alt if alt > 0 else self.layout().totalSizeHint().height()
+
+    def dispensar(self):
+        self.dlg.reject()
+        return True
 
     def tecla(self, evento):
         return False

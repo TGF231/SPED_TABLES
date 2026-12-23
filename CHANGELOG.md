@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0-dev.57] — 2026-12-23
+
+### Corrigido
+
+- **Os botões voltaram a responder com um aviso ou pergunta na tela.** Com o
+  fundo escurecido, nenhum clique funcionava, nem no próprio aviso: a guarda
+  que segura o resto da janela barrava o clique antes de ele chegar ao
+  cartão. O mesmo valia para *Cancelar* da barra de andamento.
+- **Minimizar, maximizar e fechar a janela** valem com a pergunta aberta.
+  Fechar cancela a pergunta e depois sai (perguntando das alterações não
+  salvas, como sempre); durante um andamento, pede o cancelamento dele.
+
 ## [1.1.0-dev.56] — 2026-12-23
 
 ### Adicionado

@@ -3,7 +3,7 @@
 
 import os
 
-from PyQt6.QtCore import QEvent, QSize, Qt
+from PyQt6.QtCore import QEvent, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QMenu, QSizePolicy, QStackedWidget, QStatusBar,
@@ -17,6 +17,7 @@ from sped_tables.dominio.sped_model import SpedDocument
 from sped_tables.infra import dados
 from sped_tables.infra import pva
 from sped_tables.interface import acoes
+from sped_tables.interface import aviso_embutido
 from sped_tables.interface import icones
 from sped_tables.interface import janela_custom
 from sped_tables.interface import tema
@@ -712,6 +713,13 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
 
     # ------------------------------------------------------------ fechar
     def closeEvent(self, event):
+        # com pergunta aberta, fechar a cancela primeiro e só depois sai:
+        # sair por baixo dela deixaria o laço de espera sem janela
+        if aviso_embutido.esperando():
+            event.ignore()
+            if aviso_embutido.dispensar():
+                QTimer.singleShot(0, self.close)
+            return
         # mesma pergunta do fechar arquivo: oferecer salvar é melhor que a
         # escolha binária "sair mesmo assim?", que só permitia descartar
         if not self._resolver_alteracoes(
