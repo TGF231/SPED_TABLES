@@ -11,12 +11,14 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.dominio import erp
+from sped_tables.infra.paralelo import Cancelado
 from sped_tables.interface.comum import exportar_csv
 from sped_tables.interface import tema
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import _br, calcular
 from sped_tables.interface.comum import (abrir_janela, arquivo_alterado,
-                                         informar, janela_de)
+                                         em_segundo_plano, informar,
+                                         janela_de)
 from sped_tables.interface.aviso_embutido import Caixa
 
 
@@ -392,8 +394,13 @@ class DialogoImportarInventario(QDialog):
             return
         self.ed_arq.setText(caminho)
         try:
-            (self.cabecalho, self.linhas_brutas,
-             self.numeros_linha) = self._ler(caminho)
+            lido = em_segundo_plano(
+                self, "Planilha", "Lendo a planilha…",
+                lambda _progresso, cancelar: self._ler(caminho, cancelar))
+            self.cabecalho, self.linhas_brutas, self.numeros_linha = lido
+        except Cancelado:
+            self.ed_arq.clear()
+            return
         except Exception as exc:  # noqa: BLE001
             Caixa.critical(self, "Planilha",
                                  "Não foi possível ler:\n%s" % exc)
@@ -513,7 +520,7 @@ class DialogoImportarInventario(QDialog):
                          "data nova." % dia.strftime("%d/%m/%Y"))
 
     @staticmethod
-    def _ler(caminho):
+    def _ler(caminho, cancelar=lambda: False):
         """Devolve (cabecalho, linhas, números das linhas na planilha) da
         primeira aba/arquivo — o número é o que a pessoa vê no Excel, para a
         mensagem de célula inválida apontar o lugar certo."""
@@ -549,6 +556,8 @@ class DialogoImportarInventario(QDialog):
         linhas, numeros = [], []
         cabecalho = []
         for i, row in enumerate(ws.iter_rows(values_only=True)):
+            if i % 500 == 0 and cancelar():
+                raise Cancelado
             if i == 0:
                 cabecalho = [("" if v is None else v) for v in row]
                 continue

@@ -722,6 +722,13 @@ excel; onde deveria ser excel está pouco excel".
   Excel são `QShortcut` da tabela (`selecionar_colunas`, `selecionar_linhas`,
   `saltar`, `limpar_celulas`, `limpar_filtros`); com o editor de célula
   aberto, a tecla é do editor.
+- **A grade só cria a célula que aparece** (`grade.TabelaSobDemanda`,
+  1.1.0-dev.60). Com 45 mil itens, um `QTableWidgetItem` por campo travava a
+  tela a cada aba, pesquisa e troca de tema. `tabela.item()` cria a que
+  faltar: quem percorre a grade inteira (copiar, soma, Ctrl+seta) lê o
+  registro por `_texto`, e quem atualiza o que está à vista usa
+  `ja_criado`. As abas remontadas são descartadas por
+  `janela._esvaziar_abas` — o `clear()` do `QTabWidget` não apaga as páginas.
 - **Fora da edição dos registros, painel.** Tela inicial e Resumo usam
   `comum.cartao()` / `cartao_de_numero()`; tabela só para dado tabular.
   Trocar os widgets de um leiaute: `setParent(None)` **antes** do

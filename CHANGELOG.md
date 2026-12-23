@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0-dev.60] — 2026-12-23
+
+### Corrigido
+
+- **A tela não trava mais com o inventário grande carregado.** A grade
+  criava uma célula para cada campo de cada linha — mais de um milhão, com 45
+  mil itens — a cada bloco aberto, pesquisa, filtro e troca de tema. Agora
+  cria só as que aparecem.
+- As abas substituídas (ao importar, corrigir ou trocar de tema) ficavam na
+  memória, e o programa ia ficando mais lento a cada vez. São descartadas.
+- O painel do assistente podia continuar com o resultado de antes da
+  correção, porque a nova conferência ia para a aba substituída.
+- A planilha do inventário é lida em segundo plano, com botão *Cancelar*.
+
 ## [1.1.0-dev.59] — 2026-12-23
 
 ### Corrigido

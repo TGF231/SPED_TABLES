@@ -54,6 +54,56 @@ class GridDelegate(QStyledItemDelegate):
             QTimer.singleShot(0, go)
 
 
+class TabelaSobDemanda(QTableWidget):
+    """A tabela que só cria a célula quando ela é vista, editada ou pedida
+    por `item()`. Com todas de uma vez, o 0200 de um inventário de 45 mil
+    itens eram 585 mil objetos, refeitos a cada aba, pesquisa, filtro e
+    troca de tema.
+
+    `criar(linha, coluna)` devolve o `QTableWidgetItem` (ou None). Quem
+    percorre a grade inteira lê os registros, não as células."""
+
+    def __init__(self, criar):
+        super().__init__()
+        self._criar = criar
+
+    def item(self, linha, coluna):
+        it = super().item(linha, coluna)
+        if it is None and 0 <= linha < self.rowCount() \
+                and 0 <= coluna < self.columnCount():
+            it = self._criar(linha, coluna)
+            if it is not None:
+                calada = self.blockSignals(True)
+                self.setItem(linha, coluna, it)
+                self.blockSignals(calada)
+        return it
+
+    def ja_criado(self, linha, coluna):
+        """A célula, se já existe — para mudar o texto do que está à vista."""
+        return super().item(linha, coluna)
+
+    def criar_linhas(self, primeira, ultima):
+        for i in range(max(0, primeira), min(ultima, self.rowCount() - 1) + 1):
+            for j in range(self.columnCount()):
+                if super().item(i, j) is None:
+                    self.item(i, j)
+
+    def paintEvent(self, evento):
+        primeira = self.rowAt(0)
+        if primeira >= 0:
+            ultima = self.rowAt(self.viewport().height() - 1)
+            self.criar_linhas(primeira, ultima if ultima >= 0
+                              else self.rowCount() - 1)
+        super().paintEvent(evento)
+
+    def edit(self, indice, *resto):
+        # a célula para onde o Enter desceu pode ainda não ter sido pintada:
+        # o editor abriria vazio
+        if indice.isValid():
+            self.item(indice.row(), indice.column())
+        return super().edit(indice, *resto)
+
+
 # ---------------------------------------------------------------------------
 # Widget Master-Detail (recursivo)
 # ---------------------------------------------------------------------------
@@ -144,6 +194,10 @@ class MasterDetailWidget(QWidget):
                                       (usado ao inserir um novo)
     on_change  : callable | None   -> chamada quando o documento é alterado
     """
+
+    # criadas de saída: são as que medem a largura das colunas (o Qt olha
+    # até mil linhas)
+    LINHAS_DE_SAIDA = 1000
 
     def __init__(self, doc, tipo, provider, pai=None, on_change=None,
                  parent=None, gerenciador=None):
@@ -259,7 +313,7 @@ class MasterDetailWidget(QWidget):
         self.splitter = QSplitter(Qt.Orientation.Vertical)
         layout.addWidget(self.splitter, 1)
 
-        self.tabela = QTableWidget()
+        self.tabela = TabelaSobDemanda(self._criar_celula)
         self.cabecalho = CabecalhoFiltro(self.tabela)
         self.cabecalho.botao.connect(self.abrir_filtro)
         self.tabela.setHorizontalHeader(self.cabecalho)
@@ -421,21 +475,7 @@ class MasterDetailWidget(QWidget):
         self._dicas_do_cabecalho(colunas)
         self.tabela.setRowCount(len(self._visiveis))
 
-        for i, r in enumerate(self._visiveis):
-            for j in range(len(colunas)):
-                item = QTableWidgetItem(r.valor(j))
-                if j == 0:
-                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                    f = item.font()
-                    f.setBold(True)
-                    item.setFont(f)
-                    item.setForeground(QColor(tema.atual().info))
-                    item.setData(Qt.ItemDataRole.UserRole, r.uid)
-                elif j == self._idx_cod_part:
-                    # o cadastro inteiro do participante na dica da célula:
-                    # a grade mostra "10" e ninguém sabe de quem se trata
-                    self._marcar_celula_participante(item)
-                self.tabela.setItem(i, j, item)
+        self.tabela.criar_linhas(0, self.LINHAS_DE_SAIDA - 1)
 
         hdr = self.tabela.horizontalHeader()
         hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -469,6 +509,29 @@ class MasterDetailWidget(QWidget):
         # não deixar uma linha marcada sem querer nas ações em lote.
         if len(self._visiveis) == 1 and self.doc.tem_detalhe(self._visiveis[0]):
             self.tabela.setCurrentCell(0, 0)
+
+    def _criar_celula(self, i, j):
+        r = self._registro_da_linha(i)
+        if r is None:
+            return None
+        item = QTableWidgetItem(r.valor(j))
+        if j == 0:
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            f = item.font()
+            f.setBold(True)
+            item.setFont(f)
+            item.setForeground(QColor(tema.atual().info))
+            item.setData(Qt.ItemDataRole.UserRole, r.uid)
+        elif j == self._idx_cod_part:
+            # o cadastro inteiro do participante na dica da célula: a grade
+            # mostra "10" e ninguém sabe de quem se trata
+            self._marcar_celula_participante(item)
+        return item
+
+    def _texto(self, linha, coluna):
+        """O texto da célula, lido do registro."""
+        r = self._registro_da_linha(linha)
+        return (r.valor(coluna) or "") if r is not None else ""
 
     def _dicas_do_cabecalho(self, colunas):
         """A dica de cada coluna é o que o guia prático e o descritor do
@@ -584,8 +647,7 @@ class MasterDetailWidget(QWidget):
         self._aplicar_valor_em_selecao("")
 
     def _vazia(self, linha, coluna):
-        item = self.tabela.item(linha, coluna)
-        return item is None or not item.text().strip()
+        return not self._texto(linha, coluna).strip()
 
     def destino_do_salto(self, linha, coluna, dl, dc):
         """Onde o Ctrl+seta para, como na planilha: no fim do trecho
@@ -667,11 +729,11 @@ class MasterDetailWidget(QWidget):
     def _resumo_selecao(self):
         """Como no Excel: ao selecionar várias células numéricas, mostra
         soma, média e contagem na barra de status."""
-        itens = self.tabela.selectedItems()
-        if len(itens) < 2:
+        celulas = self.tabela.selectedIndexes()
+        if len(celulas) < 2:
             return
-        nums = [n for n in (_num_celula(it.text()) for it in itens)
-                if n is not None]
+        nums = [n for n in (_num_celula(self._texto(ix.row(), ix.column()))
+                            for ix in celulas) if n is not None]
         if len(nums) < 2:
             return
         janela = self.window()
@@ -808,7 +870,7 @@ class MasterDetailWidget(QWidget):
             if r is None:
                 continue
             self.doc.alterar_campo(r, ix.column(), valor)
-            it = self.tabela.item(ix.row(), ix.column())
+            it = self.tabela.ja_criado(ix.row(), ix.column())
             if it is not None:
                 it.setText(valor)
             mudou = True
@@ -825,11 +887,7 @@ class MasterDetailWidget(QWidget):
         cols = sorted({ix.column() for ix in sel})
         matriz = []
         for lr in linhas:
-            celulas = []
-            for c in cols:
-                it = self.tabela.item(lr, c)
-                celulas.append(it.text() if it is not None else "")
-            matriz.append("\t".join(celulas))
+            matriz.append("\t".join(self._texto(lr, c) for c in cols))
         QApplication.clipboard().setText("\n".join(matriz))
 
     def _colar(self):
@@ -868,7 +926,7 @@ class MasterDetailWidget(QWidget):
                 if r is None:
                     continue
                 self.doc.alterar_campo(r, c, val)
-                it = self.tabela.item(lr, c)
+                it = self.tabela.ja_criado(lr, c)
                 if it is not None:
                     it.setText(val)
                 mudou = True
@@ -890,14 +948,13 @@ class MasterDetailWidget(QWidget):
         for c, rows in por_coluna.items():
             rows.sort()
             topo = rows[0]
-            it_topo = self.tabela.item(topo, c)
-            valor = it_topo.text() if it_topo is not None else ""
+            valor = self._texto(topo, c)
             for lr in rows[1:]:
                 r = self._registro_da_linha(lr)
                 if r is None:
                     continue
                 self.doc.alterar_campo(r, c, valor)
-                it = self.tabela.item(lr, c)
+                it = self.tabela.ja_criado(lr, c)
                 if it is not None:
                     it.setText(valor)
                 mudou = True

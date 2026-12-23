@@ -280,6 +280,14 @@ class PainelAssistente(QWidget):
         self._rediagnosticar = self._rediagnosticar or rediagnosticar
         self._timer.start()
 
+    def cancelar_agenda(self):
+        """Desmarca a atualização agendada e a devolve, para o painel que
+        entra no lugar deste fazê-la: None (não havia) ou se rediagnostica."""
+        if not self._timer.isActive():
+            return None
+        self._timer.stop()
+        return self._rediagnosticar
+
     def _atualizar_agendado(self):
         re, self._rediagnosticar = self._rediagnosticar, False
         self.atualizar(rediagnosticar=re)

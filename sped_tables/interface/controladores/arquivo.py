@@ -93,9 +93,8 @@ class ControladorArquivo:
             return False
 
         self.sessao.fechar()
-        self.tabs_bloco.blockSignals(True)
-        self.tabs_bloco.clear()
-        self.tabs_bloco.blockSignals(False)
+        self._esvaziar_abas()
+        self._conferencia_pendente = None      # era do arquivo que fechou
         self._habilitar_acoes()
         self.setWindowTitle("%s v%s" % (APP_NAME, __version__))
         self.mostrar_editor()          # sem doc, cai na tela inicial

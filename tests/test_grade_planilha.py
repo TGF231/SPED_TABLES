@@ -2,6 +2,7 @@
 """A grade onde tem de ser planilha: filtro e ordenação por coluna (o botão
 do cabeçalho) e os atalhos do Excel."""
 
+import copy
 import unittest
 
 from tests.fabrica import PastaTemporaria, icms_basico
@@ -169,6 +170,68 @@ class TestGradePlanilha(unittest.TestCase):
         self.assertEqual({ix.row() for ix in g.tabela.selectedIndexes()},
                          {0, 1, 2})
         self.assertEqual(g.tabela.currentRow(), 2)
+
+    def test_so_as_celulas_vistas_sao_criadas(self):
+        """Inventário de 45 mil itens: uma célula por campo de cada linha
+        travava a tela a cada aba, pesquisa e troca de tema."""
+        from tests.test_interface import _esperar
+        from sped_tables.interface.grade import MasterDetailWidget
+        doc = self.j.doc
+        modelo = next(r for r in doc.registros if r.reg == "0200")
+        muitos = []
+        for i in range(3000):
+            r = copy.copy(modelo)
+            r.campos = list(modelo.campos)
+            r.set_valor(1, "X%d" % i)
+            muitos.append(r)
+        g = MasterDetailWidget(doc, "0200", lambda: muitos)
+        self.addCleanup(g.deleteLater)
+        t = g.tabela
+        self.assertEqual(t.rowCount(), 3000)
+        self.assertIsNotNone(t.ja_criado(0, 1))
+        self.assertIsNone(t.ja_criado(2500, 1))
+        # quem percorre a grade lê os registros, sem criar célula
+        self.assertEqual(g.destino_do_salto(0, 1, 1, 0), (2999, 1))
+        t.setCurrentCell(2500, 1)
+        g._selecionar_faixas([((2500, 1), (2501, 1))])
+        g._copiar()
+        self.assertEqual(self.app.clipboard().text(), "X2500\nX2501")
+        self.assertIsNone(t.ja_criado(2501, 1))
+        g._aplicar_valor_em_selecao("Z")
+        self.assertEqual(muitos[2501].valor(1), "Z")
+        self.assertEqual(t.item(2501, 1).text(), "Z")
+        # rolar até lá cria o que aparece, e o editor abre com o valor
+        g.resize(900, 500)
+        g.show()
+        t.scrollTo(t.model().index(1500, 1))
+        _esperar()
+        self.assertEqual(t.ja_criado(1500, 1).text(), "X1500")
+        t.setCurrentCell(2900, 1)
+        t.edit(t.model().index(2900, 1))
+        self.assertEqual(t.ja_criado(2900, 1).text(), "X2900")
+        # a coluna REG continua fora da edição, mesmo sem ter sido vista
+        self.assertFalse(t.item(2990, 0).flags()
+                         & Qt.ItemFlag.ItemIsEditable)
+        g.close()
+
+    def test_remontar_as_abas_descarta_as_antigas(self):
+        from PyQt6 import sip
+        from PyQt6.QtCore import QCoreApplication, QEvent
+        antiga = self.g
+        self.j._montar_abas()
+        QCoreApplication.sendPostedEvents(
+            None, QEvent.Type.DeferredDelete.value)
+        self.assertTrue(sip.isdeleted(antiga))
+
+    def test_remontar_as_abas_nao_perde_a_conferencia_agendada(self):
+        for remontar in (self.j._montar_abas, self.j.alternar_tema,
+                         self.j.alternar_tema):
+            self.j._marcar_alterado()
+            remontar()
+            painel = self.j._painel_assistente()
+            self.assertTrue(painel._timer.isActive())
+            self.assertTrue(painel._rediagnosticar)
+            painel.cancelar_agenda()
 
 
 if __name__ == "__main__":

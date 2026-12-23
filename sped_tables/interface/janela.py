@@ -3,7 +3,7 @@
 
 import os
 
-from PyQt6.QtCore import QEvent, QSize, Qt, QTimer
+from PyQt6.QtCore import QCoreApplication, QEvent, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QMenu, QSizePolicy, QStackedWidget, QStatusBar,
@@ -74,6 +74,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         self.sessao = Sessao(
             arquivar=self.modo is None or self.modo.tem_cadastro)
         self._offset_blocos = 0
+        self._conferencia_pendente = None   # ver `_esvaziar_abas`
         self._blocos = []
         # ordem de abas escolhida por arrasto (só durante a sessão)
         self._ger_abas = GerenciadorOrdemAbas()
@@ -485,6 +486,14 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         nova, e o custo é o mesmo de abrir o arquivo.
         """
         tema.definir_escuro(not tema.e_escuro())
+        bloco = self.tabs_bloco.currentIndex()
+        if self.doc is not None and not aviso_embutido.esperando():
+            # as grades vão embora antes da folha nova: vesti-las para
+            # depois jogar fora era a maior parte da espera. Com pergunta
+            # aberta, não: quem perguntou pode ser uma delas
+            for pagina in self._esvaziar_abas():
+                QCoreApplication.sendPostedEvents(
+                    pagina, QEvent.Type.DeferredDelete.value)
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(tema.folha_estilo())
@@ -495,7 +504,6 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         if tela is not None and hasattr(tela, "acervo"):
             tela.acervo.recarregar()     # cores gravadas nos itens
         if self.doc is not None:
-            bloco = self.tabs_bloco.currentIndex()
             self._montar_abas()
             if 0 <= bloco < self.tabs_bloco.count():
                 self.tabs_bloco.setCurrentIndex(bloco)
@@ -641,11 +649,26 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         self.activateWindow()
         return True
 
-    def _montar_abas(self):
-        # reutiliza o QTabWidget central (criado no __init__ ou vindo do .ui)
+    def _esvaziar_abas(self):
+        """Tira as páginas das abas e as descarta. O `clear` sozinho não as
+        apaga: as grades antigas ficavam na memória, uma leva por
+        remontagem, e cada troca de tema as vestia de novo. A conferência
+        que o painel do assistente ainda ia fazer passa para o próximo."""
+        painel = self._painel_assistente()
+        if painel is not None:
+            self._conferencia_pendente = painel.cancelar_agenda()
+        antigas = [self.tabs_bloco.widget(i)
+                   for i in range(self.tabs_bloco.count())]
         self.tabs_bloco.blockSignals(True)
         self.tabs_bloco.clear()
         self.tabs_bloco.blockSignals(False)
+        for pagina in antigas:
+            pagina.deleteLater()
+        return antigas
+
+    def _montar_abas(self):
+        # reutiliza o QTabWidget central (criado no __init__ ou vindo do .ui)
+        self._esvaziar_abas()
 
         nomes_bloco = {
             "0": "0 · Abertura/Identificação", "A": "A · Serviços",
@@ -663,8 +686,11 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         # Sem assistente (Quick Support), o resumo abre o arquivo.
         ids = []
         if self.modo.tem_assistente:
-            self.tabs_bloco.addTab(self._novo_painel_assistente(),
-                                   "Assistente")
+            painel = self._novo_painel_assistente()
+            if self._conferencia_pendente is not None:
+                painel.agendar(self._conferencia_pendente)
+                self._conferencia_pendente = None
+            self.tabs_bloco.addTab(painel, "Assistente")
             ids.append("assistente")
         self.tabs_bloco.addTab(
             ResumoWidget(self.doc, self.caminho), "Resumo")
