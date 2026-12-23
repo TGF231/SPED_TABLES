@@ -31,7 +31,8 @@ _VENDA = 500                                        # a operação do ICMS
 # ganha da genérica (a sem UF nenhuma) mesmo quando não dá alíquota: cair na
 # genérica gravaria 18% num item de ST. Só os CST de final 00 e 20 têm
 # alíquota de débito próprio; regras que discordam entre si e alíquota zero
-# ficam em branco. O `Tipo` do produto não é o TIPO_ITEM do SPED: não é lido.
+# ficam em branco. O TIPO_ITEM é o `TipoMercadoria`, gravado como número (0 é o
+# 00); o `Tipo` do produto é outra coisa.
 _REGRA = ("FROM ClasseImpostoOperacao o "
           "WHERE o.ClasseImposto__Ide = p.ClasseImposto__Ide "
           "AND o.Operacao__Codigo = %d AND o.Status <> -1 AND " % _VENDA)
@@ -46,10 +47,11 @@ _ALIQUOTA = ("(SELECT MIN(o.IcmsPerc) " + _REGRA + "%s "
              "AND (o.IcmsCst LIKE '%%00' OR o.IcmsCst LIKE '%%20') "
              "AND o.IcmsPerc > 0 "
              "HAVING MIN(o.IcmsPerc) = MAX(o.IcmsPerc))")
+_TIPO_ITEM = "p.TipoMercadoria AS tipo_item, "
 _PRODUTOS = (
     "SELECT p.Codigo AS cod_item, p.Nome AS descr_item, u.Codigo AS unid, "
     "p.NCM AS cod_ncm, c.Codigo AS cest, p.Codigo_EAN AS cod_barra, "
-    "p.ExTipi AS ex_ipi, "
+    "p.ExTipi AS ex_ipi, " + _TIPO_ITEM +
     "CASE WHEN EXISTS (SELECT 1 " + _REGRA + _DA_UF + ") "
     "THEN " + _ALIQUOTA % _DA_UF + " "
     "ELSE " + _ALIQUOTA % _GENERICA + " END AS aliq_icms "
@@ -58,7 +60,8 @@ _PRODUTOS = (
     "LEFT JOIN Cest c ON c.Ide = p.CEST "
     "WHERE p.Status <> -1")
 
-# a consulta que a 1.1.0-dev.53 gravava: `completar` a troca pela de cima
+# as consultas que as versões anteriores gravavam (a da 1.1.0-dev.53 e a da
+# dev.56 à dev.58, sem o tipo do item): são trocadas pela de cima
 _COLUNAS_ANTIGAS = ("cod_item", "descr_item", "unid", "cod_ncm", "cest",
                     "cod_barra", "ex_ipi")
 _PRODUTOS_ANTIGA = (
@@ -68,6 +71,7 @@ _PRODUTOS_ANTIGA = (
     "FROM Produto p "
     "LEFT JOIN UnidadeMedida u ON u.Ide = p.Unidade_Venda__Ide "
     "LEFT JOIN Cest c ON c.Ide = p.CEST")
+_PRODUTOS_SEM_TIPO = _PRODUTOS.replace(_TIPO_ITEM, "")
 
 # ------------------------------------------------------------- pessoas
 # Na pessoa física `Inscricao` guarda o RG; a inscrição de produtor fica em
@@ -144,7 +148,8 @@ def perfil():
     """O perfil do E-Trade: produtos, pessoas e o estoque numa data."""
     return erp.Sistema("E-Trade", "sqlserver", {
         "produtos": {"sql": _PRODUTOS,
-                     "colunas": _iguais(*_COLUNAS_ANTIGAS, "aliq_icms")},
+                     "colunas": _iguais(*_COLUNAS_ANTIGAS, "tipo_item",
+                                        "aliq_icms")},
         "participantes": {"sql": _PESSOAS, "colunas": dict(
             _iguais("cod_part", "nome", "cnpj", "ie", "cod_mun", "suframa",
                     "num", "compl", "bairro", "cod_pais"), end="endereco")},
@@ -157,12 +162,9 @@ def completar(sistema):
     """Põe no perfil gravado as entidades que faltam e troca a consulta de
     produtos da versão anterior pela atual. O que a pessoa mudou, ainda que
     uma coluna só, fica. True se mudou alguma coisa."""
-    antigo = erp.Mapeamento(sql=_PRODUTOS_ANTIGA,
-                            colunas=_iguais(*_COLUNAS_ANTIGAS)).para_dict()
-    mudou = False
+    mudou = atualizar(sistema)
     for entidade, novo in perfil().entidades.items():
-        atual = sistema.mapeamento(entidade)
-        if atual.vazio or atual.para_dict() == antigo:
+        if sistema.mapeamento(entidade).vazio:
             sistema.entidades[entidade] = novo
             mudou = True
     return mudou
@@ -178,18 +180,27 @@ def _tabela_crua(sistema, m):
             or (sistema.ident == IDENT and m.colunas.get("cest") == "CEST"))
 
 
-def corrigir_tabelas_cruas(sistema):
-    """Troca pela consulta pronta o mapeamento que lê a tabela crua do
-    E-Trade — o que *Sugerir pelo nome* montava —, em qualquer perfil de SQL
-    Server. True se mudou alguma coisa."""
+def _de_versao_anterior(m):
+    """A consulta pronta de uma versão anterior, sem mudança da pessoa."""
+    return m.para_dict() in [
+        erp.Mapeamento(sql=sql, colunas=_iguais(*colunas)).para_dict()
+        for sql, colunas in (
+            (_PRODUTOS_ANTIGA, _COLUNAS_ANTIGAS),
+            (_PRODUTOS_SEM_TIPO, (*_COLUNAS_ANTIGAS, "aliq_icms")))]
+
+
+def atualizar(sistema):
+    """Troca pela consulta pronta de hoje a de versão anterior e o mapeamento
+    que lê a tabela crua do E-Trade — o que *Sugerir pelo nome* montava —, em
+    qualquer perfil de SQL Server. True se mudou alguma coisa."""
     if sistema.banco != "sqlserver":
         return False
     prontas = perfil().entidades
-    cruas = [e for e, m in sistema.entidades.items()
-             if e in prontas and _tabela_crua(sistema, m)]
-    for entidade in cruas:
+    trocar = [e for e, m in sistema.entidades.items() if e in prontas
+              and (_tabela_crua(sistema, m) or _de_versao_anterior(m))]
+    for entidade in trocar:
         sistema.entidades[entidade] = prontas[entidade]
-    return bool(cruas)
+    return bool(trocar)
 
 
 def precisa_de_filial(sistema):

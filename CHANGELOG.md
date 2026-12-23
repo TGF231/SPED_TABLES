@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0-dev.59] — 2026-12-23
+
+### Corrigido
+
+- **Tipo do item (TIPO_ITEM) em branco no cadastro lido do E-Trade.** Agora
+  vem do *Tipo de mercadoria* do produto (00, 01, 07…), em *Obter produtos* e
+  nos itens novos do inventário. O perfil já gravado se atualiza sozinho.
+
 ## [1.1.0-dev.58] — 2026-12-23
 
 ### Corrigido

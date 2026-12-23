@@ -1101,10 +1101,12 @@ com a senha cifrada pela DPAPI (`infra/segredos.py`).
   produtos, pessoas e estoque, um SELECT cada, com os marcadores
   `:empresa` (a filial) e `:dia_seguinte` trocados por `erp.preencher`. O
   adaptador os põe em `(...) q`: nada de `WITH`, `ORDER BY` nem `DECLARE`.
-  O `Tipo` do produto não é o TIPO_ITEM. Unidade e CEST do produto são
-  GUIDs de outra tabela: perfil que lê a tabela crua é trocado ao carregar
-  (`etrade.corrigir_tabelas_cruas`), e `erp.linhas` recusa GUID como valor. `etrade.completar` põe o que falta
-  no perfil de versão anterior e não toca no que a pessoa mudou.
+  O TIPO_ITEM é o `TipoMercadoria` (número: 0 é o 00), não o `Tipo`.
+  Unidade e CEST do produto são GUIDs de outra tabela, e `erp.linhas` recusa
+  GUID como valor. Ao carregar, `etrade.atualizar` troca o perfil que lê a
+  tabela crua e a consulta de versão anterior: mudou a consulta pronta,
+  acrescente a antiga em `_de_versao_anterior`. `etrade.completar` põe ainda
+  as entidades que faltam. Nenhum dos dois toca no que a pessoa mudou.
 - **A conexão se acha sozinha** (`aplicacao/conexao_etrade.py`): servidor,
   usuário e senha do `ArqID.txt` (`infra/etrade.py`, caminho em
   `config.arqid_etrade()`; senha cifrada pelo E-Trade é recusada); o banco é

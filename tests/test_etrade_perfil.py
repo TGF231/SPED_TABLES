@@ -12,14 +12,16 @@ import unittest
 from sped_tables.aplicacao import erp as caso
 from sped_tables.dominio import erp, etrade
 from sped_tables.infra import bancos, sistemas_erp
-from tests.fabrica import PastaTemporaria
+from sped_tables.dominio.sped_model import SpedDocument
+from tests.fabrica import PastaTemporaria, icms_basico
 
 VAZIO = "00000000-0000-0000-0000-000000000000"
 CUSTO1 = "1D05193A-5045-4592-AA17-E2C1EA4D9260"
 
 _TABELAS = """
 CREATE TABLE Produto (Ide, Codigo, Nome, NCM, ExTipi, Codigo_EAN, CEST,
-    Unidade_Venda__Ide, ClasseImposto__Ide, Tipo, Status, Inativo);
+    Unidade_Venda__Ide, ClasseImposto__Ide, Tipo, Status, Inativo,
+    TipoMercadoria);
 CREATE TABLE UnidadeMedida (Ide, Codigo, Status);
 CREATE TABLE Cest (Ide, Codigo, Status);
 CREATE TABLE Estoque_Atual (Produto__Ide, ProdutoGrade__Ide, Filial, Qtde,
@@ -71,9 +73,10 @@ class _BancoEtrade(unittest.TestCase):
             con.commit()
 
     def produto(self, ide, inativo=0, status=0, classe=VAZIO, cest=VAZIO,
-                unidade="un"):
+                unidade="un", tipo=0):
         self.inserir("Produto", ide, "C" + ide, "NOME " + ide, "21069090",
-                     "", "", cest, unidade, classe, "P", status, inativo)
+                     "", "", cest, unidade, classe, "P", status, inativo,
+                     tipo)
 
     def ler(self, entidade, dia=DIA, empresa="1"):
         self.con.empresa = empresa
@@ -106,7 +109,7 @@ class TestPerfil(unittest.TestCase):
             list(s.mapeamento("estoque").colunas),
             ["cod_item", "qtd", "vl_unit", "vl_item", "unid", "ind_prop",
              "inativo"])
-        self.assertNotIn("tipo_item", s.mapeamento("produtos").colunas)
+        self.assertIn("tipo_item", s.mapeamento("produtos").colunas)
 
     def test_monta_o_sql_do_sql_server(self):
         q = erp.consulta(etrade.perfil(), "produtos", "2")
@@ -185,6 +188,16 @@ class TestCompletar(unittest.TestCase):
         self.assertEqual(s.para_dict(), etrade.perfil().para_dict())
         self.assertFalse(etrade.completar(s))
 
+    def test_consulta_sem_o_tipo_do_item_e_atualizada(self):
+        sql = etrade._PRODUTOS_SEM_TIPO
+        self.assertNotIn("TipoMercadoria", sql)
+        s = erp.Sistema("E-Trade", "sqlserver", {"produtos": {
+            "sql": sql, "colunas": {k: k for k in (
+                *self.ANTIGO["colunas"], "aliq_icms")}}}, etrade.IDENT)
+        self.assertTrue(etrade.atualizar(s))
+        self.assertIn("tipo_item", s.mapeamento("produtos").colunas)
+        self.assertFalse(etrade.atualizar(s))
+
     def test_consulta_antiga_com_coluna_tirada_e_da_pessoa(self):
         colunas = dict(self.ANTIGO["colunas"])
         del colunas["ex_ipi"]
@@ -214,17 +227,17 @@ class TestTabelaCrua(unittest.TestCase):
                     s = self._sistema(ident, tabela)
                     self.assertEqual(s.mapeamento("produtos").colunas["unid"],
                                      "Unidade_Venda__Ide")
-                    self.assertTrue(etrade.corrigir_tabelas_cruas(s))
+                    self.assertTrue(etrade.atualizar(s))
                     self.assertEqual(
                         s.mapeamento("produtos").para_dict(),
                         etrade.perfil().mapeamento("produtos").para_dict())
                     self.assertTrue(etrade.precisa_de_filial(s))
-                    self.assertFalse(etrade.corrigir_tabelas_cruas(s))
+                    self.assertFalse(etrade.atualizar(s))
 
     def test_outro_banco_ou_tabela_fica(self):
         for s in (self._sistema("x", "PRODUTOS"),
                   self._sistema("x", banco="mysql")):
-            self.assertFalse(etrade.corrigir_tabelas_cruas(s))
+            self.assertFalse(etrade.atualizar(s))
 
     def test_guid_nunca_passa_por_valor(self):
         guid = "A808C649-C097-489E-AEC3-BD2B181E68FB"
@@ -458,6 +471,22 @@ class TestProdutos(_BancoEtrade):
             {"descr_item": "NOME a", "unid": "UN", "cest": "0200420",
              "cod_ncm": "21069090", "aliq_icms": None})
         self.assertIsNone(linhas["Cb"]["unid"])
+
+    def test_tipo_da_mercadoria_vira_o_tipo_item_do_0200(self):
+        for ide, tipo in (("a", 0), ("b", 7), ("c", 10), ("d", 99)):
+            self.produto(ide, tipo=tipo)
+        doc = SpedDocument.de_texto(icms_basico().texto())
+        linhas = caso.completar_inventario(
+            self.cfg, self.con,
+            [{"cod_item": "C" + i, "qtd": 1, "vl_item": 1} for i in "abcd"],
+            doc.codigos_0200())
+        doc.importar_inventario_h010(linhas, "30112026")
+        i_cod, i_tipo = (doc._ix("0200", c) for c in ("COD_ITEM",
+                                                      "TIPO_ITEM"))
+        tipos = {r.valor(i_cod): r.valor(i_tipo) for r in doc.registros
+                 if r.reg == "0200"}
+        self.assertEqual([tipos["C" + i] for i in "abcd"],
+                         ["00", "07", "10", "99"])
 
     def test_a_regra_da_uf_ganha_da_generica(self):
         self.regra("g", "k", "000", 18)
