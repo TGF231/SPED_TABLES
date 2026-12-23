@@ -12,6 +12,7 @@ from sped_tables.dominio import memoria_itens as mi
 from sped_tables.dominio.sped_model import SpedDocument
 from sped_tables.infra import memoria as memoria_infra
 from tests.fabrica import CNPJ_TESTE, PastaTemporaria, icms_basico, nfe_xml
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 def _grava(pasta, nome, texto):
@@ -150,7 +151,7 @@ if __name__ == "__main__":
 
 
 try:
-    from PyQt6.QtWidgets import QDialog, QFileDialog, QMessageBox
+    from PyQt6.QtWidgets import QDialog, QFileDialog
     TEM_QT = True
 except ImportError:                                  # pragma: no cover
     TEM_QT = False
@@ -171,7 +172,7 @@ class TestTela(_ComPasta):
 
         def anota(*a, **k):
             self.mensagens.append(a[1:3])
-        self._caixas = [mock.patch.object(QMessageBox, nome,
+        self._caixas = [mock.patch.object(Caixa, nome,
                                           staticmethod(anota))
                         for nome in ("warning", "information", "critical",
                                      "question")]
@@ -225,7 +226,7 @@ class TestTela(_ComPasta):
         destino = os.path.join(self.pasta, "gerado.txt")
         with mock.patch.object(QFileDialog, "getSaveFileName",
                                staticmethod(lambda *a, **k: (destino, ""))), \
-                mock.patch.object(QMessageBox, "exec", lambda self: 0):
+                mock.patch.object(Caixa, "exec", lambda self: 0):
             dlg._salvar("ICMS")
         doc = SpedDocument.carregar(destino)
         c170 = next(r for r in doc.registros if r.reg == "C170")

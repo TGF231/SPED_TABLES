@@ -10,25 +10,30 @@ cada tinta (`ink`, `ink_2`, `ink_3`) passa 4,5:1 sobre todo fundo,
 `accent`. Valor que falte vai para o JSON do MegUI, não para cá.
 
 O que o MegUI ainda não declara e o programa precisa fica em `_EXTENSAO`,
-nominalmente, até entrar no JSON: o limite de campo, o acento como texto, o
-texto sobre o erro e o fundo de campo com erro, e o `produto` (nome do
-produto no topo das grades C170).
+nominalmente, até entrar no JSON: o texto sobre o erro e o fundo de campo
+com erro, o `produto` (nome do produto no topo das grades C170), o roxo da
+etapa pulada e o véu do aviso embutido.
 
-O uso de cada token é um contrato:
+O uso de cada token é um contrato (MegUI 3, 1.1.0-dev.53):
 
-* limite de campo é `field_border` (>= 3:1), nunca `border_2`, que é
-  decorativo — mas o campo de uma linha só o mostra no hover: em repouso
-  ele é um preenchimento (`surface_2`), como no Figma UI3 (1.1.0-dev.25,
-  decisão da pessoa, que aceitou perder o contorno em repouso);
-* foco, seleção e caixa marcada são marcados com `accent_linha`: no tema
-  escuro o `accent` é um preenchimento (botão, caixa marcada) e quase some
-  como linha contra o fundo;
-* aba ativa é uma pílula: fundo `border` + peso 700, sem linha de acento;
-* botão secundário é só contorno; o preenchimento é da ação primária;
-* seleção tem **dois** sinais: o fundo `accent_soft` e a linha de acento —
-  o fundo sozinho tem contraste ~1,2:1 e não basta;
-* acento e erro são dois vermelhos: erro vai sempre com ícone e texto;
-* só os pesos 400 e 700; nenhuma animação decorativa.
+* camadas por tom, sem linha de 1 px entre elas: moldura (`bg`: barra de
+  título, barra de ações, faixa de abas, rodapé), painel (`surface`),
+  cartão (`surface_2`: cartão, seção, grade, lista) e campo (`sunken`);
+* dois raios: 8 px nos controles (botão, aba, campo) e 12 px nos cartões,
+  painéis, menus e diálogos; marca pequena (caixa de marcar, etiqueta) 6 px.
+  Sem pílula;
+* botão é preenchido pelo texto a 14% (`tom`), sem contorno, peso 600; a
+  cor cheia é só da ação primária — o único acento da tela;
+* foco, seleção e caixa marcada usam `accent_linha`: no tema escuro o
+  `accent` é um preenchimento e some como linha contra o fundo;
+* campo é preenchimento (`sunken`) sem contorno em repouso; `border_2` no
+  hover e o anel de 1 px no foco;
+* aba da janela é aba de navegador (a ativa tem o tom do painel e se funde
+  a ele); aba interna é aba de planilha (a ativa é uma marca de fundo);
+* seleção é `accent_soft` com o texto preservado;
+* acento e erro se separam por luminosidade: erro vai sempre com texto;
+* três pesos (400, 600, 700); movimento só responde a uma ação — nada se
+  move no hover.
 
 O que este aplicativo tem de próprio é ser lido em **grades**: a linha
 divisória precisa ser discreta para não competir com o número, e visível o
@@ -57,43 +62,39 @@ FONT_MONO = megui.FONT_MONO.replace(
 @dataclass(frozen=True)
 class Paleta:
     nome: str
-    bg: str               # fundo da janela
-    surface: str          # painéis, campos e fundo das grades
-    surface_2: str        # faixas, cabeçalhos, barra de título e rodapé
-    sunken: str           # fundo de listas e campos rebaixados
-    linha_alt: str        # linha alternada da grade (decorativo)
+    bg: str               # moldura: janela, barras, faixa de abas, rodapé
+    surface: str          # painel: o conteúdo, a aba ativa, o diálogo
+    surface_2: str        # cartão: cartão, seção, grade, lista
+    sunken: str           # campo: campo, busca, lista de escolha
+    linha_alt: str        # linha alternada da grade
     somente_leitura: str  # célula derivada, não editável
     ink: str              # texto principal
-    ink_2: str            # texto secundário
-    ink_3: str            # desabilitado, placeholder (passa 4,5:1 no MegUI)
+    ink_2: str            # texto secundário (tinta mínima para dado)
+    ink_3: str            # dica, rótulo, desabilitado
     border: str           # linha de grade e divisórias
-    border_2: str         # contorno decorativo; NÃO é limite de campo
-    field_border: str     # limite de campo/controle (>= 3:1)
-    accent: str           # preenchimento: ação primária, caixa marcada
+    border_2: str         # hover de campo, contorno de caixa de marcar
+    accent: str           # preenchimento: só a ação primária
     accent_hover: str     # hover do acento (texto branco por cima)
-    accent_linha: str     # marca de acento: foco, aba ativa, seleção (>= 3:1)
-    accent_soft: str      # fundo de seleção (sempre com a linha de acento)
+    accent_linha: str     # acento como linha ou marca: foco, seleção (>= 3:1)
+    accent_soft: str      # fundo de seleção
     on_accent: str        # texto sobre o acento
-    accent_text: str      # acento como texto ou link (>= 4,5:1)
-    focus: str            # borda de foco: é a accent_linha
     ok: str               # confere / sem divergência
     warn: str             # atenção / sem regra cadastrada
     bad: str              # divergência / erro
     on_bad: str           # texto sobre bad
     bad_soft: str         # fundo de campo com erro
-    info: str             # chave estrutural (coluna REG), links neutros
-    inverse_surface: str  # fundo de tooltip
-    on_inverse_surface: str
+    info: str             # chave estrutural (coluna REG), links
     produto: str          # nome do produto no topo das grades C170
     pulado: str           # etapa pulada do assistente (roxo)
+    veu: str              # fundo translúcido do aviso embutido
 
 
 # O que o MegUI ainda não declara (ver o topo): candidatos ao JSON.
 _EXTENSAO = {
-    "claro": dict(field_border="#748AA0", accent_text="#7D0E0E",
-                  on_bad="#FFFFFF", bad_soft="#FCE8E6", produto="#2E7D32", pulado="#6A1B9A"),
-    "escuro": dict(field_border="#5F768E", accent_text="#E0716D",
-                   on_bad="#1A0505", bad_soft="#3A1414", produto="#86EFAC", pulado="#CE93D8"),
+    "claro": dict(on_bad="#FFFFFF", bad_soft="#FCE8E6", produto="#2E7D32",
+                  pulado="#6A1B9A", veu="rgba(30, 31, 33, 0.32)"),
+    "escuro": dict(on_bad="#1A0505", bad_soft="#3A1414", produto="#86EFAC",
+                   pulado="#CE93D8", veu="rgba(1, 4, 4, 0.55)"),
 }
 
 
@@ -105,15 +106,37 @@ def _de_megui(m):
         ink_3=m.ink3, border=m.border, border_2=m.border2,
         accent=m.accent, accent_hover=m.accent_hover,
         accent_linha=m.accent_linha, accent_soft=m.accent_soft,
-        on_accent=m.on_accent, focus=m.accent_linha, ok=m.ok, warn=m.warn,
-        bad=m.bad, info=m.info, inverse_surface=m.ink,
-        on_inverse_surface=m.surface, **_EXTENSAO[m.nome])
+        on_accent=m.on_accent, ok=m.ok, warn=m.warn, bad=m.bad, info=m.info,
+        **_EXTENSAO[m.nome])
 
 
-# MegUI 2.0: cartão 12, campo 8, marca pequena 6 (`RAIO`) e pílula no que
-# se clica (raio = metade da altura, calculado com a densidade)
+# MegUI 3: 8 nos controles (`RAIO`), 12 nos cartões; a marca pequena (caixa
+# de marcar, etiqueta) usa 6 — a metade do cartão, o piso dos cantos
+# concêntricos
+RAIO = megui.RAIO
 RAIO_CARTAO = megui.RAIOS["cartao"]
 RAIO_CAMPO = megui.RAIOS["campo"]
+RAIO_MARCA = RAIO_CARTAO // 2
+# porcentagem do texto no fundo do botão e da etiqueta (MegUI: `tomBotao`);
+# hover e pressionado sobem 8 pontos, desabilitado fica em 6
+TOM_BOTAO = megui.ELEVACAO["tomBotao"]
+
+
+def tom(hexa, pct):
+    """`hexa` com `pct`% de opacidade, em rgba() para o QSS: o fundo de
+    botão e etiqueta por tom, que acompanha qualquer camada."""
+    h = hexa.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return "rgba(%d, %d, %d, %.2f)" % (r, g, b, pct / 100)
+
+
+def mistura(fundo, tinta, pct):
+    """`tinta` a `pct`% sobre `fundo`, já misturada, em hex: o tom de hover
+    de um quadro (o QSS não sobrepõe rgba ao fundo do próprio widget)."""
+    a = [int(fundo.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    b = [int(tinta.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#%02X%02X%02X" % tuple(
+        round(x + (y - x) * pct / 100) for x, y in zip(a, b))
 
 CLARO = _de_megui(megui.CLARO)
 ESCURO = _de_megui(megui.ESCURO)
@@ -125,8 +148,8 @@ ESCURO = _de_megui(megui.ESCURO)
 # cor e borda seguem iguais nas duas. Pares (y, x) em chaves da escala de
 # espaço.
 DENSIDADES = megui.DENSIDADES
-_PADDINGS = {"celula": ("meio", "1"), "cabecalho": ("1", "2"),
-             "aba": ("1", "3"), "botao": ("1", "3"), "campo": ("1", "2")}
+# recuo horizontal do campo, na escala de espaço
+_RECUO_CAMPO = "3"
 _densidade = "normal"
 _ativa = CLARO
 
@@ -168,234 +191,276 @@ def recuo_do_campo():
     """Distância, em px, da borda do campo ao texto: o recuo horizontal do
     QSS mais a borda de 1 px. É o que `estilo.EstiloDoPrograma` repõe no
     campo numérico, onde o Qt ignora o recuo horizontal da folha."""
-    return _esp(_PADDINGS["campo"][1], _densidade) + 1
-
-
-def _pad(yx, menos=0):
-    y, x = yx
-    return "%dpx %dpx" % (max(y - menos, 0), max(x - menos, 0))
+    return _esp(_RECUO_CAMPO, _densidade) + 1
 
 
 _QSS = Template("""
+/* sem fundo na regra geral: com ele o Qt pinta todo QWidget de contêiner
+   (WA_StyledBackground) e a moldura aparece por cima do painel. Quem é
+   camada declara a sua: a janela, a barra, o painel, o cartão, o campo */
 QWidget {
-    background: $bg;
     color: $ink;
     font-family: $font_ui;
     font-size: ${fonte}px;
 }
-QMainWindow, QDialog { background: $bg; }
-/* subjanela com a barra própria: sem a moldura do Windows, a borda é que a
-   separa da janela de trás — no limite de campo, visível nos dois temas */
-QDialog[emoldurado="true"] { border: 1px solid $field_border; }
+QMainWindow, QDialog, QMessageBox { background: $bg; }
+/* quadro sem papel (contêiner, pilha, divisória de layout) não é camada:
+   deixa ver a de baixo. Grade, lista e cartão declaram a sua adiante */
+QFrame { background: transparent; }
+/* ferramenta embutida (comum.abrir_janela): o diálogo vira parte do
+   painel e não pinta a moldura por cima dele */
+QDialog[embutido="true"] { background: transparent; }
+/* subjanela com a barra própria: sem a moldura do Windows, um contorno de
+   1 px a separa da janela de trás (é o que flutua) */
+QDialog[emoldurado="true"] { border: 1px solid $border_2; }
 
 /* ------------------------------------------------- barra de título
-   A janela continua nativa (ver janela_custom): a faixa só desenha. Os
-   botões têm fundo próprio no hover para dar retorno de clique, já que o
-   resto da barra é área de arrasto do Windows. */
-QWidget#barraTitulo { background: $surface_2; }
-/* na janela principal a barra de ações vem logo abaixo, no mesmo fundo, e
-   é dela a divisória; na subjanela a faixa fecha em cima do conteúdo */
-QWidget#barraTitulo[subjanela="true"] { border-bottom: 1px solid $border; }
+   Moldura (bg), sem divisória: o painel começa logo abaixo. A janela
+   continua nativa (ver janela_custom): a faixa só desenha. */
+QWidget#barraTitulo { background: $bg; }
 QWidget#barraTitulo QLabel { background: transparent; }
 QLabel[role="tituloApp"] { color: $ink; font-weight: 700; }
-QLabel[role="tituloCtx"] { color: $ink; }
-/* período e leiaute: pílulas, como a aba ativa (o seletor repete o da
-   barra: sem o id, o "QLabel transparente" de cima ganharia) */
-QWidget#barraTitulo QLabel[role="pilula"] {
-    background: $border; color: $ink; border-radius: ${raio}px;
-    padding: ${esp_meio}px ${esp_2}px; font-size: ${dica}px;
+QLabel[role="tituloCtx"] { color: $ink_2; }
+/* período e leiaute: etiquetas preenchidas pelo texto a 14%, em mono (o
+   seletor repete o da barra: sem o id, o "QLabel transparente" ganharia) */
+QWidget#barraTitulo QLabel[role="marca"] {
+    background: $tom_botao; color: $ink; border: none;
+    border-radius: ${raio_marca}px; padding: 0 ${esp_2}px;
+    font-family: $font_mono; font-size: ${dica}px;
 }
-QWidget#barraTitulo QLabel[role="pilulaAviso"] {
-    background: transparent; color: $warn; border: 1px solid $warn;
-    border-radius: ${raio}px; padding: 1px ${esp_2}px;
+/* alteração pendente: etiqueta em warn, com texto */
+QWidget#barraTitulo QLabel[role="marcaAviso"] {
+    background: $tom_aviso; color: $warn; border: none;
+    border-radius: ${raio_marca}px; padding: 0 ${esp_2}px;
     font-size: ${dica}px; font-weight: 700;
 }
-/* o botão ocupa a faixa inteira (alvo de clique); o fundo do hover é uma
-   pílula recuada, como nos botões da barra de ações */
+/* botões de janela: o alvo é a faixa inteira; o tom do hover fica recuado */
 QWidget#barraTitulo QToolButton {
     background: transparent; color: $ink_2;
-    border: none; border-radius: ${raio}px; padding: 0;
+    border: none; border-radius: ${raio_marca}px; padding: 0;
     margin: ${esp_1}px ${esp_meio}px; min-height: 0; font-size: ${corpo}px;
+    font-weight: 400;
 }
 /* glifos da fonte de ícones do Windows: mesmo peso e tamanho nos três */
 QWidget#barraTitulo QToolButton[iconfont="mdl2"] {
     font-family: "Segoe MDL2 Assets"; font-size: ${dica}px;
 }
-QWidget#barraTitulo QToolButton:hover { background: $border; color: $ink; }
+QWidget#barraTitulo QToolButton:hover { background: $surface_2; color: $ink; }
 QWidget#barraTitulo QToolButton#btn_fechar:hover { background: $bad; color: $on_bad; }
 
 /* ------------------------------------------------------ barra de ações */
 QToolBar {
-    background: $surface_2;
-    border: none;
-    border-bottom: 1px solid $border;
-    padding: ${esp_meio}px ${esp_1}px;
-    spacing: ${esp_meio}px;
+    background: $bg; border: none;
+    padding: ${esp_1}px ${esp_2}px; spacing: ${esp_1}px;
 }
-QToolBar::separator { background: $border_2; width: 1px; margin: ${esp_1}px ${esp_2}px; }
+QToolBar::separator { background: $border; width: 1px; margin: ${esp_2}px ${esp_1}px; }
 QToolButton {
-    background: transparent;
-    color: $ink_2;
-    border: 1px solid transparent;
-    border-radius: ${raio_pilula}px;
-    padding: $pad_botao;
-    min-height: ${min_controle}px;
+    background: transparent; color: $ink;
+    border: 1px solid transparent; border-radius: ${raio}px;
+    padding: 0 ${esp_3}px; min-height: ${min_controle}px;
+    font-weight: 600;
 }
-QToolButton:hover { background: $border; color: $ink; }
-QToolButton:pressed { background: $border_2; }
-QToolButton:focus { border: 2px solid $focus; padding: $pad_botao_foco; }
+QToolButton:hover { background: $tom_botao; }
+QToolButton:pressed { background: $tom_hover; }
+QToolButton:focus { border-color: $accent_linha; }
 QToolButton:disabled { color: $ink_3; }
-/* botão que abre menu (Ferramentas): a seta é a do tema */
-QToolButton[popupMode="2"] { padding-right: ${esp_6}px; }
-QToolButton::menu-indicator {
-    image: url("$chevron"); width: ${esp_3}px; height: ${esp_3}px;
-    subcontrol-origin: padding; subcontrol-position: center right;
-    right: ${esp_1}px;
-}
-QToolButton::menu-indicator:disabled { image: url("$chevron_off"); }
 /* interruptor (painel Empresas aberto): estado, não clique que passou */
-QToolBar QToolButton:checked {
-    background: $accent_soft; color: $ink;
-    border: 1px solid $accent_linha; font-weight: 700;
+QToolButton:checked { background: $accent_soft; border-color: $accent_linha; }
+/* botão que abre menu (Ferramentas): a seta é a do tema */
+QToolButton[popupMode="1"], QToolButton[popupMode="2"] { padding-right: ${esp_6}px; }
+QToolButton::menu-button { border: none; width: ${menu_botao}px; }
+QToolButton::menu-indicator, QToolButton::menu-arrow {
+    image: url("$chevron"); width: ${seta}px; height: ${seta}px;
+    subcontrol-origin: padding; subcontrol-position: center right;
+    right: ${esp_2}px;
 }
+QToolButton::menu-indicator:disabled, QToolButton::menu-arrow:disabled { image: url("$chevron_off"); }
 
-QMenu { background: $surface; color: $ink; border: 1px solid $border_2; padding: ${esp_1}px; }
-QMenu::item { padding: ${esp_2}px ${esp_6}px ${esp_2}px ${esp_6}px; border-radius: ${raio}px; }
-QMenu::indicator { width: ${esp_3}px; height: ${esp_3}px; left: ${esp_2}px; }
+/* menu: flutua, cantos de cartão; o item é concêntrico (12 - 4 de folga) */
+QMenu {
+    background: $surface; color: $ink; border: 1px solid $border;
+    border-radius: ${raio_cartao}px; padding: ${esp_1}px;
+}
+QMenu::item { padding: ${esp_2}px ${esp_6}px; border-radius: ${raio}px; }
+QMenu::indicator { width: ${seta}px; height: ${seta}px; left: ${esp_2}px; }
 QMenu::indicator:checked { image: url("$check_menu"); }
-QMenu::right-arrow { image: url("$seta_direita"); width: ${esp_3}px; height: ${esp_3}px; right: ${esp_1}px; }
+QMenu::right-arrow { image: url("$seta_direita"); width: ${seta}px; height: ${seta}px; right: ${esp_2}px; }
 QMenu::right-arrow:disabled { image: url("$seta_direita_off"); }
 QMenu::item:selected { background: $accent_soft; color: $ink; }
 QMenu::item:disabled { color: $ink_3; }
 QMenu::separator { height: 1px; background: $border; margin: ${esp_1}px ${esp_2}px; }
-
-QStatusBar {
-    background: $surface_2; color: $ink_2; border-top: 1px solid $border;
-    min-height: ${rodape}px; max-height: ${rodape}px;
+/* o que flutua como menu (o filtro da coluna da grade) tem a forma dele */
+QFrame[role="popup"] {
+    background: $surface; border: 1px solid $border;
+    border-radius: ${raio_cartao}px;
 }
+
+/* rodapé: moldura, informação (nunca ação); altura mínima, nunca fixa */
+QStatusBar {
+    background: $bg; color: $ink_2; border: none;
+    font-size: ${dica}px; min-height: ${rodape}px;
+}
+QStatusBar QLabel { color: $ink_2; font-size: ${dica}px; }
 QStatusBar::item { border: none; }
 
-/* ---------------------------------------------------------------- abas */
-/* Aba = rótulo solto; a ativa é uma pílula (fundo + peso 700), sem caixa
-   nem linha de acento. O conteúdo começa numa divisória fina. */
-QTabWidget::pane {
-    background: $surface; border: none; border-top: 1px solid $border;
+/* ------------------------------------------------------------- painel
+   Camadas por tom, sem linha: moldura (bg) > painel (surface) > cartão
+   (surface_2) > campo (sunken). Cada página da pilha da janela é um
+   painel; a do editor é o painel da faixa de abas. */
+QStackedWidget#pilha { background: transparent; }
+QStackedWidget#pilha > QWidget {
+    background: $surface; border-radius: ${raio_cartao}px;
 }
+QStackedWidget#pilha > QTabWidget { background: transparent; border-radius: 0; }
+/* a área com rolagem não é camada: a vista e o conteúdo (que o Qt pinta
+   com a paleta) ficam transparentes */
+QScrollArea { background: transparent; border: none; }
+QScrollArea > QWidget#qt_scrollarea_viewport,
+QScrollArea > QWidget > QWidget { background: transparent; }
+
+/* ---------------------------------------------------------------- abas
+   Interna (blocos, registros, abas de diálogo): aba de planilha — rótulo
+   solto, a ativa é uma marca de fundo (border + peso 700). */
+QTabWidget::pane { background: transparent; border: none; }
+QTabBar { background: transparent; qproperty-drawBase: 0; }
 QTabBar::tab {
-    background: transparent;
-    color: $ink_2;
-    border: 1px solid transparent;
-    border-radius: ${raio_pilula}px;
-    padding: $pad_aba;
-    margin: ${esp_meio}px ${esp_meio}px ${esp_meio}px 0;
+    background: transparent; color: $ink_2;
+    border: 1px solid transparent; border-radius: ${raio_marca}px;
+    padding: ${esp_1}px ${esp_3}px;
+    margin: ${esp_meio}px ${esp_1}px ${esp_meio}px 0;
+    font-weight: 600;
 }
 QTabBar::tab:selected { background: $border; color: $ink; font-weight: 700; }
-QTabBar::tab:hover:!selected { color: $ink; background: $surface_2; }
+QTabBar::tab:hover:!selected { color: $ink; background: $tom_botao; }
 QTabBar:focus { outline: none; }
-QTabBar::tab:selected:focus { border: 2px solid $focus; padding: $pad_aba_foco; }
+QTabBar::tab:focus { border-color: $accent_linha; }
+QTabBar::tab:disabled { color: $ink_3; }
+/* faixa de abas da janela (role="faixaAbas"): aba de navegador na
+   moldura; a ativa tem o tom do painel e se funde a ele, que tem o canto
+   superior esquerdo reto */
+QTabWidget[role="faixaAbas"]::pane {
+    background: $surface; border: none;
+    border-radius: ${raio_cartao}px; border-top-left-radius: 0;
+}
+QTabWidget[role="faixaAbas"] > QTabBar { background: $bg; }
+QTabWidget[role="faixaAbas"] > QTabBar::tab {
+    background: transparent; color: $ink_2;
+    border: 1px solid transparent; border-bottom: none;
+    border-top-left-radius: ${raio}px; border-top-right-radius: ${raio}px;
+    border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+    min-height: ${aba_faixa}px; padding: 0 ${esp_4}px;
+    margin: 0 ${esp_1}px 0 0; font-weight: 600;
+}
+QTabWidget[role="faixaAbas"] > QTabBar::tab:selected {
+    background: $surface; color: $ink; font-weight: 700;
+}
+QTabWidget[role="faixaAbas"] > QTabBar::tab:hover:!selected {
+    color: $ink; background: $tom_botao;
+}
+QTabWidget[role="faixaAbas"] > QTabBar::tab:focus { border-color: $accent_linha; }
 /* rolagem das abas que não cabem */
 QTabBar::scroller { width: ${esp_6}px; }
 QTabBar QToolButton {
-    background: $bg; border: none; border-radius: 0; padding: 0;
-    margin: 0; min-height: 0;
+    background: transparent; border: none; border-radius: ${raio_marca}px;
+    padding: 0; margin: 0; min-height: 0;
 }
-QTabBar QToolButton:hover { background: $border; }
-QTabBar QToolButton::left-arrow { image: url("$seta_esquerda"); width: ${esp_3}px; height: ${esp_3}px; }
-QTabBar QToolButton::right-arrow { image: url("$seta_direita"); width: ${esp_3}px; height: ${esp_3}px; }
+QTabBar QToolButton:hover { background: $tom_botao; }
+QTabBar QToolButton::left-arrow { image: url("$seta_esquerda"); width: ${seta}px; height: ${seta}px; }
+QTabBar QToolButton::right-arrow { image: url("$seta_direita"); width: ${seta}px; height: ${seta}px; }
 QTabBar QToolButton::left-arrow:disabled { image: url("$seta_esquerda_off"); }
 QTabBar QToolButton::right-arrow:disabled { image: url("$seta_direita_off"); }
 
 /* -------------------------------------------------------------- grades
-   Seleção = fundo suave + linha de acento em cima e embaixo da célula; numa
-   linha inteira selecionada, as linhas se juntam num contorno. O texto é
-   preservado em vez de fundo sólido: o valor não pode sumir. */
+   A grade é a camada do cartão (surface_2), sem contorno. Seleção é o
+   fundo suave com o texto preservado: o valor não pode sumir. */
 QTableWidget, QTableView {
-    background: $surface;
+    background: $surface_2;
     alternate-background-color: $linha_alt;
     color: $ink;
     gridline-color: $border;
-    border: 1px solid $border_2;
-    border-radius: ${raio}px;
+    border: none;
+    border-radius: ${raio_cartao}px;
     selection-background-color: $accent_soft;
     selection-color: $ink;
     outline: none;
 }
-QTableWidget:focus, QTableView:focus { border: 1px solid $focus; }
-QTableWidget::item, QTableView::item { padding: $pad_celula; }
+QTableWidget::item, QTableView::item { padding: 0 ${esp_2}px; }
 QTableWidget::item:selected, QTableView::item:selected {
-    background: $accent_soft;
-    color: $ink;
-    border-top: 1px solid $accent_linha;
-    border-bottom: 1px solid $accent_linha;
+    background: $accent_soft; color: $ink;
 }
-QTableWidget::item:focus, QTableView::item:focus { border: 1px solid $focus; }
+QTableWidget::item:focus, QTableView::item:focus { border: 1px solid $accent_linha; }
 QTableWidget QLineEdit, QTableView QLineEdit {
-    background: $surface; border: 2px solid $focus; border-radius: 0;
-    padding: 0 2px;
+    background: $sunken; border: 1px solid $accent_linha; border-radius: 0;
+    padding: 0 ${esp_2}px; min-height: 0;
 }
 
+QHeaderView { background: transparent; border: none; }
 QHeaderView::section {
-    background: $surface_2;
+    background: transparent;
     color: $ink_2;
     border: none;
-    border-right: 1px solid $border;
-    border-bottom: 1px solid $border_2;
-    padding: $pad_cabecalho;
+    border-bottom: 1px solid $border;
+    /* a seta de ordenação fica sobre o recuo da direita: o Qt não soma a
+       seta posicionada pelo QSS na medida da seção */
+    padding: ${esp_1}px ${pad_cab_dir}px ${esp_1}px ${esp_2}px;
     font-weight: 700;
 }
-QHeaderView::section:hover { background: $border; color: $ink; }
+QHeaderView::section:hover { color: $ink; }
 /* seta da coluna ordenada */
 QHeaderView::up-arrow, QHeaderView::down-arrow {
-    width: ${esp_3}px; height: ${esp_3}px;
+    width: ${seta}px; height: ${seta}px;
     subcontrol-origin: padding; subcontrol-position: center right;
-    right: ${esp_1}px;
+    right: ${esp_2}px;
 }
 QHeaderView::up-arrow { image: url("$seta_cima"); }
 QHeaderView::down-arrow { image: url("$seta_baixo"); }
-QHeaderView::section:vertical { border-right: 1px solid $border_2; font-weight: 400; }
-QTableCornerButton::section {
-    background: $surface_2; border: none; border-bottom: 1px solid $border_2;
+QHeaderView::section:vertical {
+    border-bottom: none; border-right: 1px solid $border;
+    padding: 0 ${esp_2}px; font-weight: 400;
 }
+QTableCornerButton::section { background: transparent; border: none; }
 
 QTreeWidget, QTreeView, QListWidget, QListView {
-    background: $sunken;
+    background: $surface_2;
     color: $ink;
-    border: 1px solid $border_2;
-    border-radius: ${raio}px;
+    border: none;
+    border-radius: ${raio_cartao}px;
     outline: none;
 }
-QTreeWidget:focus, QTreeView:focus, QListWidget:focus, QListView:focus {
-    border: 1px solid $focus;
-}
+QTreeView::branch { background: transparent; }
 QTreeView::branch:has-children:closed { image: url("$seta_direita"); }
 QTreeView::branch:has-children:open { image: url("$seta_baixo"); }
+QListView::item { padding: ${esp_meio}px ${esp_2}px; }
+QTreeView::item:hover, QListView::item:hover { background: $tom_leve; }
 QTreeWidget::item:selected, QTreeView::item:selected,
 QListWidget::item:selected, QListView::item:selected {
     background: $accent_soft; color: $ink;
-    border-left: 3px solid $accent_linha;
 }
+QTreeView::item:focus, QListView::item:focus { border: 1px solid $accent_linha; }
 
 /* ------------------------------------------------------------- rótulos
    Papel visual = propriedade dinâmica `role`. Trocá-la depois que o widget
    apareceu exige unpolish/polish: use comum.definir_papel. */
 QLabel { background: transparent; color: $ink; }
-QLabel[role="secao"] { font-weight: 700; letter-spacing: 1px; }
+QLabel[role="secao"] { font-size: ${dica}px; font-weight: 700; letter-spacing: 1px; color: $ink_2; }
 QLabel[role="info"] { color: $ink_2; }
-QLabel[role="dica"] { color: $ink_2; }
+QLabel[role="dica"] { color: $ink_3; }
 QLabel[role="desabilitado"] { color: $ink_3; }
-QLabel[role="mono"] { font-family: $font_mono; color: $ink_2; }
-QLabel[role="link"] { color: $accent_text; text-decoration: underline; }
-QLabel[role="ok"] { color: $ok; font-weight: bold; }
-QLabel[role="aviso"] { color: $warn; font-weight: bold; }
-QLabel[role="erro"] { color: $bad; font-weight: bold; }
-QLabel[role="pulado"] { color: $pulado; font-weight: bold; }
+QLabel[role="mono"] { font-family: $font_mono; color: $ink; }
+QLabel[role="link"] { color: $info; text-decoration: underline; }
+QLabel[role="ok"] { color: $ok; font-weight: 700; }
+QLabel[role="aviso"] { color: $warn; font-weight: 700; }
+QLabel[role="erro"] { color: $bad; font-weight: 700; }
+QLabel[role="pulado"] { color: $pulado; font-weight: 700; }
+/* cartão: a camada um tom acima do painel, sem contorno nem sombra */
 QFrame[role="cartao"] {
-    background: $surface; border: 1px solid $border;
+    background: $surface_2; border: none;
     border-radius: ${raio_cartao}px;
 }
-/* o cabeçalho do cartão do megstation.com: número em mono, nome, texto */
+QFrame[role="cartao"] QAbstractItemView { border: none; border-radius: 0; }
+/* o cabeçalho do cartão: número em mono, nome, texto */
 QLabel[role="cartaoNum"] {
-    background: transparent; color: $accent_linha;
+    background: transparent; color: $ink_3;
     font-family: $font_mono; font-size: ${dica}px;
 }
 QLabel[role="cartaoNome"] {
@@ -403,23 +468,37 @@ QLabel[role="cartaoNome"] {
     font-weight: 700; font-size: ${titulo}px;
 }
 QLabel[role="cartaoTexto"] { background: transparent; color: $ink_2; }
-/* a ferramenta do Quick em cartão: o cartão que se clica; o contorno
-   responde ao hover e ao foco, o nome fica no corpo em 600 */
+/* o cartão que se clica (banner e ferramenta): o hover só troca o tom, o
+   foco ganha o anel; nada se move */
+QFrame[role="cartaoBanner"],
 QFrame[role="cartaoFerramenta"] {
-    background: $surface; border: 1px solid $border;
+    background: $surface_2; border: 1px solid transparent;
     border-radius: ${raio_cartao}px;
 }
-QFrame[role="cartaoFerramenta"]:hover { border-color: $field_border; }
-QFrame[role="cartaoFerramenta"]:focus { border: 1px solid $accent_linha; }
+QFrame[role="cartaoBanner"]:hover,
+QFrame[role="cartaoFerramenta"]:hover { background: $cartao_hover; }
+QFrame[role="cartaoBanner"]:focus,
+QFrame[role="cartaoFerramenta"]:focus { border-color: $accent_linha; }
+QFrame[role="cartaoBanner"] QLabel,
 QFrame[role="cartaoFerramenta"] QLabel {
     font-size: ${corpo}px; font-weight: 600;
 }
 /* o estado vai no rótulo: pseudoestado no ancestral o Qt aplica sempre */
+QFrame[role="cartaoBanner"] QLabel:disabled,
 QFrame[role="cartaoFerramenta"] QLabel:disabled { color: $ink_3; }
-/* o resultado de uma ferramenta (Quick): contorno de 2 px na cor de
-   informação para não passar despercebido embaixo da tela */
+QFrame[role="cartaoBanner"] QLabel[role="cartaoTexto"] { font-weight: 400; }
+/* o aviso embutido (aviso_embutido.Caixa): o véu sobre a área de quem
+   perguntou e o cartão no meio, no lugar da caixa do Windows */
+QWidget#veuAviso { background: $veu; }
+QFrame[role="avisoEmbutido"] {
+    background: $surface; border: none;
+    border-radius: ${raio_cartao}px;
+}
+QFrame[role="avisoEmbutido"] QLabel { background: transparent; }
+/* o resultado de uma ferramenta: um tom de informação sobre o cartão, com
+   a marca em texto — cor nunca sozinha */
 QFrame[role="resultado"] {
-    background: $surface_2; border: 2px solid $info;
+    background: $resultado; border: none;
     border-radius: ${raio_cartao}px;
 }
 QFrame[role="resultado"] QLabel { background: transparent; }
@@ -427,251 +506,238 @@ QLabel[role="resultadoMarca"] {
     color: $info; font-family: $font_mono; font-size: ${dica}px;
     font-weight: 700;
 }
-/* o QWidget pinta o fundo da janela: a caixa do campo (comum.campo) fica
-   transparente para não abrir uma faixa escura no cartão */
+/* a caixa do campo (comum.campo) é transparente: não abre faixa no cartão */
 QWidget[role="campo"] { background: transparent; }
 /* rótulo em cima do campo (comum.campo): menor e mais apagado que o valor */
 QLabel[role="rotuloCampo"] { color: $ink_2; font-size: ${dica}px; font-weight: 700; }
 QLabel[role="subtitulo"] { color: $ink; font-size: ${titulo}px; font-weight: 700; }
 QLabel[role="tituloInicial"] { color: $ink; font-size: ${destaque}px; font-weight: 700; }
 QLabel[role="solte"] {
-    color: $ink_2; border: 2px dashed $field_border; border-radius: ${raio}px; padding: ${esp_3}px;
+    color: $ink_3; border: 1px dashed $border_2;
+    border-radius: ${raio_campo}px; padding: ${esp_4}px;
 }
-QLabel[role="produto"] { color: $produto; font-weight: bold; padding: 0 ${esp_2}px; }
+QLabel[role="produto"] { color: $produto; font-weight: 700; padding: 0 ${esp_2}px; }
 
 /* ------------------------------------------------------------- botões
-   Botão se identifica pelo texto; a borda é decorativa (border_2). O
-   secundário é só contorno: o preenchimento fica para a ação primária. */
+   Botão é preenchido pelo texto a 14%, sem contorno, em peso 600; a cor
+   cheia é só da ação primária. */
 QPushButton {
-    background: transparent;
+    background: $tom_botao;
     color: $ink;
-    border: 1px solid $border_2;
-    border-radius: ${raio_pilula}px;
-    padding: $pad_botao;
+    border: 1px solid transparent;
+    border-radius: ${raio}px;
+    padding: 0 ${esp_3}px;
     min-height: ${min_controle}px;
+    font-weight: 600;
 }
-QPushButton:hover { background: $surface_2; }
-QPushButton:pressed { background: $border; }
-QPushButton:focus { border: 2px solid $focus; padding: $pad_botao_foco; }
-QPushButton:disabled { background: transparent; color: $ink_3; border-color: $border; }
-QPushButton[role="accent"] {
+QPushButton:hover, QPushButton:pressed { background: $tom_hover; }
+QPushButton:checked { background: $accent_soft; border-color: $accent_linha; }
+QPushButton:focus { border-color: $accent_linha; }
+QPushButton:disabled { background: $tom_off; color: $ink_3; }
+QPushButton::menu-indicator {
+    image: url("$chevron"); width: ${seta}px; height: ${seta}px;
+    subcontrol-origin: padding; subcontrol-position: center right; right: ${esp_3}px;
+}
+/* a ação primária (o botão padrão e o principal da tela): o único acento */
+QPushButton[role="accent"], QPushButton[role="primario"] {
     background: $accent; color: $on_accent;
-    border: 1px solid $accent; font-weight: 700;
+    padding: 0 ${esp_4}px;
 }
-QPushButton[role="accent"]:hover { background: $accent_hover; border-color: $accent_hover; }
-QPushButton[role="accent"]:focus { border: 2px solid $focus; }
-QPushButton[role="accent"]:disabled {
-    background: $border_2; border-color: $border_2; color: $ink_2;
+QPushButton[role="accent"]:hover, QPushButton[role="accent"]:pressed,
+QPushButton[role="primario"]:hover, QPushButton[role="primario"]:pressed {
+    background: $accent_hover;
 }
-/* a ação principal da tela: cheia, larga e mais alta que as outras */
-QPushButton[role="primario"] {
-    background: $accent; color: $on_accent; border: 1px solid $accent;
-    font-weight: 700; font-size: ${titulo}px;
-    border-radius: ${raio_pilula_grande}px; padding: ${esp_3}px ${esp_6}px;
+QPushButton[role="accent"]:disabled, QPushButton[role="primario"]:disabled {
+    background: $tom_off; color: $ink_3;
 }
-QPushButton[role="primario"]:hover { background: $accent_hover; border-color: $accent_hover; }
-QPushButton[role="primario"]:focus { border: 2px solid $focus; padding: ${esp_3_foco}px ${esp_6}px; }
-QPushButton[role="primario"]:disabled {
-    background: $border_2; border-color: $border_2; color: $ink_2;
+QPushButton[role="perigo"] { background: transparent; color: $bad; border-color: $bad; }
+QPushButton[role="perigo"]:hover, QPushButton[role="perigo"]:pressed {
+    background: $bad; color: $on_bad;
 }
-QPushButton[role="perigo"] { background: transparent; color: $bad; border: 1px solid $bad; }
-QPushButton[role="perigo"]:hover { background: $bad; color: $on_bad; }
-/* mês do acervo, na tela inicial: uma ficha por período. O estado vai na
-   cor, na marca do texto e na dica */
+QPushButton[role="perigo"]:disabled { color: $ink_3; border-color: transparent; }
+/* mês do acervo, na tela inicial: uma etiqueta por período. O estado vai
+   na cor, na marca do texto e na dica */
 QPushButton[role="mes"] {
     padding: ${esp_meio}px ${esp_2}px; min-height: 0; font-size: ${dica}px;
-    border: 1px solid $border; color: $ink_3;
+    border-radius: ${raio_marca}px; color: $ink_3; font-weight: 400;
 }
-QPushButton[role="mes"][estado="completo"] { color: $ok; border-color: $ok; font-weight: 700; }
-QPushButton[role="mes"][estado="icms"] { color: $info; border-color: $info; font-weight: 700; }
-QPushButton[role="mes"][estado="contrib"] { color: $warn; border-color: $warn; font-weight: 700; }
-QPushButton[role="mes"]:hover { background: $surface_2; }
-/* botão dentro de célula (setCellWidget): cabe na altura da linha, com
-   folga em volta, em vez de ocupar a célula inteira com o padding normal */
+QPushButton[role="mes"][estado="completo"] { color: $ok; font-weight: 700; }
+QPushButton[role="mes"][estado="icms"] { color: $info; font-weight: 700; }
+QPushButton[role="mes"][estado="contrib"] { color: $warn; font-weight: 700; }
+/* botão dentro de célula (setCellWidget): cabe na altura da linha */
 QAbstractItemView QPushButton {
     padding: 0 ${esp_2}px; margin: ${esp_meio}px ${esp_1}px; min-height: 0;
-    border-radius: ${raio}px; font-size: ${fonte_celula}px;
+    border-radius: ${raio_marca}px; font-size: ${dica}px;
 }
-QAbstractItemView QPushButton:focus { padding: 0 ${esp_2_foco}px; }
 
 /* ------------------------------------------------------------- campos
-   Campo de uma linha = preenchimento (surface_2), sem contorno em repouso;
-   o contorno field_border (>= 3:1) aparece no hover e o de foco, no foco.
-   Desabilitado é o inverso: sem preenchimento, só um contorno fraco.
-   O campo de várias linhas e a caixa de marcar mantêm o contorno: sem ele
-   não se vê onde começam. Campo com erro: propriedade erro="true" +
-   mensagem com ícone ao lado (comum.marcar_erro), nunca só a cor. */
-QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit,
-QPlainTextEdit, QTextEdit {
-    background: $surface_2;
+   Campo = preenchimento (sunken), sem contorno em repouso; border_2 no
+   hover e o anel de 1 px em accent_linha no foco. Desabilitado perde o
+   preenchimento e fica com um contorno fraco. Campo com erro: erro="true"
+   + mensagem com ícone ao lado (comum.marcar_erro), nunca só a cor. */
+QLineEdit, QComboBox, QAbstractSpinBox {
+    background: $sunken;
     color: $ink;
     border: 1px solid transparent;
     border-radius: ${raio_campo}px;
-    padding: $pad_campo;
+    padding: 0 ${pad_campo_x}px;
     min-height: ${min_controle}px;
     selection-background-color: $accent_soft;
     selection-color: $ink;
 }
-QPlainTextEdit, QTextEdit { background: $sunken; border-color: $field_border; }
-QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QDateEdit:hover,
-QDateTimeEdit:hover, QComboBox:hover { border-color: $field_border; }
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QDateEdit:focus,
-QDateTimeEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {
-    border: 2px solid $focus; padding: $pad_campo_foco;
-}
-QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QDateEdit:disabled {
+QLineEdit[mono="true"], QAbstractSpinBox[mono="true"] { font-family: $font_mono; }
+QLineEdit:hover, QComboBox:hover, QAbstractSpinBox:hover { border-color: $border_2; }
+QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus { border-color: $accent_linha; }
+QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled {
     background: transparent; color: $ink_3; border-color: $border;
 }
-QLineEdit[mono="true"] { font-family: $font_mono; }
-/* setas do campo numérico e de data: dois botões sem moldura, à direita */
-QSpinBox::up-button, QDoubleSpinBox::up-button, QDateEdit::up-button,
-QDateTimeEdit::up-button {
-    subcontrol-origin: border; subcontrol-position: top right;
-    width: ${esp_6}px; border: none; background: transparent;
-    border-top-right-radius: ${raio_campo}px;
+QLineEdit:read-only { background: $somente_leitura; }
+QPlainTextEdit, QTextEdit {
+    background: $sunken; color: $ink;
+    border: 1px solid $border_2; border-radius: ${raio_campo}px;
+    padding: ${esp_1}px ${esp_2}px;
+    selection-background-color: $accent_soft; selection-color: $ink;
 }
-QSpinBox::down-button, QDoubleSpinBox::down-button, QDateEdit::down-button,
-QDateTimeEdit::down-button {
-    subcontrol-origin: border; subcontrol-position: bottom right;
-    width: ${esp_6}px; border: none; background: transparent;
-    border-bottom-right-radius: ${raio_campo}px;
+QPlainTextEdit:focus, QTextEdit:focus { border-color: $accent_linha; }
+QPlainTextEdit:disabled, QTextEdit:disabled {
+    background: transparent; color: $ink_3; border-color: $border;
 }
-QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
-QDateEdit::up-button:hover, QDateTimeEdit::up-button:hover,
-QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover,
-QDateEdit::down-button:hover, QDateTimeEdit::down-button:hover {
-    background: $border;
+QLineEdit[erro="true"], QComboBox[erro="true"], QAbstractSpinBox[erro="true"],
+QPlainTextEdit[erro="true"] {
+    border-color: $bad; background: $bad_soft;
 }
-QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QDateEdit::up-arrow,
-QDateTimeEdit::up-arrow {
-    image: url("$seta_cima"); width: ${esp_2}px; height: ${esp_2}px;
+/* subcontrole fica DENTRO do campo: recuado meio passo da borda, com raio
+   concêntrico (campo - 1 - recuo); na origem `border` o hover vazava pelo
+   canto arredondado */
+QAbstractSpinBox { padding-right: ${pad_passo}px; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+    subcontrol-origin: padding; width: ${esp_6}px; height: ${passo_alt}px;
+    border: none; background: transparent; border-radius: ${passo_raio}px;
 }
-QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QDateEdit::down-arrow,
-QDateTimeEdit::down-arrow {
-    image: url("$seta_baixo"); width: ${esp_2}px; height: ${esp_2}px;
+QAbstractSpinBox::up-button {
+    subcontrol-position: top right; position: relative;
+    top: ${esp_meio}px; right: ${esp_meio}px;
 }
-QSpinBox::up-arrow:disabled, QSpinBox::up-arrow:off,
-QDoubleSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:off,
-QDateEdit::up-arrow:disabled, QDateEdit::up-arrow:off {
-    image: url("$seta_cima_off");
+QAbstractSpinBox::down-button {
+    subcontrol-position: bottom right; position: relative;
+    top: -${esp_meio}px; right: ${esp_meio}px;
 }
-QSpinBox::down-arrow:disabled, QSpinBox::down-arrow:off,
-QDoubleSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:off,
-QDateEdit::down-arrow:disabled, QDateEdit::down-arrow:off {
-    image: url("$seta_baixo_off");
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: $border; }
+QAbstractSpinBox::up-arrow {
+    image: url("$seta_cima"); width: ${seta_passo}px; height: ${seta_passo}px;
 }
-QLineEdit[erro="true"], QSpinBox[erro="true"], QDoubleSpinBox[erro="true"],
-QDateEdit[erro="true"], QComboBox[erro="true"], QPlainTextEdit[erro="true"] {
-    border: 2px solid $bad; background: $bad_soft; padding: $pad_campo_foco;
+QAbstractSpinBox::down-arrow {
+    image: url("$seta_baixo"); width: ${seta_passo}px; height: ${seta_passo}px;
 }
-
-QComboBox {
-    background: $surface_2;
-    color: $ink;
-    border: 1px solid transparent;
-    border-radius: ${raio_campo}px;
-    padding: $pad_campo;
-    min-height: ${min_controle}px;
-}
-QComboBox:focus { border: 2px solid $focus; padding: $pad_campo_foco; }
-QComboBox:disabled { background: transparent; color: $ink_3; border-color: $border; }
+QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off { image: url("$seta_cima_off"); }
+QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off { image: url("$seta_baixo_off"); }
 /* o QLineEdit soma 2 px próprios ao recuo; a lista de escolha, não: sem
    repô-los o texto dela começa 2 px antes do texto do campo ao lado */
-QComboBox { padding-left: ${recuo_combo}px; }
-QComboBox:focus { padding-left: ${recuo_combo_foco}px; }
+QComboBox { padding-left: ${recuo_combo}px; padding-right: ${esp_8}px; }
 QComboBox::drop-down, QDateEdit::drop-down, QDateTimeEdit::drop-down {
-    border: none; width: ${esp_6}px;
+    subcontrol-origin: padding; subcontrol-position: center right;
+    width: ${esp_6}px; height: ${passo_lista}px; right: ${esp_meio}px;
+    border: none; border-radius: ${passo_raio}px; background: transparent;
 }
-QComboBox::down-arrow { image: url("$chevron"); width: ${esp_3}px; height: ${esp_3}px; }
-QComboBox::down-arrow:disabled { image: url("$chevron_off"); }
+QComboBox::drop-down:hover, QDateEdit::drop-down:hover,
+QDateTimeEdit::drop-down:hover { background: $border; }
+QComboBox::down-arrow, QDateEdit::down-arrow, QDateTimeEdit::down-arrow {
+    image: url("$chevron"); width: ${seta}px; height: ${seta}px;
+}
+QComboBox::down-arrow:disabled, QDateEdit::down-arrow:disabled { image: url("$chevron_off"); }
 QComboBox QAbstractItemView {
-    background: $surface; color: $ink; border: 1px solid $border_2;
+    background: $surface; color: $ink; border: 1px solid $border;
+    border-radius: ${raio}px; padding: ${esp_1}px; outline: none;
     selection-background-color: $accent_soft; selection-color: $ink;
-    outline: none; padding: ${esp_meio}px;
 }
 
 QCheckBox, QRadioButton { background: transparent; color: $ink; spacing: ${esp_2}px; }
 QCheckBox:disabled, QRadioButton:disabled { color: $ink_3; }
 /* a mesma caixa no QCheckBox, no item marcável de grade ou lista e no
-   QGroupBox marcável; o botão de opção é a caixa redonda */
+   QGroupBox marcável; o botão de opção é a caixa redonda. Marcada, ela é
+   marca (accent_linha), não ação primária */
 QCheckBox::indicator, QAbstractItemView::indicator, QGroupBox::indicator,
 QRadioButton::indicator {
     width: ${caixa}px; height: ${caixa}px;
-    border: 1px solid $field_border;
-    border-radius: ${raio}px;
+    border: 1px solid $border_2;
+    border-radius: ${raio_marca}px;
     background: $surface;
 }
 QRadioButton::indicator { border-radius: ${raio_opcao}px; }
-QCheckBox::indicator:hover, QAbstractItemView::indicator:hover,
-QGroupBox::indicator:hover, QRadioButton::indicator:hover {
+QCheckBox::indicator:hover, QCheckBox::indicator:focus,
+QAbstractItemView::indicator:hover, QGroupBox::indicator:hover,
+QRadioButton::indicator:hover, QRadioButton::indicator:focus {
     border-color: $accent_linha;
-}
-QCheckBox::indicator:focus, QRadioButton::indicator:focus {
-    border: 2px solid $focus; width: ${caixa_foco}px; height: ${caixa_foco}px;
 }
 QCheckBox::indicator:checked, QAbstractItemView::indicator:checked,
 QGroupBox::indicator:checked {
-    background: $accent; border-color: $accent_linha; image: url("$check");
+    background: $accent_linha; border-color: $accent_linha; image: url("$check");
 }
 QRadioButton::indicator:checked {
-    background: $accent; border-color: $accent_linha; image: url("$ponto");
+    background: $accent_linha; border-color: $accent_linha; image: url("$ponto");
 }
 /* parte marcada (o "Selecionar tudo" do filtro): nem vazia, nem cheia */
 QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate {
-    background: $accent_soft; border: 2px solid $accent_linha;
-    width: ${caixa_foco}px; height: ${caixa_foco}px;
-}
-QListView::item { padding: ${esp_meio}px ${esp_1}px; }
-QCheckBox::indicator:checked:focus, QRadioButton::indicator:checked:focus {
-    border: 2px solid $focus;
+    background: $accent_soft; border-color: $accent_linha;
 }
 QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled,
 QGroupBox::indicator:disabled, QRadioButton::indicator:disabled {
-    background: $bg; border-color: $border;
+    background: transparent; border-color: $border;
+}
+QCheckBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled {
+    background: $border_2; border-color: $border_2;
 }
 
-/* seção = cartão: fundo um tom acima da janela, cantos do cartão e o
-   título por dentro, no alto à esquerda (antes ele cortava a borda) */
+/* seção = cartão: a camada um tom acima, sem contorno, e o título por
+   dentro, no alto à esquerda */
 QGroupBox {
-    background: $surface; border: 1px solid $border;
+    background: $surface_2; border: none;
     border-radius: ${raio_cartao}px; margin-top: 0; font-weight: 700;
-    padding: ${esp_8}px ${esp_2}px ${esp_2}px ${esp_2}px;
+    padding: ${grupo_topo}px ${esp_4}px ${esp_4}px ${esp_4}px;
 }
 QGroupBox::title {
     subcontrol-origin: padding; subcontrol-position: top left;
-    left: ${esp_4}px; top: ${esp_3}px; padding: 0;
-    color: $ink; font-weight: 700;
+    left: ${esp_4}px; top: ${esp_4}px; padding: 0;
+    color: $ink; font-weight: 700; background: transparent;
 }
+QGroupBox QLabel, QGroupBox QCheckBox, QGroupBox QRadioButton { font-weight: 400; }
 
 /* -------------------------------------------------------------- barras */
 QProgressBar {
-    background: $surface_2; border: 1px solid $border;
-    border-radius: ${raio}px; min-height: ${esp_4}px; text-align: center; color: $ink;
+    background: $surface_2; border: none; border-radius: ${esp_1}px;
+    min-height: ${esp_2}px; max-height: ${esp_2}px;
+    text-align: center; color: transparent;
 }
-QProgressBar::chunk { background: $accent; border-radius: ${raio}px; }
+QProgressBar::chunk { background: $ink_2; border-radius: ${esp_1}px; }
 
-QScrollBar:vertical { background: $bg; width: ${esp_3}px; margin: 0; }
-QScrollBar::handle:vertical { background: $border_2; border-radius: ${raio}px; min-height: ${esp_6}px; }
-QScrollBar::handle:vertical:hover { background: $ink_3; }
-QScrollBar:horizontal { background: $bg; height: ${esp_3}px; margin: 0; }
-QScrollBar::handle:horizontal { background: $border_2; border-radius: ${raio}px; min-width: ${esp_6}px; }
-QScrollBar::handle:horizontal:hover { background: $ink_3; }
+QScrollBar:vertical { background: transparent; width: ${esp_3}px; margin: 0; }
+QScrollBar::handle:vertical {
+    background: $border_2; border-radius: ${esp_1}px;
+    min-height: ${esp_6}px; margin: ${esp_meio}px;
+}
+QScrollBar:horizontal { background: transparent; height: ${esp_3}px; margin: 0; }
+QScrollBar::handle:horizontal {
+    background: $border_2; border-radius: ${esp_1}px;
+    min-width: ${esp_6}px; margin: ${esp_meio}px;
+}
+QScrollBar::handle:hover { background: $ink_3; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+QAbstractScrollArea::corner { background: transparent; }
 
 QSplitter::handle { background: $border; }
 QSplitter::handle:hover { background: $accent_linha; }
+QSplitter::handle:horizontal { width: 1px; }
+QSplitter::handle:vertical { height: 1px; }
 
 QDockWidget { color: $ink; }
-QDockWidget::title {
-    background: $surface_2; padding: ${esp_1}px ${esp_2}px; border-bottom: 1px solid $border;
-}
+QDockWidget::title { background: $bg; padding: ${esp_1}px ${esp_2}px; }
 
 /* ------------------------------------------------------------ diversos */
-QFrame[role="divisor"] { background: $border; max-height: 1px; border: none; }
+QFrame[role="divisor"] { background: $border; max-height: 1px; min-height: 1px; border: none; }
 QToolTip {
-    background: $inverse_surface; color: $on_inverse_surface;
-    border: none; padding: ${esp_1}px ${esp_2}px;
+    background: $ink; color: $bg; border: none;
+    border-radius: ${raio}px; padding: ${esp_1}px ${esp_2}px; font-size: ${dica}px;
 }
 QMessageBox { background: $bg; }
 QMessageBox QLabel { color: $ink; }
@@ -686,36 +752,44 @@ def valores(paleta=None, densidade_nome=None):
     tipo = megui.ESCALA_TIPO
     v = {k: getattr(p, k) for k in p.__dataclass_fields__ if k != "nome"}
     v.update(icones.caminhos(p))
-    pads = {k: (_esp(y, nome), _esp(x, nome))
-            for k, (y, x) in _PADDINGS.items()}
-    # altura do controle (botão, campo) = conteúdo + padding + 1 px de borda
-    # em cima e embaixo; o foco troca 1 px de padding por 1 px de borda
+    # altura do controle (botão, campo) = min-height + 1 px de borda em cima
+    # e embaixo; o foco só troca a cor da borda, nunca a medida
     controle = DENSIDADES[nome]["alturaControle"]
     v.update({"esp_" + k: _esp(k, nome) for k in megui.ESPACO})
+    seta = tipo["dica"]["px"]          # setas e marcas na altura da dica
+    recuo = megui.ESPACO["meio"]       # subcontrole recuado da borda
+    campo_x = _esp(_RECUO_CAMPO, nome)
+    escuro = p.nome == "escuro"
     v.update(
         font_ui=FONT_UI, font_mono=FONT_MONO, fonte=tipo["corpo"]["px"],
         corpo=tipo["corpo"]["px"], dica=tipo["dica"]["px"],
         destaque=tipo["destaque"]["px"], titulo=tipo["titulo"]["px"],
-        raio=megui.RAIO, raio_cartao=RAIO_CARTAO, raio_campo=RAIO_CAMPO,
-        # pílula: metade da altura (o Qt não aceita 999 px como o CSS)
-        raio_pilula=controle // 2,
-        raio_pilula_grande=(round(tipo["titulo"]["px"] * tipo["titulo"]
-                                  ["altura"]) + 2 * _esp("3", nome) + 2) // 2,
-        esp_3_foco=_esp("3", nome) - 1,
-        fonte_celula=tipo["dica"]["px"],
-        min_controle=controle - 2 * pads["botao"][0] - 2,
+        raio=RAIO, raio_cartao=RAIO_CARTAO, raio_campo=RAIO_CAMPO,
+        raio_marca=RAIO_MARCA,
+        tom_botao=tom(p.ink, TOM_BOTAO), tom_hover=tom(p.ink, TOM_BOTAO + 8),
+        tom_off=tom(p.ink, 6), tom_leve=tom(p.ink, 8),
+        tom_aviso=tom(p.warn, TOM_BOTAO),
+        # hover do cartão que se clica: um passo na escala — escurece no
+        # claro, clareia no escuro
+        cartao_hover=mistura(p.surface_2, p.ink, 6 if escuro else 4),
+        resultado=mistura(p.surface_2, p.info, 12),
+        seta=seta, seta_passo=seta - 2,
+        min_controle=controle - 2,
+        aba_faixa=megui.LAYOUT["faixaAbas"] - 2 * _esp("1", nome),
+        menu_botao=_esp("6", nome) - _esp("1", nome),
+        pad_cab_dir=_esp("2", nome) + seta + _esp("1", nome),
+        pad_campo_x=campo_x,
+        pad_passo=_esp("6", nome) + _esp("2", nome),
+        # passos do campo numérico: metade da altura útil, raio concêntrico
+        passo_alt=(controle - 2 - 2 * recuo) // 2,
+        passo_lista=controle - 2 - 2 * recuo,
+        passo_raio=RAIO_CAMPO - 1 - recuo,
         rodape=megui.LAYOUT["rodape"],
-        caixa=_esp("4", "normal"), caixa_foco=_esp("4", "normal") - 2,
+        caixa=_esp("4", "normal"),
         # raio do botão de opção: metade da caixa com a borda de 1 px
         raio_opcao=(_esp("4", "normal") + 2) // 2,
-        esp_2_foco=_esp("2", nome) - 1,
-        pad_celula=_pad(pads["celula"]), pad_aba=_pad(pads["aba"]),
-        pad_aba_foco=_pad(pads["aba"], 1),
-        pad_cabecalho=_pad(pads["cabecalho"]),
-        pad_botao=_pad(pads["botao"]), pad_botao_foco=_pad(pads["botao"], 1),
-        pad_campo=_pad(pads["campo"]), pad_campo_foco=_pad(pads["campo"], 1),
-        recuo_combo=pads["campo"][1] + megui.ESPACO["meio"],
-        recuo_combo_foco=pads["campo"][1] + megui.ESPACO["meio"] - 1,
+        grupo_topo=_esp("8", nome) + _esp("2", nome),
+        recuo_combo=campo_x + megui.ESPACO["meio"],
     )
     return v
 

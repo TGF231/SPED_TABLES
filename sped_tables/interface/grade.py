@@ -5,18 +5,20 @@ from PyQt6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QTimer, Qt
 from PyQt6.QtGui import QColor, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QHBoxLayout, QHeaderView,
-    QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton,
+    QLabel, QLineEdit, QMenu, QPushButton,
     QSplitter, QStyledItemDelegate, QTabWidget, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from sped_tables.dominio import ajuda, referencias
 from sped_tables.interface import tema
+from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import _br, _num_celula, calcular
 from sped_tables.interface.dialogos.ajuda import DialogoAjuda, dica_html
 from sped_tables.interface.comum import abrir_janela, informar
 from sped_tables.interface.filtro_coluna import (
     CabecalhoFiltro, PopupFiltro, chave_de_ordem, valores_distintos)
+from sped_tables.interface.aviso_embutido import Caixa, Pergunta
 
 
 # ---------------------------------------------------------------------------
@@ -171,8 +173,8 @@ class MasterDetailWidget(QWidget):
         self._dicas = {}              # dica do cabeçalho por (coluna, nome)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 4, 4, 4)
-        layout.setSpacing(4)
+        layout.setContentsMargins(*[megui.ESPACO["1"]] * 4)
+        layout.setSpacing(megui.ESPACO["1"])
 
         # --- barra de ações da grade ---
         barra = QHBoxLayout()
@@ -187,7 +189,7 @@ class MasterDetailWidget(QWidget):
 
         # campo de pesquisa (nº do documento etc.) — visível quando há NUM_DOC
         self.busca = QLineEdit()
-        self.busca.setPlaceholderText("🔎 Nº do documento")
+        self.busca.setPlaceholderText("Nº do documento")
         self.busca.setClearButtonEnabled(True)
         self.busca.setMaximumWidth(240)
         self.busca.textChanged.connect(self._busca_mudou)
@@ -205,20 +207,20 @@ class MasterDetailWidget(QWidget):
         self.lbl_filtro = QLabel("Operação:")
         self.combo_filtro = QComboBox()
         self.combo_filtro.addItem("Todas", "TODOS")
-        self.combo_filtro.addItem("↘ Entradas (0)", "ENTRADAS")
-        self.combo_filtro.addItem("↗ Saídas (1)", "SAIDAS")
+        self.combo_filtro.addItem("Entradas (0)", "ENTRADAS")
+        self.combo_filtro.addItem("Saídas (1)", "SAIDAS")
         self.combo_filtro.currentIndexChanged.connect(self._filtro_mudou)
         self.lbl_filtro.setVisible(False)
         self.combo_filtro.setVisible(False)
 
-        btn_add = QPushButton("➕ Adicionar linha")
-        btn_del = QPushButton("➖ Remover linha")
+        btn_add = QPushButton("Adicionar linha")
+        btn_del = QPushButton("Remover linha")
         btn_add.clicked.connect(self._adicionar)
         btn_del.clicked.connect(self._remover)
 
         # botão de recálculo do C190 (analítico) — só na grade C190 do ICMS,
         # quando ela é detalhe de um C100
-        self.btn_recalc = QPushButton("🔄 Recalcular C190")
+        self.btn_recalc = QPushButton("Recalcular C190")
         self.btn_recalc.setToolTip(
             "Recalcula os C190 somando os itens C170 por CST + CFOP + alíquota")
         self.btn_recalc.clicked.connect(self._recalcular_c190)
@@ -228,7 +230,7 @@ class MasterDetailWidget(QWidget):
 
         # botão de recálculo dos totais do C100 a partir dos itens C170,
         # só na grade de C100
-        self.btn_recalc_totais = QPushButton("🔄 Recalcular totais")
+        self.btn_recalc_totais = QPushButton("Recalcular totais")
         self.btn_recalc_totais.setToolTip(
             "Recalcula os totais do C100 selecionado (mercadorias, desconto, "
             "base e valor de ICMS, ICMS-ST, IPI, PIS/COFINS e VL_DOC) somando "
@@ -243,10 +245,10 @@ class MasterDetailWidget(QWidget):
         barra.addWidget(self.busca)
         barra.addWidget(self.lbl_mod)
         barra.addWidget(self.combo_mod)
-        barra.addSpacing(8)
+        barra.addSpacing(megui.ESPACO["2"])
         barra.addWidget(self.lbl_filtro)
         barra.addWidget(self.combo_filtro)
-        barra.addSpacing(12)
+        barra.addSpacing(megui.ESPACO["3"])
         barra.addWidget(self.btn_recalc)
         barra.addWidget(self.btn_recalc_totais)
         barra.addWidget(btn_add)
@@ -350,9 +352,9 @@ class MasterDetailWidget(QWidget):
         # H010, etc.) pesquisa em todas as colunas.
         self.busca.setVisible(bool(self._registros))
         if self._idx_num_doc is not None:
-            self.busca.setPlaceholderText("🔎 Nº do documento")
+            self.busca.setPlaceholderText("Nº do documento")
         else:
-            self.busca.setPlaceholderText("🔎 Pesquisar (todas as colunas)")
+            self.busca.setPlaceholderText("Pesquisar (todas as colunas)")
 
         # filtro por COD_MOD: popula com os modelos presentes
         tem_mod = self._idx_cod_mod is not None
@@ -695,9 +697,9 @@ class MasterDetailWidget(QWidget):
             cod = registro.valor(self._idx_cod_item)
             desc = self.doc.descricao_item(cod)
             if desc:
-                texto = "📦  %s — %s" % (cod, desc)
+                texto = "%s — %s" % (cod, desc)
             elif cod:
-                texto = "📦  %s — (não cadastrado no 0200)" % cod
+                texto = "%s — (não cadastrado no 0200)" % cod
         elif registro is not None and self._idx_cod_part is not None:
             texto = self._texto_participante(registro.valor(
                 self._idx_cod_part))
@@ -746,14 +748,14 @@ class MasterDetailWidget(QWidget):
             return ""
         p = self.doc.participante(cod)
         if not p:
-            return "👤  %s — (não cadastrado no 0150)" % cod
+            return "%s — (não cadastrado no 0150)" % cod
         partes = [p.get("NOME", "")]
         doc_fmt = self.doc.formatar_doc_participante(p)
         if doc_fmt:
             partes.append(doc_fmt)
         if p.get("IE"):
             partes.append("IE %s" % p["IE"])
-        return "👤  %s — %s" % (cod, "  ·  ".join(x for x in partes if x))
+        return "%s — %s" % (cod, "  ·  ".join(x for x in partes if x))
 
     # ----------------------------------------- seleção múltipla / clipboard
     def _menu_contexto(self, pos):
@@ -778,7 +780,7 @@ class MasterDetailWidget(QWidget):
         a_sem.setEnabled(bool(self._filtros_col) or self._ordem is not None)
         a_sem.triggered.connect(self.limpar_filtros)
         menu.addSeparator()
-        a_ajuda = menu.addAction("📖 Ajuda do registro %s (guia prático)\tF1"
+        a_ajuda = menu.addAction("Ajuda do registro %s (guia prático)\tF1"
                                  % self.tipo)
         a_ajuda.triggered.connect(self.abrir_ajuda)
         a_fill.triggered.connect(self._preencher_dialogo)
@@ -788,7 +790,7 @@ class MasterDetailWidget(QWidget):
         menu.exec(self.tabela.viewport().mapToGlobal(pos))
 
     def _preencher_dialogo(self):
-        valor, ok = QInputDialog.getText(
+        valor, ok = Pergunta.getText(
             self, "Preencher seleção",
             "Valor a aplicar em todas as células selecionadas:")
         if ok:
@@ -1057,8 +1059,8 @@ class MasterDetailWidget(QWidget):
         if n_filhos:
             msg += " e seus %d registro(s) filho(s)" % n_filhos
         msg += "?"
-        if QMessageBox.question(self, "Confirmar remoção", msg) \
-                != QMessageBox.StandardButton.Yes:
+        if Caixa.question(self, "Confirmar remoção", msg) \
+                != Caixa.StandardButton.Yes:
             return
         self.doc.remover_registro(r)
         self.doc.atualizar_bloco9_inplace()
@@ -1072,12 +1074,12 @@ class MasterDetailWidget(QWidget):
         row = self.tabela.currentRow()
         reg = self._registro_da_linha(row) if row >= 0 else None
         if reg is None or reg.reg != "C100":
-            resp = QMessageBox.question(
+            resp = Caixa.question(
                 self, "Recalcular totais",
                 "Nenhum documento C100 selecionado.\n\nDeseja recalcular os "
                 "totais de TODOS os C100 com itens?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-            if resp == QMessageBox.StandardButton.Yes:
+                Caixa.StandardButton.Yes | Caixa.StandardButton.No)
+            if resp == Caixa.StandardButton.Yes:
                 ok, n = calcular(self, "Recalcular totais",
                                  self.doc.recalcular_totais_todos_c100)
                 if not ok:
@@ -1090,7 +1092,7 @@ class MasterDetailWidget(QWidget):
                     "Totais recalculados em %d documento(s) C100." % n)
             return
         if not any(f.reg == "C170" for f in reg.filhos):
-            QMessageBox.warning(
+            Caixa.warning(
                 self, "Recalcular totais",
                 "Este C100 não possui itens C170 para somar.")
             return
@@ -1128,7 +1130,7 @@ class MasterDetailWidget(QWidget):
                 "EFD ICMS/IPI.")
             return
         if res.get("sem_c170") and not (res["fundidos"] or res["c100"]):
-            QMessageBox.warning(
+            Caixa.warning(
                 self, "Recalcular C190",
                 "Este documento (C100) não possui itens C170 para consolidar "
                 "nem C190 repetido para fundir.")
@@ -1174,7 +1176,7 @@ class BlocoWidget(QWidget):
         self._construido = False
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setContentsMargins(*[megui.ESPACO["meio"]] * 4)
         self.tabs = QTabWidget()
         self.tabs.setTabPosition(QTabWidget.TabPosition.North)
         lay.addWidget(self.tabs)

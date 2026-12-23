@@ -17,8 +17,7 @@ import json
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QFileDialog, QFormLayout,
-    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMessageBox,
-    QPlainTextEdit, QPushButton, QRadioButton, QScrollArea, QSplitter,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea, QSplitter,
     QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -28,6 +27,7 @@ from sped_tables.dominio.empresas import dados_do_arquivo
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.interface.comum import em_segundo_plano
 from sped_tables.interface.comum import abrir_janela, informar
+from sped_tables.interface.aviso_embutido import Caixa, Pergunta
 
 NAO_USAR = "(não usar)"
 CODIFICACOES = ["", "WIN1252", "ISO8859_1", "UTF8", "NONE", "cp850",
@@ -45,7 +45,7 @@ def no_banco(pai, titulo, texto, trabalho):
     except Cancelado:
         return None
     except (caso.ErroDeBanco, ValueError) as exc:
-        QMessageBox.warning(pai, titulo, str(exc))
+        Caixa.warning(pai, titulo, str(exc))
         return None
 
 
@@ -55,6 +55,22 @@ def escolher_conexao(pai, doc, entidade, titulo):
     cnpj = dados_do_arquivo(doc)[0] if doc is not None else ""
     cfg = caso.carregar()
     candidatas = caso.conexoes_da_empresa(cfg, cnpj, entidade)
+    if not candidatas and entidade == "produtos" and _tem_etrade():
+        resp = Caixa.question(
+            pai, titulo,
+            "Nenhuma conexão de ERP está vinculada a esta empresa (CNPJ %s), "
+            "mas o E-Trade está instalado neste computador.\n\nLigar a "
+            "empresa ao banco do E-Trade? O servidor, o usuário e a senha "
+            "saem do ArqID.txt dele, e o programa só lê o banco."
+            % (cnpj or "?"),
+            Caixa.StandardButton.Yes | Caixa.StandardButton.No)
+        if resp == Caixa.StandardButton.Yes:
+            con = ligar_etrade(pai, cfg, cnpj, titulo)
+            if con is None:
+                return None
+            caso.salvar(cfg)
+            return cfg, con
+        return None
     if not candidatas:
         informar(
             pai, titulo,
@@ -67,10 +83,47 @@ def escolher_conexao(pai, doc, entidade, titulo):
     if len(candidatas) == 1:
         return cfg, candidatas[0]
     nomes = [c.nome for c in candidatas]
-    nome, ok = QInputDialog.getItem(pai, titulo, "Conexão:", nomes, 0, False)
+    nome, ok = Pergunta.getItem(pai, titulo, "Conexão:", nomes, 0, False)
     if not ok or nome not in nomes:
         return None
     return cfg, candidatas[nomes.index(nome)]
+
+
+def _tem_etrade():
+    try:
+        caso.dados_etrade()
+    except caso.ErroDeBanco:
+        return False
+    return True
+
+
+def ligar_etrade(pai, cfg, cnpj, titulo):
+    """A conexão do E-Trade deste computador, montada pelo ArqID: lê
+    servidor, usuário e senha, lista os bancos da instância e fica com o do
+    E-Trade (ou pergunta, se houver mais de um candidato). Vincula o CNPJ e
+    devolve a conexão — sem gravar —, ou None se não deu."""
+    try:
+        dados = caso.dados_etrade()
+    except caso.ErroDeBanco as exc:
+        informar(pai, titulo, str(exc))
+        return None
+    servidor = erp.Conexao(host=dados["servidor"], usuario=dados["usuario"],
+                           senha=dados["senha"])
+    nomes = no_banco(pai, titulo, "Conectando ao E-Trade…",
+                     lambda: caso.bases(erp.perfil_etrade(), servidor))
+    if nomes is None:
+        return None
+    base = caso.base_provavel(nomes)
+    if base is None:
+        if not nomes:
+            informar(pai, titulo, "A instância %s não tem nenhum banco."
+                     % dados["servidor"])
+            return None
+        base, ok = Pergunta.getItem(pai, titulo, "Banco do E-Trade em %s:"
+                                    % dados["servidor"], nomes, 0, False)
+        if not ok or base not in nomes:
+            return None
+    return caso.conexao_etrade(cfg, dados, base, cnpj)
 
 
 # ============================================================ prévia
@@ -293,7 +346,7 @@ class EditorEntidade(QWidget):
                               {self.entidade: self.mapeamento()})
         faltam = erp.problemas(sistema, self.entidade)
         if faltam:
-            QMessageBox.warning(self, TITULO, "\n".join(faltam))
+            Caixa.warning(self, TITULO, "\n".join(faltam))
             return
         linhas = no_banco(self, TITULO, "Lendo do banco…",
                           lambda: caso.previa(sistema, conexao,
@@ -361,6 +414,11 @@ class DialogoSistemasERP(QDialog):
         bl.addWidget(b_nova)
         bl.addWidget(b_exc)
         le.addLayout(bl)
+        b_etrade = QPushButton("E-Trade deste computador")
+        b_etrade.setToolTip("Monta a conexão pelo ArqID.txt do E-Trade: "
+                            "servidor, usuário, senha e o banco")
+        b_etrade.clicked.connect(self.do_etrade)
+        le.addWidget(b_etrade)
         w.addWidget(esq)
 
         dir_ = QWidget()
@@ -370,6 +428,12 @@ class DialogoSistemasERP(QDialog):
         self.c_host = QLineEdit()
         self.c_host.setPlaceholderText("servidor ou IP (vazio = este "
                                        "computador)")
+        b_inst = QPushButton("Instâncias…")
+        b_inst.setToolTip("As instâncias do SQL Server deste computador")
+        b_inst.clicked.connect(self._escolher_instancia)
+        linha_host = QHBoxLayout()
+        linha_host.addWidget(self.c_host, 1)
+        linha_host.addWidget(b_inst)
         self.c_porta = QLineEdit()
         self.c_porta.setPlaceholderText("padrão do banco")
         self.c_base = QLineEdit()
@@ -398,7 +462,7 @@ class DialogoSistemasERP(QDialog):
         linha_cnpj.addWidget(b_vinc)
         f.addRow("Nome", self.c_nome)
         f.addRow("Sistema", self.c_sistema)
-        f.addRow("Servidor", self.c_host)
+        f.addRow("Servidor", linha_host)
         f.addRow("Porta", self.c_porta)
         f.addRow("Banco / arquivo / pasta", linha_base)
         f.addRow("Usuário", self.c_usuario)
@@ -425,9 +489,56 @@ class DialogoSistemasERP(QDialog):
         w.setStretchFactor(1, 3)
         return w
 
+    def _escolher_instancia(self):
+        nomes = caso.instancias()
+        if not nomes:
+            informar(self, TITULO, "Nenhuma instância do SQL Server "
+                     "instalada neste computador. Digite o servidor da "
+                     "rede (servidor\\instância).")
+            return
+        atual = self.c_host.text().strip()
+        i = next((k for k, n in enumerate(nomes)
+                  if n.lower() == atual.lower()), 0)
+        nome, ok = Pergunta.getItem(self, TITULO, "Instância:", nomes, i,
+                                    False)
+        if ok and nome in nomes:
+            self.c_host.setText(nome)
+
+    def do_etrade(self):
+        self._guardar_conexao()
+        cnpj = dados_do_arquivo(self.doc)[0] if self.doc else ""
+        con = ligar_etrade(self, self.cfg, cnpj, TITULO)
+        if con is None:
+            return
+        self._listar(con=self.cfg.conexoes.index(con),
+                     sis=self._sistemas_ordenados().index(
+                         self.cfg.sistema_da(con)))
+        informar(self, TITULO, "Conexão \"%s\" pronta, no banco %s. Salve "
+                 "para guardar." % (con.nome, con.base))
+
     def _escolher_base(self):
         sistema = self.cfg.sistemas.get(self.c_sistema.currentData())
         banco = sistema.banco if sistema else ""
+        if banco == "sqlserver":
+            self._guardar_conexao()
+            c = self._con_atual
+            if c is None:
+                return
+            nomes = no_banco(self, TITULO, "Listando os bancos…",
+                             lambda: caso.bases(sistema, erp.Conexao(
+                                 host=c.host, porta=c.porta,
+                                 usuario=c.usuario, senha=c.senha)))
+            if not nomes:
+                if nomes is not None:
+                    informar(self, TITULO, "A instância não tem nenhum "
+                             "banco de usuário.")
+                return
+            i = nomes.index(c.base) if c.base in nomes else 0
+            nome, ok = Pergunta.getItem(self, TITULO, "Banco:", nomes, i,
+                                        False)
+            if ok and nome in nomes:
+                self.c_base.setText(nome)
+            return
         if banco == "dbf":
             p = QFileDialog.getExistingDirectory(self, "Pasta dos DBF")
         else:
@@ -528,7 +639,7 @@ class DialogoSistemasERP(QDialog):
             return None
         sistema = self.cfg.sistema_da(c)
         if sistema is None:
-            QMessageBox.warning(self, TITULO, "Escolha o sistema da "
+            Caixa.warning(self, TITULO, "Escolha o sistema da "
                                 "conexão.")
             return None
         return sistema, c
@@ -661,7 +772,7 @@ class DialogoSistemasERP(QDialog):
             return
         usando = [c.nome for c in self.cfg.conexoes if c.sistema == s.ident]
         if usando:
-            QMessageBox.warning(self, TITULO,
+            Caixa.warning(self, TITULO,
                                 "O sistema é usado pelas conexões: %s."
                                 % ", ".join(usando))
             return
@@ -726,7 +837,7 @@ class DialogoSistemasERP(QDialog):
         try:
             caso.salvar(self.cfg)
         except Exception as exc:                            # noqa: BLE001
-            QMessageBox.critical(self, TITULO, "Não foi possível salvar:\n%s"
+            Caixa.critical(self, TITULO, "Não foi possível salvar:\n%s"
                                  % exc)
             return False
         self._inicial = self._serial()
@@ -737,14 +848,14 @@ class DialogoSistemasERP(QDialog):
         self._guardar_conexao()
         self._guardar_sistema()
         if self._serial() != self._inicial:
-            r = QMessageBox.question(
+            r = Caixa.question(
                 self, TITULO, "Salvar as alterações?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-                | QMessageBox.StandardButton.Cancel)
-            if r == QMessageBox.StandardButton.Cancel:
+                Caixa.StandardButton.Yes | Caixa.StandardButton.No
+                | Caixa.StandardButton.Cancel)
+            if r == Caixa.StandardButton.Cancel:
                 ev.ignore()
                 return
-            if r == QMessageBox.StandardButton.Yes and not self.salvar():
+            if r == Caixa.StandardButton.Yes and not self.salvar():
                 ev.ignore()
                 return
         super().closeEvent(ev)

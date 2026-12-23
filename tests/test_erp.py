@@ -426,6 +426,14 @@ class TestSQLite(unittest.TestCase):
         self.assertEqual({l["cod_item"] for l in linhas}, {"P1", "P4"})
         p1 = next(l for l in linhas if l["cod_item"] == "P1")
         self.assertEqual(p1["descr_item"], "PRODUTO UM ERP")
+        # P4 tem saldo e não tem cadastro no ERP nem no 0200: sem descrição
+        # o 0200 nasceria em branco — recusado, sem mexer no arquivo
+        from sped_tables.dominio.sped_model import ItensSemCadastro
+        with self.assertRaises(ItensSemCadastro) as ctx:
+            doc.importar_inventario_h010(linhas, "31082026")
+        self.assertEqual([i[1] for i in ctx.exception.itens], ["P4"])
+        p4 = next(l for l in linhas if l["cod_item"] == "P4")
+        p4["descr_item"] = "PRODUTO QUATRO"
         res = doc.importar_inventario_h010(linhas, "31082026")
         self.assertEqual((res["itens"], res["novos_0200"]), (2, 1))
         self.assertEqual(res["vl_inv"], 17.0)

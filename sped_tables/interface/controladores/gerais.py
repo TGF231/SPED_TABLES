@@ -5,7 +5,7 @@ import functools
 import os
 import subprocess
 
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PyQt6.QtWidgets import QFileDialog
 
 from sped_tables.dominio import assistente as ass
 from sped_tables.dominio import diagnostico
@@ -47,6 +47,7 @@ from sped_tables.interface.telas.assistente import PainelAssistente
 from sped_tables.interface.dialogos.verificacao import (
     DialogoDiagnostico, DialogoOcorrencias, DialogoRevisao, DialogoValidacao,
 )
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 class ControladorGerais:
@@ -107,7 +108,7 @@ class ControladorGerais:
                 lambda _p, _c: regeneracao.planejar(
                     doc, lote, memoria, self.correlacoes_cfop))
         except (ValueError, KeyError) as exc:
-            QMessageBox.warning(self, titulo, str(exc))
+            Caixa.warning(self, titulo, str(exc))
             return
         plano = regeneracao.so_das_chaves(plano, set(chaves))
         if plano.vazio:
@@ -241,14 +242,14 @@ class ControladorGerais:
                                   for c in vencidos[:10])
             mais = ("\n• … e mais %d" % (len(vencidos) - 10)
                     if len(vencidos) > 10 else "")
-            resp = QMessageBox.question(
+            resp = Caixa.question(
                 self, titulo,
                 "%d XML(s) passaram do prazo de guarda (%d meses):\n\n%s%s"
                 "\n\nApagar esses arquivos? Não há como desfazer."
                 % (len(vencidos), org.retencao_meses, exemplos, mais),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if resp == QMessageBox.StandardButton.Yes:
+                Caixa.StandardButton.Yes | Caixa.StandardButton.No,
+                Caixa.StandardButton.No)
+            if resp == Caixa.StandardButton.Yes:
                 texto += "\n\n%d XML(s) fora do prazo apagado(s)." % (
                     org_xml.aplicar_retencao(org, vencidos))
         self._recarregar_inicial()
@@ -282,7 +283,7 @@ class ControladorGerais:
         achados = [nome for nome, cfg in config.PVAS.items()
                    if os.path.isdir(os.path.join(pasta, cfg["pasta"]))]
         if not achados:
-            QMessageBox.warning(
+            Caixa.warning(
                 self, "Pasta dos PVAs",
                 "Não encontrei nenhum PVA em:\n%s\n\nA pasta certa é a que "
                 "contém as pastas \"Fiscal\" e/ou \"EFD-Contribuicoes\"."
@@ -424,7 +425,7 @@ class ControladorGerais:
         refs = self.doc.referencias_de_itens()
         nao_usados = self.doc.itens_0200_nao_utilizados(refs)
         if not nao_usados:
-            informar(self, "Produtos cadastrados que nenhuma nota usa",
+            informar(self, "Remover produtos não vinculados (0200)",
                      "Todos os %d item(ns) do cadastro são referenciados em "
                      "algum registro do arquivo." % len(refs["codigos"]))
             return
@@ -503,7 +504,7 @@ class ControladorGerais:
             achados, info = diagnostico.verificar(self.doc)
         except Exception as exc:                            # noqa: BLE001
             if not automatico:
-                QMessageBox.critical(self, "Diagnóstico",
+                Caixa.critical(self, "Diagnóstico",
                                      "Falha ao diagnosticar:\n%s" % exc)
             return
         total = sum(a.quantidade for a in achados)
@@ -530,11 +531,14 @@ class ControladorGerais:
         if painel is None:
             return
         if not automatico:
+            # o painel mora na planilha: sem trocar para ela, o botão
+            # não mostrava nada (Companion, imagem 2 do retorno)
+            self.ver_registros()
             self.tabs_bloco.setCurrentWidget(painel)
         painel.atualizar(rediagnosticar=True)
         est = self._estado_do_assistente()
         if automatico and est["achados"] is not None:
-            total = sum(a.quantidade for a in est["achados"])
+            total = ass.contar(est["achados"])[0]
             self.statusBar().showMessage(
                 "Diagnóstico: %d problema(s) em %d verificação(ões)."
                 % (total, len(est["achados"])) if total else
@@ -546,6 +550,9 @@ class ControladorGerais:
         painel = PainelAssistente(self._etapas_do_assistente,
                                   self._acionar_do_assistente,
                                   self._pular_no_assistente)
+        tela = getattr(self, "tela_ferramentas", None)
+        if tela is not None:
+            painel.ao_atualizar = tela.mostrar_estado_assistente
         est = getattr(self, "_assist", None)
         if est is not None and est["doc"] is self.doc \
                 and est["achados"] is not None:
@@ -613,7 +620,7 @@ class ControladorGerais:
         resumo = {
             "nome": ident.get("nome", ""), "periodo": ident.get("periodo", ""),
             "leiaute": ident.get("leiaute", ""),
-            "problemas": sum(a.quantidade for a in est["achados"]),
+            "problemas": ass.contar(est["achados"])[0],
             "versao": self.sessao.versao, "validada": validada,
             "alterado": self.alterado,
         }

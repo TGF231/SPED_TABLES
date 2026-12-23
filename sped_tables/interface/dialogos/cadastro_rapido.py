@@ -14,7 +14,7 @@ import copy
 
 from PyQt6.QtWidgets import (
     QDialog, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QVBoxLayout,
+    QPushButton, QVBoxLayout,
 )
 
 from sped_tables.dominio import empresas as emp_mod
@@ -25,6 +25,7 @@ from sped_tables.interface.comum import (definir_papel, em_segundo_plano,
                                          informar, rolavel)
 from sped_tables.interface.formulario_empresa import FormularioEmpresa
 from sped_tables.infra.paralelo import Cancelado
+from sped_tables.interface.aviso_embutido import Caixa
 
 E = megui.ESPACO
 
@@ -113,7 +114,7 @@ class DialogoCadastroRapido(QDialog):
             try:
                 doc = SpedDocument.carregar(caminho)
             except Exception as exc:                        # noqa: BLE001
-                QMessageBox.warning(self, "Nova empresa",
+                Caixa.warning(self, "Nova empresa",
                                     "Não foi possível ler o SPED: %s" % exc)
                 return
         emp = emp_mod.empresa_do_arquivo(doc)
@@ -211,6 +212,6 @@ class DialogoCadastroRapido(QDialog):
         try:
             cadastro.salvar_empresas(mapa)
         except Exception as exc:                            # noqa: BLE001
-            QMessageBox.critical(self, "Nova empresa", str(exc))
+            Caixa.critical(self, "Nova empresa", str(exc))
             return
         self.accept()

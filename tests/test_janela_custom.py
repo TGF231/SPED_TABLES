@@ -121,7 +121,7 @@ class TestBarraDasSubjanelas(unittest.TestCase):
 
     def test_subjanela_tem_borda(self):
         """Sem a moldura do Windows a subjanela se confundia com a janela
-        de trás: a borda de 1 px sai do QSS, na cor do limite de campo."""
+        de trás: a borda de 1 px sai do QSS, em border_2 (o que flutua)."""
         from sped_tables.interface import tema
         from sped_tables.interface.barra_titulo import BarraDialogo
         dlg = self._dialogo()
@@ -134,7 +134,7 @@ class TestBarraDasSubjanelas(unittest.TestCase):
         self.assertEqual(dlg.contentsMargins().left(), 1)
         img = dlg.grab().toImage()
         self.assertEqual(img.pixelColor(0, 100).name(),
-                         tema.atual().field_border.lower())
+                         tema.atual().border_2.lower())
         dlg.close()
 
     def test_contexto_do_arquivo_na_barra_da_janela_principal(self):
@@ -183,6 +183,29 @@ class TestBarraDasSubjanelas(unittest.TestCase):
         compacto = tema.recuo_do_campo()
         tema.definir_densidade("normal")
         self.assertLess(compacto, tema.recuo_do_campo())
+
+    def test_caixa_de_tamanho_fixo_cresce_com_a_barra(self):
+        """A caixa de mensagem fixa o próprio tamanho antes de aparecer, e
+        a barra entra depois (quando o Windows avisa que ela vai aparecer):
+        sem crescer, os 44 px da barra comiam o texto e o OK sumia."""
+        from PyQt6.QtWidgets import QMessageBox
+        from sped_tables.interface import barra_titulo
+        cx = QMessageBox(QMessageBox.Icon.Information,
+                         "Corrigir campos pelo leiaute",
+                         "36 campo(s) corrigido(s).",
+                         QMessageBox.StandardButton.Ok)
+        cx.show()
+        self.app.processEvents()
+        self.assertEqual(cx.minimumSize(), cx.maximumSize())   # fixo
+        barra = barra_titulo.BarraDialogo(cx)
+        cx.layout().setMenuBar(barra)
+        barra_titulo.acomodar(cx, barra)
+        self.app.processEvents()
+        self.assertGreaterEqual(cx.height(), cx.sizeHint().height())
+        botao = cx.button(QMessageBox.StandardButton.Ok)
+        fundo = botao.mapTo(cx, botao.rect().bottomLeft()).y()
+        self.assertLessEqual(fundo, cx.height())
+        cx.close()
 
     def test_caixa_de_mensagem_so_fecha(self):
         from sped_tables.interface.barra_titulo import BarraDialogo

@@ -19,6 +19,7 @@ from sped_tables.infra import pva
 from sped_tables.interface import acoes
 from sped_tables.interface import janela_custom
 from sped_tables.interface import tema
+from sped_tables.interface import tema_tokens as megui
 from sped_tables.version import APP_NAME
 from sped_tables.version import __version__
 from sped_tables.interface.barra_titulo import BarraTitulo
@@ -35,6 +36,7 @@ from sped_tables.interface.controladores.gerais import ControladorGerais
 from sped_tables.interface.controladores.icms import ControladorIcms
 from sped_tables.interface.grade import BlocoWidget, GerenciadorOrdemAbas
 from sped_tables.interface.telas.empresas import PainelEmpresas
+from sped_tables.interface.telas.ferramentas import TelaFerramentas
 from sped_tables.interface.telas import inicio
 from sped_tables.interface.telas.relatorio import RelatorioWidget
 from sped_tables.interface.telas.resumo import ResumoWidget
@@ -114,31 +116,53 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         achatada dos itens para comparação com o banco)."""
         self.tabs_topo = QTabWidget()
         self.tabs_topo.setTabPosition(QTabWidget.TabPosition.North)
+        # a faixa de abas da janela: abas de navegador na moldura, e o
+        # painel da aba ativa embaixo (MegUI 3)
+        self.tabs_topo.setProperty("role", "faixaAbas")
         # Modo Tabela: reparenta o tabs_bloco para dentro de um container
         cont_tabela = QWidget()
         lt = QVBoxLayout(cont_tabela)
         lt.setContentsMargins(0, 0, 0, 0)
         lt.addWidget(self.tabs_bloco)
-        self.tabs_topo.addTab(cont_tabela, "📋 Modo Tabela")
+        self.tabs_topo.addTab(cont_tabela, "Modo Tabela")
         # Modo Relatório
         self.relatorio = RelatorioWidget()
-        self.tabs_topo.addTab(self.relatorio, "📊 Modo Relatório")
+        self.tabs_topo.addTab(self.relatorio, "Modo Relatório")
 
         # O widget central passa a ser uma pilha de duas páginas: o editor
         # (abas de bloco e modos) e o painel de empresas. Empilhar, em vez de
         # acrescentar mais uma aba, mantém o painel fora da navegação por
         # blocos — ele não é um bloco do arquivo, é o cadastro.
         self.pilha = QStackedWidget()
+        # cada página é um painel (QStackedWidget#pilha > QWidget no QSS)
+        self.pilha.setObjectName("pilha")
         self.tela_inicial = inicio.criar(self.modo, self)
-        if hasattr(self.tela_inicial, "recebe"):
-            # Quick Support: as ferramentas abrem dentro da tela
-            self.anfitriao_de_ferramentas = self.tela_inicial
         self._vendo_registros = False
         self.pilha.addWidget(self.tela_inicial)      # 0
         self.pilha.addWidget(self.tabs_topo)         # 1
         self.painel_empresas = PainelEmpresas(self)
         self.pilha.addWidget(self.painel_empresas)   # 2
-        self.setCentralWidget(self.pilha)
+        # com arquivo aberto, os três modos mostram a tela das ferramentas,
+        # e é dentro dela que as ferramentas abrem. O Quick a tem como tela
+        # inicial; o Companion e o Full têm a sua sem arquivo.
+        if isinstance(self.tela_inicial, TelaFerramentas):
+            self.tela_ferramentas = self.tela_inicial
+        else:
+            self.tela_ferramentas = TelaFerramentas(self)
+            self.pilha.addWidget(self.tela_ferramentas)  # 3
+        self.anfitriao_de_ferramentas = self.tela_ferramentas
+        for i in range(self.pilha.count()):
+            # QWidget de subclasse só pinta o fundo do QSS com o atributo
+            self.pilha.widget(i).setAttribute(
+                Qt.WidgetAttribute.WA_StyledBackground, True)
+        # o painel fica na moldura com 8 px nas laterais e embaixo; a barra
+        # de título e a de ações ficam em cima, no mesmo fundo da moldura
+        moldura = QWidget()
+        lay = QVBoxLayout(moldura)
+        E = megui.ESPACO
+        lay.setContentsMargins(E["2"], 0, E["2"], E["2"])
+        lay.addWidget(self.pilha)
+        self.setCentralWidget(moldura)
 
     def mostrar_editor(self):
         """Editor se há arquivo aberto; senão, tela inicial (recarregada)."""
@@ -147,26 +171,33 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         if self.doc is None:
             self._vendo_registros = False
             self.tela_inicial.recarregar()
-            self.pilha.setCurrentIndex(0)
-        elif not self.modo.tem_cadastro and not self._vendo_registros:
-            # Quick Support: com arquivo, a tela das ferramentas
-            self.tela_inicial.recarregar()
-            self.pilha.setCurrentIndex(0)
+            if self.tela_ferramentas is not self.tela_inicial:
+                # fecha as ferramentas do arquivo que saiu
+                self.tela_ferramentas.recarregar()
+            # ferramenta aberta sem arquivo (as configurações) fica à vista
+            if self.tela_ferramentas.area_painel.count():
+                self.pilha.setCurrentWidget(self.tela_ferramentas)
+            else:
+                self.pilha.setCurrentIndex(0)
+        elif not self._vendo_registros:
+            # com arquivo, a tela das ferramentas
+            self.tela_ferramentas.recarregar()
+            self.pilha.setCurrentWidget(self.tela_ferramentas)
         else:
             self.pilha.setCurrentIndex(1)
         if hasattr(self, "act_empresas") and self.act_empresas.isChecked():
             self.act_empresas.setChecked(False)
 
     def ver_registros(self):
-        """Quick Support: a grade de registros, no lugar das ferramentas."""
+        """A grade de registros, no lugar das ferramentas."""
         self._vendo_registros = True
         self.mostrar_editor()
 
     def mostrar_ferramentas(self):
-        """Quick Support: de volta à tela das ferramentas."""
+        """De volta à tela das ferramentas."""
         self._vendo_registros = False
         if self.doc is not None and hasattr(self, "pilha") \
-                and self.pilha.currentWidget() is not self.tela_inicial:
+                and self.pilha.currentWidget() is not self.tela_ferramentas:
             self.mostrar_editor()
 
     def dimensionar_para_a_tela(self):
@@ -412,7 +443,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         if (getattr(self, "barra_titulo", None) is not None
                 and getattr(self, "_barra_aplicada", False)):
             tratado, resultado = janela_custom.tratar(
-                self, int(mensagem), BarraTitulo.ALTURA,
+                self, int(mensagem), self.barra_titulo.height(),
                 self.barra_titulo.area_arrastavel)
             if tratado:
                 return True, resultado
@@ -459,9 +490,9 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         alvo = next((w for w in self._blocos if w.bloco == raiz.bloco), None)
         if alvo is None:
             return False
-        # Quick Support: a grade fica atrás da tela das ferramentas — sem
-        # trocar para ela, ir ao registro não mostrava nada
-        if not self.modo.tem_cadastro and not self._vendo_registros:
+        # a grade fica atrás da tela das ferramentas — sem trocar para ela,
+        # ir ao registro não mostrava nada
+        if not self._vendo_registros:
             self.ver_registros()
         # garante que o Modo Tabela esteja visível antes de navegar
         if hasattr(self, "tabs_topo"):
@@ -508,10 +539,10 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         ids = []
         if self.modo.tem_assistente:
             self.tabs_bloco.addTab(self._novo_painel_assistente(),
-                                   "🧭 Assistente")
+                                   "Assistente")
             ids.append("assistente")
         self.tabs_bloco.addTab(
-            ResumoWidget(self.doc, self.caminho), "📋 Resumo")
+            ResumoWidget(self.doc, self.caminho), "Resumo")
         ids.append("resumo")
         self._offset_blocos = len(ids)
         for b in self.doc.blocos():

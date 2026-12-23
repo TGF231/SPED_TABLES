@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QGroupBox, QHBoxLayout, QLabel,
-    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
     QWidget,
 )
 
@@ -16,6 +16,7 @@ from sped_tables.infra import arquivos as arq_mod
 from sped_tables.interface import tema
 from sped_tables.interface.comum import ajustes
 from sped_tables.interface.comum import informar, rolavel
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 class PainelEmpresas(QWidget):
@@ -189,7 +190,7 @@ class PainelEmpresas(QWidget):
         try:
             cadastro.salvar_empresas(self.mapa)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.critical(self, "Empresas", str(exc))
+            Caixa.critical(self, "Empresas", str(exc))
             return
         self._carregar_lista(selecionar=cnpj)
         informar(self, "Empresas", "Cadastro gravado.")
@@ -198,13 +199,13 @@ class PainelEmpresas(QWidget):
         cnpj = self._cnpj_selecionado()
         if not cnpj or cnpj not in self.mapa:
             return
-        resp = QMessageBox.question(
+        resp = Caixa.question(
             self, "Remover empresa",
             "Remover %s do cadastro?\n\nO histórico de arquivos NÃO é "
             "apagado." % emp_mod.formatar_cnpj(cnpj),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No)
-        if resp != QMessageBox.StandardButton.Yes:
+            Caixa.StandardButton.Yes | Caixa.StandardButton.No,
+            Caixa.StandardButton.No)
+        if resp != Caixa.StandardButton.Yes:
             return
         del self.mapa[cnpj]
         cadastro.salvar_empresas(self.mapa)
@@ -233,7 +234,7 @@ class PainelEmpresas(QWidget):
             return
         h = self._hist[row]
         if not h.get("existe"):
-            QMessageBox.warning(self, "Histórico",
+            Caixa.warning(self, "Histórico",
                                 "A cópia interna não está mais na pasta:\n%s"
                                 % h["caminho"])
             return
@@ -246,14 +247,14 @@ class PainelEmpresas(QWidget):
         if row < 0 or row >= len(getattr(self, "_hist", [])):
             return
         h = self._hist[row]
-        resp = QMessageBox.question(
+        resp = Caixa.question(
             self, "Excluir do histórico",
             "Excluir a cópia interna de %s (%s)?\n\nO arquivo de origem "
             "não é afetado." % (arq_mod.formatar_periodo(h["periodo"]),
                                 h["layout"]),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No)
-        if resp != QMessageBox.StandardButton.Yes:
+            Caixa.StandardButton.Yes | Caixa.StandardButton.No,
+            Caixa.StandardButton.No)
+        if resp != Caixa.StandardButton.Yes:
             return
         arq_mod.remover(h["cnpj"], h["layout"], h["periodo"])
         self._carregar_historico(h["cnpj"])

@@ -323,33 +323,56 @@ os tokens de `tema.atual()` (`ok`, `warn`, `bad`, `info`, `produto`,
 escuro, e `tests/test_tema.py` reprova. Só existe um `setStyleSheet` no
 projeto — o global, em `main()`.
 
-O tema é o **MegUI** (1.1.0-dev.17; **MegUI 2.0** desde a 1.1.0-dev.42):
+O tema é o **MegUI** (1.1.0-dev.17; **MegUI 3.0** desde a 1.1.0-dev.53):
 `interface/tema_tokens.py` é
 **gerado** pelo gerador do MegUI a partir do `megui.tokens.json` — não se
 edita à mão; tema novo é arquivo novo copiado por cima. Dali vêm as cores dos
-dois temas, a tipografia (Inter / JetBrains Mono, pesos 400, 600 e 700 —
-os `.ttf` ficam em `recursos/fontes`, viajam no executável e são
-registrados por `tema.carregar_fontes()` antes da folha de estilo), os raios
-(`RAIOS`: marca 6, campo 8, cartão 12, pílula = metade da altura em botão,
-aba e ação primária), a escala de espaço, as densidades (multiplicador e altura de
-controle), o raio e as medidas de layout; o `tema.py` monta a `Paleta` e o
-QSS a partir deles, e **nenhuma medida do QSS é literal** (só larguras de
-borda). O que o MegUI ainda não declara fica em `tema._EXTENSAO` — limite de
-campo, acento como texto, texto e fundo de erro, `produto` — até entrar no
-JSON. O uso de cada token é contrato de contraste, descrito no topo de
-`tema.py`: limite de campo é `field_border` (não `border_2`), foco,
-seleção e caixa marcada usam `accent_linha` (no escuro o `accent` é
-só preenchimento e some como linha), seleção = `accent_soft` **mais** a
-linha de acento, erro sempre com texto.
+dois temas (e os de alto contraste), a tipografia (Inter / JetBrains Mono,
+pesos 400, 600 e 700 — os `.ttf` ficam em `recursos/fontes`, viajam no
+executável e são registrados por `tema.carregar_fontes()` antes da folha
+de estilo), os raios, a escala de espaço (`meio`, 4, 8, 12, 16, 24, 32,
+48), as densidades (normal: linha 36 e controle 32; compacta: 28 e 28), o
+tom do botão (`ELEVACAO["tomBotao"]`) e as medidas de layout (barra de
+título 32, faixa de abas 40, rodapé 24 — sempre altura **mínima**, nunca
+fixa: com escala alta a fonte cresce e a altura fixa cortava o texto); o
+`tema.py` monta a `Paleta` e o QSS a partir deles, e **nenhuma medida do
+QSS é literal** (só larguras de borda). O que o MegUI ainda não declara
+fica em `tema._EXTENSAO` — `on_bad`, `bad_soft`, `produto`, `pulado` e
+`veu` — até entrar no JSON. O uso de cada token é contrato de contraste,
+descrito no topo de `tema.py`.
 
-**A forma dos controles é a do Figma UI3** (1.1.0-dev.25, pedido da
-pessoa), com os tokens do MegUI: aba ativa é uma **pílula** (fundo `border`
-+ peso 700, sem caixa nem linha de acento); campo de uma linha e combo são
-**preenchimento** (`surface_2`) sem contorno em repouso — o `field_border`
-só aparece no hover, e a pessoa aceitou perder o limite 3:1 em repouso —,
-e desabilitado é o inverso (sem preenchimento, contorno fraco); botão
-secundário é só contorno. Campo de várias linhas e caixa de marcar mantêm o
-contorno. Papel trocado depois de o widget aparecer passa por
+**As leis do MegUI 3** (pedido da pessoa: "à risca"), que o QSS segue:
+
+- **Camadas por tom, não por linha:** moldura `bg` (barra de título,
+  barra de ações, rodapé) > painel `surface` (cada página da `pilha`,
+  raio 12, com 8 px de margem nos lados e embaixo) > cartão `surface_2`
+  > campo `sunken`. Cartão, painel, grade e lista **não têm contorno**.
+  A regra geral `QWidget` não pinta fundo (senão todo contêiner com
+  `WA_StyledBackground` cobria o painel com a moldura), e `QFrame` sem
+  papel é transparente: quem é camada declara a sua.
+- **Dois raios:** 8 em controle (botão, campo, aba, item de menu) e 12 em
+  cartão, painel, menu e diálogo; marca pequena 6 (`tema.RAIO_MARCA`).
+  **Não existe pílula** — nem no botão, nem na aba, nem na marca de
+  período e leiaute da barra de título (papéis `marca`/`marcaAviso`).
+  Subcontrole dentro do campo fica recuado 2 px, com raio concêntrico.
+- **Acento só na ação primária** (`role="accent"`/`"primario"`): índigo
+  `#483BBA` no claro, vinho `#B3202A` no escuro; `accent_linha` é o anel
+  de foco (1 px) e a caixa marcada. Seleção é só `accent_soft`; link usa
+  `info`. `tests/test_tema.py` reprova acento cheio fora da ação primária.
+- **Botão por tom:** preenchido com a tinta a 14% (`tema.tom(ink,
+  TOM_BOTAO)`), 22% no hover e no pressionado, 6% desabilitado, sem
+  contorno, peso 600. Campo é `sunken` sem contorno em repouso,
+  `border_2` no hover e anel `accent_linha` no foco.
+- **Movimento só responde a uma ação:** nada se mexe no hover (só o tom
+  muda). **Sem sombra:** `QGraphicsDropShadowEffect` rasteriza o widget e
+  tira o ClearType do texto — o cartão não tem efeito nem sobe 2 px.
+- **Aba é de navegador** na faixa de cima da janela (`role="faixaAbas"`:
+  a ativa tem o tom do painel e se funde a ele); as abas de dentro (blocos,
+  registros) são **marcas de planilha** (fundo `border` + peso 700).
+- **Sem emoji** em rótulo, aba ou botão. Sinal de estado (✔ ● ⚠ ○) é
+  texto com significado e fica.
+
+Papel trocado depois de o widget aparecer passa por
 `comum.definir_papel` (sem unpolish/polish o rótulo fica com a cor antiga);
 campo com erro, por `comum.marcar_erro`.
 
@@ -357,9 +380,13 @@ campo com erro, por `comum.marcar_erro`.
 (`QAbstractSpinBox`): o Qt põe o editor interno a partir da borda esquerda
 e só respeita o recuo vertical; `padding-left`, regra para o `QLineEdit` de
 dentro, nada move. Quem repõe é `interface/estilo.py`
-(`EstiloDoPrograma`, um `QProxyStyle` instalado no `main()` **antes** da
-folha de estilo): no `polish()` de cada campo desses ele dá ao editor a
-margem `tema.recuo_do_campo()`. Vale para todo campo, sem que a tela peça;
+(`EstiloDoPrograma`, um `QProxyStyle` sobre o **Fusion**, instalado no
+`main()` **antes** da folha de estilo): no `polish()` de cada campo desses
+ele dá ao editor a margem `tema.recuo_do_campo()`. O mesmo `polish()`
+alinha o cabeçalho da grade à esquerda e desliga o negrito da coluna
+selecionada (a seção, medida sem ele, cortava o rótulo); o Fusion é a
+base porque o estilo nativo do Windows corta o rótulo da coluna ordenada
+quando a seta vem do QSS. Vale para todo campo, sem que a tela peça;
 o campo de data **com calendário** fica de fora (é montado como lista de
 escolha e já respeita o recuo). A suíte não instala o estilo: o teste chama
 `polish()` direto, e o item *recuo do campo numérico* do autoteste confere
@@ -452,25 +479,48 @@ etapa de recálculo, não na de correção.
 - O roxo da etapa pulada é o token `pulado` (`tema._EXTENSAO`), com o papel
   `QLabel[role="pulado"]`; o cartão é `QFrame[role="cartao"]`.
 
-### Janelas soltas, XMLs uma vez só
+### Tudo embutido, XMLs uma vez só
 
-O que a pessoa pediu: nenhuma janela pode impedir o clique na anterior ou
-na seguinte, e nada de ida e volta entre telas. Três peças em
-`interface/comum.py` fazem isso — use-as, não `exec()`/`show()` direto:
+O que a pessoa pediu (spec 2026-12-14, Parte C): **nenhuma janela
+separada** — nem para avisar ou confirmar —, tudo dentro da janela, como
+num aplicativo web, e nada cortado em tela pequena ou com escala alta.
+Nada de `exec()`/`show()` direto num diálogo, nem `QMessageBox`,
+`QProgressDialog` ou `QInputDialog` na interface
+(`tests/test_aviso_embutido.py` reprova). As peças:
 
-- **`abrir_janela(pai, dlg, ao_aceitar=None, chave=None)`** mostra o
-  diálogo **não-modal**, como janela própria (minimizar/maximizar), guarda
-  a referência em `pai._janelas` (uma por `chave`; reabrir fecha a
-  anterior) e liga `ao_aceitar` ao `accepted`. O que vinha depois de
-  `if dlg.exec() == Accepted:` vira a função `aplicar` — e ela confere
-  `self.doc is doc`, porque com a janela solta o arquivo pode ter sido
-  fechado ou trocado no meio-tempo.
+- **`comum.abrir_janela(pai, dlg, ao_aceitar=None, chave=None)`** põe a
+  ferramenta **dentro da tela das ferramentas** (`telas/ferramentas.py`,
+  `TelaFerramentas`, o anfitrião da janela nos três modos), por cima dos
+  cartões, com *← Ferramentas* (ou *← Voltar*, sem arquivo: volta à tela
+  de antes). Vale com ou sem arquivo aberto — as configurações e o
+  cadastro de empresas também. Guarda a referência em `pai._janelas` (uma
+  por `chave`; reabrir fecha a anterior) e liga `ao_aceitar` ao
+  `accepted`. O que vinha depois de `if dlg.exec() == Accepted:` vira a
+  função `aplicar` — e ela confere `self.doc is doc`, porque o arquivo
+  pode ter sido fechado ou trocado no meio-tempo. Abrir ou fechar arquivo
+  fecha as ferramentas abertas. Só sem anfitrião nenhum (`pai` None, nos
+  testes) ela vira janela.
+- **`interface/aviso_embutido.py`**: `Caixa` (a API da `QMessageBox`),
+  `Progresso` (a da `QProgressDialog`), `executar(dlg, pai)` (o `exec()`
+  de um diálogo pequeno) e `Pergunta.getItem`/`getText` (os da
+  `QInputDialog`). Todos aparecem num **véu sobre a área de quem pediu**
+  (a ferramenta embutida, ou o conteúdo da janela), com o cartão que cabe
+  na área (texto comprido rola dentro dele). Quem espera resposta entra
+  na **pilha da guarda** (`segurar`/`soltar`): só o cartão de cima recebe
+  mouse, teclado e atalho, e o foco não sai dele — sem isso o Ctrl+O
+  abria outro arquivo com a pergunta sem resposta, e uma pergunta aberta
+  durante o andamento ficava surda. **Quem mostra um `Progresso` fecha em
+  `finally`**: a guarda que sobra deixa o programa sem mouse e teclado.
+  Sem janela nenhuma (a partida do programa), cai na caixa do Windows.
 - **`informar(pai, titulo, texto, proximos=())`** é o aviso de resultado:
   não espera o OK, e `proximos` põe no aviso o botão da etapa seguinte
-  (*Recalcular bloco M* depois de trocar alíquotas). `QMessageBox.
-  information` não é mais usado na interface. Pergunta que precisa de
-  resposta na hora (salvar antes de fechar, confirmar gravação) continua
-  modal.
+  (*Recalcular bloco M* depois de trocar alíquotas). Com arquivo, é o
+  toast da tela das ferramentas; sem arquivo, um `Caixa.mostrar()` — um
+  por área, o novo substitui o anterior. Pergunta que precisa de resposta
+  na hora (salvar antes de fechar, confirmar gravação) é `Caixa` com
+  `exec()`.
+- Fica com janela do Windows só o seletor de arquivo e de pasta
+  (`QFileDialog`).
 - **`ler_pasta_xml` / `ler_nfes_da_pasta`** guardam o lote na sessão
   (`Sessao.xmls`, `origem_xmls`): a primeira função pergunta a origem
   (pasta ou ERP — no Quick só pasta: `Modo.tem_erp`), as seguintes
@@ -493,9 +543,12 @@ seção aqui, não como ferramenta à parte. A extemporaneidade só vale para a
 **saída**: compra emitida no mês anterior e recebida no período é regular
 (COD_SIT 00) — a data de entrada é do comprador e não sai do XML.
 
-Nos testes, a janela solta é aceita por `j._janelas["NomeDaClasse"].accept()`
-(`QDialog.exec` patchado não dispara nada), e quem quer ver o aviso de
-resultado patcha o `informar` do módulo.
+Nos testes, a ferramenta embutida é aceita por
+`j._janelas["NomeDaClasse"].accept()`, quem quer ver o aviso de resultado
+patcha o `informar` do módulo, e as perguntas se patcham em `Caixa` e
+`Pergunta` (não na `QMessageBox`/`QInputDialog`). Um `QDialog` montado
+como ferramenta embutida num teste precisa de `setParent(pai,
+Qt.WindowType.Widget)`: o construtor soma `Qt.Dialog` e o faz janela.
 
 Até a 0.52.0 cada ação existia em quatro lugares e a janela nascia por dois
 caminhos (o `.ui` do Qt Designer e um fallback); esquecer um ponto derrubou
@@ -1004,6 +1057,21 @@ com a senha cifrada pela DPAPI (`infra/segredos.py`).
   leitura traria todos os anos do banco.
 - O teste contra servidor de verdade roda quando o ambiente aponta um
   (`SPED_TABLES_ERP_FIREBIRD`, `_SQLSERVER`, `_MYSQL`, ver docs/TESTES.md).
+- **E-Trade tem perfil pronto** (`erp.perfil_etrade()`, ident `etrade`):
+  só o cadastro de produtos, por consulta própria (`Produto` +
+  `UnidadeMedida` + `Cest`). O `Estoque_Atual` fica de fora de propósito —
+  é a posição de hoje, não a da data do inventário —, e o `Tipo` do
+  produto não é o TIPO_ITEM. A conexão sai do `ArqID.txt` do E-Trade
+  (`infra/etrade.py`, caminho em `config.arqid_etrade()`; senha cifrada
+  pelo E-Trade é recusada) e o banco, da lista da instância
+  (`caso.bases`, `caso.base_provavel`); `caso.conexao_etrade` atualiza a
+  conexão do mesmo servidor em vez de duplicar. As instâncias locais saem
+  do registro (`bancos.instancias_sqlserver`).
+- **Inventário de planilha avulsa** (código, quantidade, valor): a
+  unidade do H010 cai na do 0200; item fora do 0200 é completado pelo
+  ERP (`caso.completar_inventario`, só nos itens novos, a planilha
+  prevalece) e, sem descrição ou unidade, recusa a importação inteira
+  (`ItensSemCadastro`) — antes nascia 0200 em branco.
 
 ## Regenerar as entradas pelos XMLs
 
@@ -1271,10 +1339,12 @@ padrão.
 
 **A faixa (`BarraTitulo`) precisa de `WA_StyledBackground`**: é um
 `QWidget` puro, e sem o atributo o QSS não pinta o fundo nem a borda dela.
-Na janela principal ela e a barra de ações são um cabeçalho só (mesmo
-fundo, divisória só embaixo da barra de ações); na subjanela
-(`subjanela="true"`) a faixa tem a divisória. O contexto é o dicionário de
-`Sessao.identificacao()`: empresa, pílulas de período e leiaute, arquivo.
+Na janela principal ela e a barra de ações são a moldura (`bg`, sem
+divisória: o painel abaixo se separa pelo tom); na subjanela
+(`subjanela="true"`) a faixa tem a divisória. A altura é **mínima**
+(`setMinimumHeight`), e quem precisa dela lê `barra.height()`, não
+`ALTURA`. O contexto é o dicionário de `Sessao.identificacao()`: empresa,
+marcas de período e leiaute (papéis `marca`/`marcaAviso`), arquivo.
 Regra de `QLabel` dentro da barra leva o `QWidget#barraTitulo` no seletor,
 senão perde para o "QLabel transparente" dela.
 

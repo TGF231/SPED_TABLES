@@ -2,7 +2,6 @@
 """Ações do menu: ferramentas do efd icms/ipi"""
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QMessageBox
 
 from sped_tables.dominio import revisao as rev
 from sped_tables.interface.comum import (_br, calcular,
@@ -11,6 +10,7 @@ from sped_tables.interface.dialogos.correcao import (DialogoAlterarIcms,
                                                     DialogoRecalcularICMS)
 from sped_tables.interface.dialogos.inventario import DialogoImportarInventario
 from sped_tables.interface.comum import abrir_janela, informar, proximo
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 class ControladorIcms:
@@ -33,7 +33,7 @@ class ControladorIcms:
                 self, titulo, "Nenhum item de entrada com CFOP 1403/2403, "
                 "CST x10/x70 e ICMS próprio preenchido.")
             return
-        r = QMessageBox.question(
+        r = Caixa.question(
             self, titulo,
             "%d item(ns) em %d nota(s) de compra com ST (CFOP 1403/2403, "
             "CST x10/x70) trazem ICMS próprio:\n\n"
@@ -44,8 +44,8 @@ class ControladorIcms:
             "retirar o crédito do E110?"
             % (p["itens"], p["documentos"], _br(p["vl_bc"]),
                _br(p["vl_icms"])),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        if r != QMessageBox.StandardButton.Yes:
+            Caixa.StandardButton.Yes | Caixa.StandardButton.No)
+        if r != Caixa.StandardButton.Yes:
             return
         ok, res = calcular(self, titulo, self.doc.zerar_credito_icms_st)
         if not ok:
@@ -109,7 +109,7 @@ class ControladorIcms:
         docs = [c for lista in alvos.values() for c in lista]
         if not docs:
             informar(
-                self, "Refazer o resumo de ICMS das notas (C190)",
+                self, "Recalcular totalizadores (C190)",
                 "Nenhum C190 com CST x20/x70 está com a redução de base "
                 "zerada ou com chave repetida, nenhuma NFC-e tem C170 "
                 "fictícios e todo C190 confere com os itens do documento.")
@@ -123,10 +123,10 @@ class ControladorIcms:
         texto = "".join("<b>%d</b> documento(s) %s.<br><br>"
                         % (len(alvos[m]), frase)
                         for m, frase in motivos if alvos.get(m))
-        caixa = QMessageBox(self)
-        caixa.setWindowTitle("Refazer o resumo de ICMS das notas (C190)")
+        caixa = Caixa(self)
+        caixa.setWindowTitle("Recalcular totalizadores (C190)")
         caixa.setTextFormat(Qt.TextFormat.RichText)
-        caixa.setIcon(QMessageBox.Icon.Question)
+        caixa.setIcon(Caixa.Icon.Question)
         caixa.setText(
             texto
             + "O analítico desses documentos será <b>refeito a partir dos "
@@ -138,14 +138,14 @@ class ControladorIcms:
             "PIS/COFINS, ela é usada para achar a diferença.<br><br>"
             "Continuar?")
         b_ok = caixa.addButton("Recalcular",
-                               QMessageBox.ButtonRole.AcceptRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                               Caixa.ButtonRole.AcceptRole)
+        caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         caixa.setDefaultButton(b_ok)
         caixa.exec()
         if caixa.clickedButton() is not b_ok:
             return
 
-        ok, res = calcular(self, "Refazer o resumo de ICMS das notas (C190)",
+        ok, res = calcular(self, "Recalcular totalizadores (C190)",
                            self.doc.consolidar_c190_em_massa, docs)
         if not ok:
             return
@@ -169,14 +169,14 @@ class ControladorIcms:
         proximos = []
         if self.doc.layout == "ICMS":
             proximos.append(proximo(self, "act_apuracao_icms"))
-        informar(self, "Refazer o resumo de ICMS das notas (C190)", msg, proximos=proximos)
+        informar(self, "Recalcular totalizadores (C190)", msg, proximos=proximos)
 
     def alterar_icms_lote(self):
         """CST, alíquota e base de ICMS dos itens filtrados (e do resumo da
         NFC-e), com o resumo e os totais das notas refeitos."""
         if not self.doc or self.doc.layout != "ICMS":
             return
-        titulo = "Trocar CST e alíquota de ICMS em lote"
+        titulo = "Alterar ICMS em massa"
         dlg = DialogoAlterarIcms(self.doc, self)
         doc = self.doc
 
@@ -250,10 +250,10 @@ class ControladorIcms:
             % (cod, ncm, novo, ("(era %s)" % atual) if atual else "(vazio)")
             for _r, cod, ncm, atual, novo in div[:6])
 
-        caixa = QMessageBox(self)
+        caixa = Caixa(self)
         caixa.setWindowTitle("COD_GEN pelo NCM")
         caixa.setTextFormat(Qt.TextFormat.RichText)
-        caixa.setIcon(QMessageBox.Icon.Question)
+        caixa.setIcon(Caixa.Icon.Question)
         caixa.setText(
             "<b>%d</b> item(ns) do 0200 ficariam com o COD_GEN do capítulo do "
             "NCM — <b>%d</b> estão vazios e <b>%d</b> têm outro valor:"
@@ -261,8 +261,8 @@ class ControladorIcms:
             % (len(div), vazios, trocas, amostra,
                "<br>&nbsp;&nbsp;…" if len(div) > 6 else ""))
         b_ok = caixa.addButton("Preencher",
-                               QMessageBox.ButtonRole.AcceptRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                               Caixa.ButtonRole.AcceptRole)
+        caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         caixa.setDefaultButton(b_ok)
         caixa.exec()
         if caixa.clickedButton() is not b_ok:

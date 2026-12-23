@@ -12,39 +12,39 @@ from sped_tables.interface.acoes import (
 
 # atributo: (grupo, rótulo) — copiado da spec, na ordem dela
 CATALOGO = (
-    ("act_comparar_xmls", GRUPO_XML, "Comparar o arquivo com os XMLs…"),
-    ("act_gerar_xml", GRUPO_XML, "Gerar o SPED do mês a partir dos XMLs…"),
-    ("act_organizar_xmls", GRUPO_XML, "Organizar os XMLs de compra em pastas"),
+    ("act_comparar_xmls", GRUPO_XML, "Importar XMLs…"),
+    ("act_gerar_xml", GRUPO_XML, "Gerar a partir dos XMLs…"),
+    ("act_organizar_xmls", GRUPO_XML, "Organizar os XMLs importados…"),
     ("act_credito_st", GRUPO_ICMS,
-     "Tirar o crédito de ICMS das compras com ST…"),
-    ("act_alterar_icms", GRUPO_ICMS, "Trocar CST e alíquota de ICMS em lote…"),
-    ("act_recalc_icms", GRUPO_ICMS, "Recalcular o ICMS de cada item (C170)…"),
+     "Zerar ICMS normal das compras com ST…"),
+    ("act_alterar_icms", GRUPO_ICMS, "Alterar ICMS em massa…"),
+    ("act_recalc_icms", GRUPO_ICMS, "Recalcular ICMS dos itens (C170)…"),
     ("act_recalc_c190_massa", GRUPO_ICMS,
-     "Refazer o resumo de ICMS das notas (C190)…"),
+     "Recalcular totalizadores (C190)…"),
     ("act_apuracao_icms", GRUPO_ICMS,
-     "Refazer a apuração do ICMS do mês (E110)"),
+     "Recalcular crédito e débito ICMS(E110)"),
     ("act_verificar_cst", GRUPO_PIS_COFINS,
      "Conferir o CST de PIS/COFINS pelo NCM…"),
     ("act_alterar_pis_cofins", GRUPO_PIS_COFINS,
-     "Trocar CST e alíquota de PIS/COFINS em lote…"),
+     "Alterar PIS/COFINS em massa…"),
     ("act_recalc_m", GRUPO_PIS_COFINS,
-     "Refazer a apuração de PIS/COFINS do mês (bloco M)…"),
+     "Recalcular PIS/COFINS (bloco M)…"),
     ("act_empresa", GRUPO_EMPRESA,
-     "Dados da empresa e regime de tributação…"),
-    ("act_0200_erp", GRUPO_CADASTROS, "Atualizar produtos pelo ERP (0200)…"),
+     "Empresa/Regime…"),
+    ("act_0200_erp", GRUPO_CADASTROS, "Obter produtos do sistema* (0200)…"),
     ("act_0150_erp", GRUPO_CADASTROS,
-     "Atualizar clientes e fornecedores pelo ERP (0150)…"),
-    ("act_cod_gen", GRUPO_CADASTROS, "Preencher o gênero do produto pelo NCM…"),
-    ("act_cod_cta", GRUPO_CADASTROS, "Preencher a conta contábil que falta…"),
+     "Obter pessoas do sistema* (0150)…"),
+    ("act_cod_gen", GRUPO_CADASTROS, "Preencher (COD_GEN) pelo NCM (0200)…"),
+    ("act_cod_cta", GRUPO_CADASTROS, "Preencher conta contábil…"),
     ("act_itens_sem_ref", GRUPO_CADASTROS,
-     "Produtos cadastrados que nenhuma nota usa…"),
+     "Remover produtos não vinculados (0200)…"),
     ("act_alterar_datas", GRUPO_NOTAS,
-     "Alterar datas de emissão e de entrada/saída…"),
+     "Alterar datas (emissão/entrada/saída)…"),
     ("act_fundir_chaves", GRUPO_NOTAS, "Juntar resumos repetidos na mesma nota…"),
     ("act_comparar_impostos", GRUPO_NOTAS,
-     "Comparar com o SPED do outro imposto…"),
+     "Comparar (SPED ICMS ↔ SPED PIS/COFINS)…"),
     ("act_importar_inventario", GRUPO_INVENTARIO,
-     "Importar o inventário de estoque (bloco H)…"),
+     "Importar o inventário (bloco H)…"),
 )
 
 
@@ -80,9 +80,9 @@ class TestCatalogo(unittest.TestCase):
 
     def test_por_atributo_e_nome(self):
         self.assertEqual(acoes.nome(acoes.por_atributo("act_recalc_m")),
-                         "Refazer a apuração de PIS/COFINS do mês (bloco M)")
+                         "Recalcular PIS/COFINS (bloco M)")
         self.assertEqual(acoes.nome(acoes.por_atributo("act_apuracao_icms")),
-                         "Refazer a apuração do ICMS do mês (E110)")
+                         "Recalcular crédito e débito ICMS(E110)")
 
 
 if __name__ == "__main__":

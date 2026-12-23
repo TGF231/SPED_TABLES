@@ -21,6 +21,10 @@ PULADO = "pulado"
 RESOLVIDAS = (CONCLUIDO, PULADO)
 # estado da tarefa (o aviso só informa: não é cobrado nem prende a etapa)
 FEITA, PENDENTE, OPCIONAL, AVISO = "feita", "pendente", "opcional", "aviso"
+# grupo das tarefas que só têm avisos do diagnóstico — o que o PVA não
+# recusa (o COD_GEN em branco): o painel as reúne em "Avisos (opcional)",
+# recolhido, e elas não prendem a etapa
+GRUPO_AVISOS = "avisos"
 
 ETAPAS = (
     ("configuracao", "Configuração"),
@@ -60,22 +64,22 @@ TODOS_RECALCULOS = frozenset(m for ms in RECALCULOS.values() for m in ms)
 # da empresa. O que não está aqui é correção manual e vem depois.
 ORDEM_CORRECAO = (
     "Corrigir campos pelo leiaute",
-    "Produtos cadastrados que nenhuma nota usa",
-    "Preencher a conta contábil que falta",
-    "Preencher o gênero do produto pelo NCM",
+    "Remover produtos não vinculados (0200)",
+    "Preencher conta contábil",
+    "Preencher (COD_GEN) pelo NCM (0200)",
     diagnostico.FUNDIR_CHAVES[0],
     regras_guia.ALTERAR_DATAS[0],
-    "Comparar o arquivo com os XMLs",
-    "Dados da empresa e regime de tributação",
+    "Importar XMLs",
+    "Empresa/Regime",
 )
 
 
 class Tarefa:
     __slots__ = ("id", "titulo", "detalhe", "estado", "acao", "botao",
-                 "quantidade")
+                 "quantidade", "grupo")
 
     def __init__(self, id, titulo, detalhe, estado, acao=None, botao="",
-                 quantidade=0):
+                 quantidade=0, grupo=""):
         self.id = id
         self.titulo = titulo
         self.detalhe = detalhe
@@ -83,6 +87,7 @@ class Tarefa:
         self.acao = acao
         self.botao = botao
         self.quantidade = quantidade
+        self.grupo = grupo
 
 
 class Etapa:
@@ -117,22 +122,29 @@ def _plural(n, um, varios):
     return "%d %s" % (n, um if n == 1 else varios)
 
 
+def contar(achados):
+    """`(problemas, avisos)`: problema é o que o PVA recusa (gravidade
+    "erro"); aviso ele não cobra e não conta como problema do arquivo."""
+    erros = sum(a.quantidade for a in achados if a.gravidade == "erro")
+    return erros, sum(a.quantidade for a in achados) - erros
+
+
 def _configuracao(ctx):
     if ctx.get("empresa"):
         t = Tarefa("empresa", "Empresa cadastrada",
                    "O regime e as rotinas de correção saem do cadastro.",
-                   FEITA, EMPRESA, "Dados da empresa e regime de tributação…")
+                   FEITA, EMPRESA, "Empresa/Regime…")
     else:
         t = Tarefa("empresa", "Cadastrar a empresa",
                    "A empresa deste arquivo não está no cadastro. O regime "
                    "de PIS/COFINS, a conversão do CSOSN e as rotinas de "
                    "correção dependem dele.",
-                   PENDENTE, EMPRESA, "Dados da empresa e regime de tributação…")
+                   PENDENTE, EMPRESA, "Empresa/Regime…")
     return [t]
 
 
 def _conferencia(achados, info, ctx):
-    total = sum(a.quantidade for a in achados)
+    total, avisos = contar(achados)
     if info.get("fora_da_base") or info.get("sem_base"):
         # só as regras embutidas rodaram: dizer "nenhum problema" aprovaria
         # o que não foi conferido
@@ -153,23 +165,26 @@ def _conferencia(achados, info, ctx):
     else:
         diag = Tarefa(
             "diagnostico", "Arquivo conferido",
-            "%s em %s." % (_plural(total, "problema", "problemas"),
-                           _plural(len(achados), "verificação",
-                                   "verificações"))
-            if total else "Nenhum problema nas verificações automáticas.",
+            "%s%s em %s." % (_plural(total, "problema", "problemas"),
+                             " e " + _plural(avisos, "aviso", "avisos")
+                             if avisos else "",
+                             _plural(len(achados), "verificação",
+                                     "verificações"))
+            if total or avisos else
+            "Nenhum problema nas verificações automáticas.",
             FEITA, quantidade=total)
     if ctx.get("xmls") is None:
         xml = Tarefa("xmls", "XMLs do período",
                      "Sem os XMLs, as conferências e correções que dependem "
                      "deles (datas, extemporâneos, entradas) não rodam.",
-                     OPCIONAL, XMLS, "Comparar o arquivo com os XMLs…")
+                     OPCIONAL, XMLS, "Importar XMLs…")
     else:
         xml = Tarefa("xmls", "XMLs do período carregados",
                      "%s%s." % (_plural(ctx["xmls"], "documento",
                                         "documentos"),
                                 " (%s)" % ctx["origem_xmls"]
                                 if ctx.get("origem_xmls") else ""),
-                     FEITA, XMLS, "Comparar o arquivo com os XMLs…")
+                     FEITA, XMLS, "Importar XMLs…")
     return [diag, xml]
 
 
@@ -188,8 +203,16 @@ def _correcao(achados, ctx):
     for mod, onde, n, lst in sorted(grupos, key=_ordem):
         presentes.add(mod)
         so_aviso = all(a.gravidade != "erro" for a in lst)
-        qtd = "%s%s" % (_plural(n, "problema", "problemas"),
-                        " (avisos)" if so_aviso else "")
+        if so_aviso:
+            # o PVA não recusa: não é cobrado, só oferecido
+            tarefas.append(Tarefa(
+                mod, mod, "%s — o PVA não recusa o arquivo por isso."
+                % _plural(n, "aviso", "avisos"), OPCIONAL,
+                mod if mod in com_acao else revisar(mod),
+                "Corrigir…" if mod in com_acao else "Ver ocorrências…", n,
+                GRUPO_AVISOS))
+            continue
+        qtd = _plural(n, "problema", "problemas")
         if mod in com_acao:
             tarefas.append(Tarefa(mod, mod, "%s. Abre a correção com a "
                                   "prévia do que muda." % qtd, PENDENTE,

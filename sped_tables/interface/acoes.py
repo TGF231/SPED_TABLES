@@ -82,18 +82,20 @@ ACOES = (
          atalho="SaveAs"),
     Acao("act_fechar", "Fechar arquivo", "fechar_arquivo", ARQUIVO, BARRA,
          separador=True),
-    # Quick Support: da grade de registros de volta à tela das ferramentas
+    # da grade de registros de volta à tela das ferramentas
     Acao("act_ferramentas", "Ferramentas na tela", "mostrar_ferramentas",
-         ARQUIVO, BARRA, modos=(_modos.QUICK,)),
+         ARQUIVO, BARRA),
     # Empresas fica na barra, não dentro do menu: é o cadastro que dá
     # sentido às rotinas e funciona sem nenhum arquivo aberto
     Acao("act_empresas", "Empresas", "mostrar_empresas", SEMPRE, BARRA,
          alternavel=True, separador=True, modos=(_modos.FULL,)),
     # o assistente conduz as etapas; o diagnóstico é a visão por
-    # verificação, para quem quer o detalhe
-    Acao("act_assistente", "Assistente", "assistente", ARQUIVO, BARRA,
+    # verificação, para quem quer o detalhe. Fora da barra: o banner da
+    # tela das ferramentas é o caminho (o menu de cima é segunda escolha)
+    Acao("act_assistente", "Assistente", "assistente", ARQUIVO, MENU_RAIZ,
          modos=(_modos.COMPANION, _modos.FULL)),
-    Acao("act_diagnostico", "Diagnóstico", "diagnosticar", ARQUIVO, BARRA),
+    Acao("act_diagnostico", "Diagnóstico", "diagnosticar", ARQUIVO,
+         MENU_RAIZ),
 
     # ---- Ferramentas: direto no menu
     # o Quick não guarda cópias do arquivo: não há versões a mostrar
@@ -103,19 +105,19 @@ ACOES = (
     # ---- 1. XMLs (o lote do período vale para todas as funções)
     # uma ferramenta só compara tudo: até a 1.1.0-dev.48 eram seis (escolher
     # o lote, itens, C190, datas, redução de base e refazer as compras)
-    Acao("act_comparar_xmls", "Comparar o arquivo com os XMLs…",
+    Acao("act_comparar_xmls", "Importar XMLs…",
          "comparar_com_xmls", ARQUIVO, GRUPO_XML, descricao=(
              "Lê os XMLs do período uma vez e mostra tudo o que o arquivo tem "
              "de diferente deles — notas, itens, datas, resumos e regime —, "
              "com o que dá para corrigir de uma vez.")),
     # sem arquivo aberto: é daqui que o arquivo nasce
-    Acao("act_gerar_xml", "Gerar o SPED do mês a partir dos XMLs…",
+    Acao("act_gerar_xml", "Gerar a partir dos XMLs…",
          "gerar_de_xml", SEMPRE, GRUPO_XML, pronta=False, descricao=(
              "Monta o arquivo do período só com os XMLs e com o que o "
              "programa aprendeu da empresa. Depois é abrir, conferir e "
              "mandar ao PVA."),
          modos=(_modos.COMPANION, _modos.FULL)),
-    Acao("act_organizar_xmls", "Organizar os XMLs de compra em pastas",
+    Acao("act_organizar_xmls", "Organizar os XMLs importados…",
          "organizar_xmls", SEMPRE, GRUPO_XML, modos=(_modos.FULL,),
          descricao=(
              "Separa a pasta de entrada por CNPJ e mês. Havendo XMLs além do "
@@ -123,29 +125,29 @@ ACOES = (
              "apagar.")),
 
     # ---- 2. ICMS Direto
-    Acao("act_credito_st", "Tirar o crédito de ICMS das compras com ST…",
+    Acao("act_credito_st", "Zerar ICMS normal das compras com ST…",
          "zerar_credito_icms_st", ICMS, GRUPO_ICMS, descricao=(
              "Compra para revenda com ICMS retido por substituição (CFOP "
              "1403/2403, CST x10/x70) não dá crédito do ICMS próprio: zera "
              "base e valor desses itens e refaz os totais.")),
-    Acao("act_alterar_icms", "Trocar CST e alíquota de ICMS em lote…",
+    Acao("act_alterar_icms", "Alterar ICMS em massa…",
          # grava no arquivo e ainda não passou pelo PVA (critério 3)
          "alterar_icms_lote", ICMS, GRUPO_ICMS, pronta=False, descricao=(
              "Altera CST, alíquota e base de ICMS dos itens escolhidos por "
              "filtro — e, na NFC-e, do resumo — e refaz o ICMS, o resumo e "
              "os totais das notas.")),
-    Acao("act_recalc_icms", "Recalcular o ICMS de cada item (C170)…",
+    Acao("act_recalc_icms", "Recalcular ICMS dos itens (C170)…",
          "recalcular_icms", ICMS, GRUPO_ICMS, descricao=(
              "Refaz a base e o valor do ICMS dos itens pela alíquota e pela "
              "redução de base informadas.")),
-    Acao("act_recalc_c190_massa", "Refazer o resumo de ICMS das notas "
-         "(C190)…", "recalcular_c190_massa", ICMS, GRUPO_ICMS, descricao=(
-             "Refaz o resumo de ICMS só nas notas em que ele não bate com os "
+    Acao("act_recalc_c190_massa", "Recalcular totalizadores (C190)…",
+         "recalcular_c190_massa", ICMS, GRUPO_ICMS, descricao=(
+             "Recalcula o totalizador de ICMS só nas notas em que ele não bate com os "
              "itens ou está sem a redução de base. As notas certas não são "
              "tocadas.")),
-    Acao("act_apuracao_icms", "Refazer a apuração do ICMS do mês (E110)",
+    Acao("act_apuracao_icms", "Recalcular crédito e débito ICMS(E110)",
          "recalcular_apuracao_icms", ICMS, GRUPO_ICMS, descricao=(
-             "Soma de novo os débitos e créditos do mês a partir dos resumos "
+             "Soma de novo os créditos e débitos do mês a partir dos totalizadores "
              "e recalcula o saldo a recolher ou a transportar.")),
 
     # ---- 3. PIS/COFINS Direto
@@ -153,14 +155,14 @@ ACOES = (
          "verificar_cst_ncm", CONTRIB, GRUPO_PIS_COFINS, descricao=(
              "Compara o CST dos itens com as tabelas da Receita (monofásicos "
              "e alíquota zero) e aponta os que estão diferentes.")),
-    Acao("act_alterar_pis_cofins", "Trocar CST e alíquota de PIS/COFINS em "
-         "lote…", "alterar_pis_cofins", CONTRIB, GRUPO_PIS_COFINS,
+    Acao("act_alterar_pis_cofins", "Alterar PIS/COFINS em massa…",
+         "alterar_pis_cofins", CONTRIB, GRUPO_PIS_COFINS,
          descricao=(
              "Altera CST, alíquota e base de PIS/COFINS dos itens escolhidos "
              "por filtro — entradas ou saídas, notas, modelo, CST atual — e "
              "refaz os totais das notas.")),
-    Acao("act_recalc_m", "Refazer a apuração de PIS/COFINS do mês "
-         "(bloco M)…", "recalcular_bloco_m", CONTRIB, GRUPO_PIS_COFINS,
+    Acao("act_recalc_m", "Recalcular PIS/COFINS (bloco M)…",
+         "recalcular_bloco_m", CONTRIB, GRUPO_PIS_COFINS,
          descricao=(
              "Recalcula a apuração e os créditos de PIS/COFINS a partir das "
              "notas, conforme o regime informado no arquivo.")),
@@ -168,43 +170,48 @@ ACOES = (
     # ---- 4. Empresa e regime
     # as rotinas valem para os dois leiautes desde que o ICMS/IPI ganhou as
     # suas (CSOSN no CST, código de receita)
-    Acao("act_empresa", "Dados da empresa e regime de tributação…",
+    Acao("act_empresa", "Empresa/Regime…",
          "configurar_empresa", ARQUIVO, GRUPO_EMPRESA, descricao=(
              "Regime (cumulativo ou não cumulativo), alíquotas e as correções "
              "automáticas que valem para esta empresa, como converter o "
              "CSOSN do Simples em CST.")),
 
     # ---- 5. Cadastros (ERP: só leitura do banco)
-    Acao("act_0200_erp", "Atualizar produtos pelo ERP (0200)…",
+    Acao("act_0200_erp", "Obter produtos do sistema* (0200)…",
          "atualizar_0200_erp", ARQUIVO, GRUPO_CADASTROS, pronta=False,
          descricao=(
              "Lê o cadastro de produtos do ERP e atualiza NCM, CEST, código "
-             "de barras e tipo do item, mostrando antes o que muda."),
+             "de barras e tipo do item, mostrando antes o que muda. "
+             "* Configure antes a conexão em Configurações → Conexões com "
+             "sistemas."),
          modos=(_modos.COMPANION, _modos.FULL)),
-    Acao("act_0150_erp", "Atualizar clientes e fornecedores pelo ERP "
-         "(0150)…", "atualizar_0150_erp", ARQUIVO, GRUPO_CADASTROS,
+    Acao("act_0150_erp", "Obter pessoas do sistema* (0150)…",
+         "atualizar_0150_erp", ARQUIVO, GRUPO_CADASTROS,
          pronta=False, descricao=(
-             "Lê o cadastro de clientes e fornecedores do ERP e atualiza "
-             "nome, endereço e documentos, mostrando antes o que muda."),
+             "Lê o cadastro de pessoas do sistema — clientes, fornecedores, "
+             "funcionários e operadores — e atualiza nome, endereço e "
+             "documentos, mostrando antes o que muda. "
+             "* Configure antes a conexão em Configurações → Conexões com "
+             "sistemas."),
          modos=(_modos.COMPANION, _modos.FULL)),
-    Acao("act_cod_gen", "Preencher o gênero do produto pelo NCM…",
+    Acao("act_cod_gen", "Preencher (COD_GEN) pelo NCM (0200)…",
          "preencher_cod_gen", ICMS, GRUPO_CADASTROS, descricao=(
              "Preenche o gênero do item (COD_GEN) com os dois primeiros "
-             "dígitos do NCM, onde estiver em branco.")),
-    Acao("act_cod_cta", "Preencher a conta contábil que falta…",
+             "dígitos do NCM, onde estiver em branco no registro (0200).")),
+    Acao("act_cod_cta", "Preencher conta contábil…",
          "preencher_cod_cta", ARQUIVO, GRUPO_CADASTROS, descricao=(
              "Coloca a conta contábil nos registros que estão sem ela — "
              "obrigatória em parte das empresas e comum de faltar no "
              "inventário.")),
-    Acao("act_itens_sem_ref", "Produtos cadastrados que nenhuma nota usa…",
+    Acao("act_itens_sem_ref", "Remover produtos não vinculados (0200)…",
          "itens_sem_referencia", ARQUIVO, GRUPO_CADASTROS, descricao=(
              "Lista os produtos do cadastro (0200) que não aparecem em "
              "nenhuma nota nem no inventário. O PVA pede que não fiquem; a "
              "remoção é escolhida na lista.")),
 
     # ---- 6. Notas
-    Acao("act_alterar_datas", "Alterar datas de emissão e de "
-         "entrada/saída…", "alterar_datas", ARQUIVO, GRUPO_NOTAS,
+    Acao("act_alterar_datas", "Alterar datas (emissão/entrada/saída)…",
+         "alterar_datas", ARQUIVO, GRUPO_NOTAS,
          descricao=(
              "Troca as datas das notas escolhidas por um filtro de data.")),
     Acao("act_fundir_chaves", "Juntar resumos repetidos na mesma nota…",
@@ -212,29 +219,28 @@ ACOES = (
              "Quando a mesma nota tem duas linhas de resumo com a mesma "
              "chave (CST, CFOP, alíquota), soma as duas numa só. Mostra cada "
              "caso antes.")),
-    Acao("act_comparar_impostos", "Comparar com o SPED do outro imposto…",
+    Acao("act_comparar_impostos", "Comparar (SPED ICMS ↔ SPED PIS/COFINS)…",
          # grava no outro arquivo e ainda não passou pelo PVA (critério 3)
          "comparar_impostos", ARQUIVO, GRUPO_NOTAS, pronta=False, descricao=(
-             "Compara as notas, itens e cadastros com o SPED do outro "
-             "imposto do mesmo mês e leva as correções de um para o "
-             "outro.")),
+             "Compara as notas, itens e cadastros com o outro SPED "
+             "do mesmo mês e leva as correções de um para o outro.")),
 
     # ---- 7. Inventário
-    Acao("act_importar_inventario", "Importar o inventário de estoque "
-         "(bloco H)…", "importar_inventario", ICMS, GRUPO_INVENTARIO,
+    Acao("act_importar_inventario", "Importar o inventário (bloco H)…",
+         "importar_inventario", ICMS, GRUPO_INVENTARIO,
          descricao=(
-             "Lê o estoque de uma planilha ou do ERP e monta o inventário do "
+             "Lê o estoque de uma planilha ou do sistema e monta o inventário do "
              "bloco H, cadastrando os produtos que ainda não existem.")),
 
     # ---- Configurações
     Acao("act_correlacoes_cfop", "Correlações de CFOP (entradas)…",
          "editar_correlacoes_cfop", SEMPRE, MENU_CONFIG),
-    Acao("act_sistemas_erp", "Sistemas ERP (conexões e mapeamento)…",
+    Acao("act_sistemas_erp", "Conexões com sistemas…",
          "sistemas_erp", SEMPRE, MENU_CONFIG, pronta=False,
          modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_base_referencia", "Base de referência…",
          "mostrar_base_referencia", SEMPRE, MENU_CONFIG),
-    Acao("act_pasta_pva", "Pasta dos PVAs (para o Abrir no PVA)…",
+    Acao("act_pasta_pva", "Pasta dos validadores (Abrir no PVA)…",
          "escolher_pasta_pva", SEMPRE, MENU_CONFIG),
     Acao("act_limpar_versoes", "Limpar versões antigas…", "limpar_versoes",
          SEMPRE, MENU_CONFIG, modos=(_modos.COMPANION, _modos.FULL)),
@@ -248,7 +254,7 @@ ACOES = (
     # o catálogo inteiro, por grupo, com o que cada ferramenta faz — e o que
     # está em construção (pedido da pessoa: quem não domina o SPED precisa
     # saber o que esperar antes de clicar)
-    Acao("act_guia", "Guia das ferramentas", "guia_das_ferramentas", SEMPRE,
+    Acao("act_guia", "Guia/Ajuda (?)", "guia_das_ferramentas", SEMPRE,
          BARRA, descricao="O que cada ferramenta faz, agrupado por "
          "assunto, e o que ainda está em construção."),
     Acao("act_abrir_pva", "Abrir no PVA", "abrir_no_pva", COM_PVA, BARRA),
@@ -277,7 +283,7 @@ DEPOIS_DO_MENU = ("act_guia", "act_abrir_pva")
 # o que está previsto e ainda não existe: só no Guia das ferramentas, nunca
 # como cartão ou item de menu ("em breve" seria um clique frustrado)
 EM_CONSTRUCAO = (
-    ("PIS/COFINS Direto", "Comparar o SPED ICMS com o SPED PIS/COFINS."),
+    ("PIS/COFINS", "Comparar (SPED ICMS ↔ SPED PIS/COFINS)"),
     ("Cadastros", "Plano de contas."),
     ("Notas", "CFOP, tipo de emissão, situação especial, modelo e série, "
               "conferir cancelamento, excluir movimentos duplicados."),

@@ -28,6 +28,14 @@ class TestCartaoFerramenta(unittest.TestCase):
         self.assertEqual(c.toolTip(), "Alterar PIS/COFINS…")
         self.assertEqual(c.focusPolicy(), Qt.FocusPolicy.StrongFocus)
 
+    def test_cartao_pequeno_e_quadrado(self):
+        """A pessoa: ocupavam espaço demais — menores, quase quadrados."""
+        self.assertEqual(self.Cartao.LARGURA, self.Cartao.ALTURA)
+        self.assertLess(self.Cartao.LARGURA, 160)
+        m = self.c.layout().contentsMargins()
+        # 16 px dentro do cartão, em toda tela (MegUI 3)
+        self.assertLessEqual(m.left(), 16)
+
     def test_clique_emite(self):
         QTest.mouseClick(self.c, Qt.MouseButton.LeftButton)
         self.assertEqual(len(self.emitidos), 1)

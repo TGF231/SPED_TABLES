@@ -18,10 +18,9 @@ import unittest
 from unittest import mock
 
 from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico, ler
-
 try:
-    from PyQt6.QtWidgets import (QApplication, QDialog, QFileDialog,
-                                 QInputDialog, QMessageBox)
+    from sped_tables.interface.aviso_embutido import Caixa, Pergunta
+    from PyQt6.QtWidgets import QApplication, QDialog, QFileDialog
     from PyQt6.QtCore import QTimer, QEventLoop
     TEM_QT = True
 except ImportError:                                  # pragma: no cover
@@ -61,17 +60,17 @@ class TestJanela(unittest.TestCase):
         cls.app = _app()
         from sped_tables.interface import janela
         cls.ed = janela
-        Sim = QMessageBox.StandardButton.Yes
+        Sim = Caixa.StandardButton.Yes
         cls._patches = [
             mock.patch.object(QDialog, "exec", lambda self: 1),
-            mock.patch.object(QMessageBox, "exec", lambda self: 0),
-            mock.patch.object(QMessageBox, "question",
+            mock.patch.object(Caixa, "exec", lambda self: 0),
+            mock.patch.object(Caixa, "question",
                               staticmethod(lambda *a, **k: Sim)),
-            mock.patch.object(QMessageBox, "information",
+            mock.patch.object(Caixa, "information",
                               staticmethod(lambda *a, **k: Sim)),
-            mock.patch.object(QMessageBox, "warning",
+            mock.patch.object(Caixa, "warning",
                               staticmethod(lambda *a, **k: Sim)),
-            mock.patch.object(QMessageBox, "critical",
+            mock.patch.object(Caixa, "critical",
                               staticmethod(lambda *a, **k: Sim)),
             mock.patch.object(QFileDialog, "getOpenFileName",
                               staticmethod(lambda *a, **k: ("", ""))),
@@ -79,9 +78,9 @@ class TestJanela(unittest.TestCase):
                               staticmethod(lambda *a, **k: ("", ""))),
             mock.patch.object(QFileDialog, "getExistingDirectory",
                               staticmethod(lambda *a, **k: "")),
-            mock.patch.object(QInputDialog, "getText",
+            mock.patch.object(Pergunta, "getText",
                               staticmethod(lambda *a, **k: ("", False))),
-            mock.patch.object(QInputDialog, "getItem",
+            mock.patch.object(Pergunta, "getItem",
                               staticmethod(lambda *a, **k: ("", False))),
         ]
         for p in cls._patches:
@@ -148,7 +147,7 @@ class TestJanela(unittest.TestCase):
             self.assertTrue(j.abrir_caminho(contrib_basico().gravar(p)))
             _esperar(400)
             self.assertIsNone(j._painel_assistente())
-            self.assertEqual(j.tabs_bloco.tabText(0), "📋 Resumo")
+            self.assertEqual(j.tabs_bloco.tabText(0), "Resumo")
             j.sessao.alterado = False
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
@@ -460,8 +459,8 @@ class TestJanela(unittest.TestCase):
         i = d.cb_rotina.findData("aliq_saida")
         d.cb_rotina.setCurrentIndex(i)
         with mock.patch.object(
-                QMessageBox, "question",
-                staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)), \
+                Caixa, "question",
+                staticmethod(lambda *a, **k: Caixa.StandardButton.Yes)), \
                 mock.patch.object(dlg_cad, "informar", lambda *a, **k: None):
             d._verificar()
             self.assertTrue(d.b_corrigir.isEnabled())
@@ -650,13 +649,13 @@ class TestJanela(unittest.TestCase):
                 os.environ, {"SPED_TABLES_DADOS": p,
                              "SPED_TABLES_MODO": "quick"}):
             j = self._quick_com_arquivo(p, contrib_basico())
-            j.tela_inicial.b_registros.click()
+            j.tela_inicial.banner_registros.click()
             self.assertIs(j.pilha.currentWidget(), j.tabs_topo)
             self.assertTrue(j.act_ferramentas.isEnabled())
             j.act_ferramentas.trigger()
             self.assertIs(j.pilha.currentWidget(), j.tela_inicial)
             # abrir uma ferramenta estando na grade volta para a tela
-            j.tela_inicial.b_registros.click()
+            j.tela_inicial.banner_registros.click()
             j.act_alterar_pis_cofins.trigger()
             self.assertIs(j.pilha.currentWidget(), j.tela_inicial)
             j.sessao.alterado = False
@@ -679,7 +678,7 @@ class TestJanela(unittest.TestCase):
             self.assertFalse(tela.cx_resultado.isHidden())
             self.assertIn("1 item(ns) alterado(s)",
                           tela.lbl_resultado.text())
-            self.assertIn("Refazer a apuração de PIS/COFINS do mês (bloco M)…",
+            self.assertIn("Recalcular PIS/COFINS (bloco M)…",
                           [b.text() for b in tela.botoes_resultado()])
             self.assertNotIn("informar:Alterar PIS/COFINS", j._janelas)
             # aplicar fecha a ferramenta: a tela volta para os cartões
@@ -736,7 +735,7 @@ class TestJanela(unittest.TestCase):
             j = self._quick_com_arquivo(p, contrib_basico())
             tela = j.tela_inicial
             tela.botoes["act_alterar_pis_cofins"].clicado.emit()
-            self.assertEqual(tela.b_voltar.text(), "Voltar às ferramentas")
+            self.assertEqual(tela.b_voltar.text(), "← Ferramentas")
             tela.b_voltar.click()
             self.assertNotIn("DialogoAlterarPisCofins", j._janelas)
             self.assertEqual(tela.area_painel.count(), 0)
@@ -1062,7 +1061,7 @@ class TestJanela(unittest.TestCase):
 
         def recusa():
             raise CamposInvalidos([(R(), "VL_ITEM", "NULL")])
-        with mock.patch.object(QMessageBox, "warning") as aviso:
+        with mock.patch.object(Caixa, "warning") as aviso:
             self.assertEqual(calcular(None, "T", recusa), (False, None))
             self.assertEqual(calcular(None, "T", lambda x: x + 1, 1),
                              (True, 2))
@@ -1217,6 +1216,7 @@ class TestJanela(unittest.TestCase):
                     | dlg.tabela.selectionModel().SelectionFlag.Rows)
             comparacao = dlg.comparar()
             self.assertGreater(comparacao.resumo.rowCount(), 0)
+            self.assertFalse(comparacao.isWindow())   # embutida
             dlg.tabela.clearSelection()
             dlg.tabela.selectRow(aberta - 1)
             validada = versoes.listar(*j.sessao.chave())[aberta - 1]
@@ -1248,11 +1248,11 @@ class TestJanela(unittest.TestCase):
             self.assertTrue(j.abrir_caminho(icms_nfce().gravar(p)))
             j.doc.gerar_c170_ficticios_65(_nfes(xml_nfce_st()))
             destino = os.path.join(p, "saida.txt")
-            with mock.patch.object(QMessageBox, "clickedButton",
+            with mock.patch.object(Caixa, "clickedButton",
                                    escolhe("Cancelar")):
                 j._gravar(destino)
             self.assertFalse(os.path.exists(destino))
-            with mock.patch.object(QMessageBox, "clickedButton",
+            with mock.patch.object(Caixa, "clickedButton",
                                    escolhe("Remover e gravar")):
                 j._gravar(destino)
             with open(destino, encoding="latin-1") as fh:
@@ -1346,42 +1346,40 @@ class TestJanela(unittest.TestCase):
             em_segundo_plano(None, "t", "x", cancela)
         self.assertEqual(self.erros, [], self._falhas())
 
-    def test_janelas_soltas_nao_bloqueiam(self):
-        """Ferramentas abertas ao mesmo tempo, nenhuma modal: a janela
-        principal continua clicável. Reabrir substitui a anterior, e o aviso
-        de resultado leva à etapa seguinte pelo botão."""
-        from PyQt6.QtWidgets import QMessageBox as Caixa
+    def test_ferramentas_embutidas_nao_bloqueiam(self):
+        """Tudo embutido (spec 2026-12-14, Parte C): as ferramentas abrem
+        dentro da tela, uma por cima da outra, nenhuma modal nem janela
+        própria. Reabrir substitui a anterior, e o aviso de resultado vira
+        o toast, com o botão da etapa seguinte."""
         from sped_tables.interface.comum import informar
         with PastaTemporaria() as p:
             j = self.ed.JanelaPrincipal()
             self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
             _esperar()
+            t = j.tela_ferramentas
+            t.fechar_paineis()
             j.diagnosticar()
             j.configurar_empresa()
             j.alterar_datas()
             abertas = dict(j._janelas)
             self.assertGreaterEqual(len(abertas), 3)
             for dlg in abertas.values():
-                self.assertFalse(dlg.isModal(), type(dlg).__name__)
-                self.assertTrue(dlg.isVisible(), type(dlg).__name__)
+                self.assertFalse(dlg.isWindow(), type(dlg).__name__)
+                self.assertGreaterEqual(t.area_painel.indexOf(dlg), 0)
             self.assertIsNone(QApplication.activeModalWidget())
             self.assertTrue(j.isEnabled())
             # reabrir fecha a anterior em vez de empilhar duas
             antigo = j._janelas["DialogoDiagnostico"]
             j.diagnosticar()
             self.assertIsNot(j._janelas["DialogoDiagnostico"], antigo)
-            self.assertFalse(antigo.isVisible())
-            # o botão da etapa seguinte no aviso
+            self.assertLess(t.area_painel.indexOf(antigo), 0)
+            # o botão da etapa seguinte no toast
             chamou = []
-            caixa = informar(j, "Feito", "ok",
-                             proximos=(("Seguir", lambda: chamou.append(1)),))
-            botao = next(b for b in caixa.buttons()
-                         if caixa.buttonRole(b)
-                         == Caixa.ButtonRole.ActionRole)
-            botao.click()
+            informar(j, "Feito", "ok",
+                     proximos=(("Seguir", lambda: chamou.append(1)),))
+            t.botoes_resultado()[0].click()
             self.assertEqual(chamou, [1])
-            for dlg in list(j._janelas.values()):
-                dlg.close()
+            t.fechar_paineis()
             j.alterado = False
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
@@ -1517,7 +1515,7 @@ class TestJanela(unittest.TestCase):
                 _esperar()
                 j.verificar_cst_ncm()
                 dlg = j._janelas["DialogoVerificarCST"]
-                with mock.patch.object(QMessageBox, "warning") as aviso:
+                with mock.patch.object(Caixa, "warning") as aviso:
                     dlg._verificar()
                 self.assertEqual(aviso.call_count, 1)
                 self.assertIn("base de referência", aviso.call_args[0][2])
@@ -1582,12 +1580,14 @@ class TestJanela(unittest.TestCase):
             inv = DialogoImportarInventario(doc, "31082026", j)
             inv._do_erp()
             self.assertEqual(len(inv.linhas_brutas), 2)
+            # P4 tem saldo e não tem cadastro (nem no ERP, nem no 0200):
+            # a importação recusa inteira, sem gravar H010 nenhum
             inv._importar()
             previa = getattr(inv, "_janelas", {}).get("DialogoAtualizar0200")
             if previa is not None:
                 previa.accept()
             self.assertEqual(sum(1 for r in doc.registros
-                                 if r.reg == "H010"), 2)
+                                 if r.reg == "H010"), 0)
 
             # o perfil: tabelas, colunas e prévia pela conexão
             d = dlg_erp.DialogoSistemasERP(j, doc=doc)
@@ -1605,6 +1605,60 @@ class TestJanela(unittest.TestCase):
             self.assertTrue(d.salvar())
             self.assertEqual(len(sistemas_erp.carregar().sistemas), 2)
             d.close()
+            j.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_inventario_avulso_completado_pelo_etrade(self):
+        """Planilha só com código, quantidade e valor; um item fora do 0200.
+        Sem conexão, o programa acha o E-Trade deste computador, liga a
+        empresa a ele e completa o item novo pelo cadastro de produtos."""
+        from sped_tables.aplicacao import erp as caso
+        from sped_tables.infra import sistemas_erp
+        from sped_tables.interface.dialogos import erp as dlg_erp
+        from sped_tables.interface.dialogos.inventario import (
+            DialogoImportarInventario)
+        from tests.fabrica import CNPJ_TESTE
+        dados = {"servidor": "localhost\\sql2019", "usuario": "sa",
+                 "senha": "x"}
+        produtos = [{"cod_item": "N1", "descr_item": "NOVO DO ERP",
+                     "unid": "KG", "cod_ncm": "21069090"}]
+        with PastaTemporaria() as p:
+            planilha = os.path.join(p, "inv.csv")
+            with open(planilha, "w", encoding="utf-8") as fh:
+                fh.write("codigo;quantidade;valor total\n"
+                         "P1;2;20,00\nN1;1;5,00\n")
+            j = self.ed.JanelaPrincipal()
+            self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
+            _esperar()
+            doc = j.doc
+            self.addCleanup(lambda: os.path.exists(sistemas_erp.caminho())
+                            and os.remove(sistemas_erp.caminho()))
+            with mock.patch.object(caso, "dados_etrade", lambda *a: dados), \
+                    mock.patch.object(caso, "bases",
+                                      lambda *a: ["Bartender", "ETrade"]), \
+                    mock.patch.object(caso, "produtos",
+                                      lambda *a, **k: produtos), \
+                    mock.patch.object(QFileDialog, "getOpenFileName",
+                                      staticmethod(lambda *a, **k:
+                                                   (planilha, ""))):
+                inv = DialogoImportarInventario(doc, "31082026", j)
+                inv._escolher()
+                inv._importar()
+                cfg = sistemas_erp.carregar()
+                self.assertEqual(len(cfg.conexoes), 1)
+                con = cfg.conexoes[0]
+                self.assertEqual((con.base, con.senha), ("ETrade", "x"))
+                self.assertTrue(con.atende(CNPJ_TESTE))
+                d = dlg_erp.DialogoSistemasERP(j, doc=doc)
+                d.do_etrade()               # a mesma: atualiza, não duplica
+                self.assertEqual(d.lst_con.count(), 1)
+                d.close()
+            i_cod, i_un = doc._ix("H010", "COD_ITEM"), doc._ix("H010", "UNID")
+            h010 = {r.valor(i_cod): r.valor(i_un) for r in doc.registros
+                    if r.reg == "H010"}
+            self.assertEqual(h010, {"P1": "UN", "N1": "KG"})
+            self.assertIn("N1", doc.codigos_0200())
             j.alterado = False
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
@@ -1840,8 +1894,8 @@ class TestJanela(unittest.TestCase):
                 mock.patch.object(envio_pva.diagnostico, "verificar",
                                   lambda doc: ([], info)), \
                 mock.patch.object(envio_pva, "enviar", enviar), \
-                mock.patch.object(QMessageBox, "exec", executa), \
-                mock.patch.object(QMessageBox, "clickedButton", clicado):
+                mock.patch.object(Caixa, "exec", executa), \
+                mock.patch.object(Caixa, "clickedButton", clicado):
             j.abrir_no_pva(j.caminho)
         return caixas, enviadas
 
@@ -1952,6 +2006,36 @@ class TestJanela(unittest.TestCase):
 
 
 @unittest.skipUnless(TEM_QT, "PyQt6 não instalado")
+class TestPainelAvisos(unittest.TestCase):
+    """O que o PVA não recusa fica em "Avisos (opcional)", recolhido."""
+
+    def test_avisos_recolhidos_e_fora_dos_pendentes(self):
+        _app()
+        from sped_tables.dominio import assistente as ass
+        from sped_tables.interface.telas.assistente import PainelAssistente
+        aviso = ass.Tarefa("gen", "Preencher (COD_GEN)", "130 avisos",
+                           ass.OPCIONAL, "gen", "Corrigir…", 130,
+                           ass.GRUPO_AVISOS)
+        erro = ass.Tarefa("campos", "Corrigir campos", "2 problemas",
+                          ass.PENDENTE, "campos", "Corrigir…", 2)
+        etapas = [ass.Etapa("correcao", "Correção", [erro, aviso])]
+        painel = PainelAssistente(lambda _r: (etapas, {"problemas": 2}),
+                                  lambda _a: None, lambda *_a: None)
+        painel.atualizar()
+        self.assertEqual(painel.cartoes["pendentes"][0].text(), "1")
+        self.assertIn("Avisos (opcional)", painel.b_avisos.text())
+        self.assertIn("1", painel.b_avisos.text())
+        self.assertTrue(painel.cx_avisos.isHidden())
+        painel.b_avisos.click()
+        self.assertFalse(painel.cx_avisos.isHidden())
+        self.assertIn("gen", painel.botoes)
+        # o botão do aviso não leva o acento: a ação primária é a do erro
+        self.assertNotEqual(painel.botoes["gen"].property("role"), "accent")
+        # refeito o painel, continua como a pessoa deixou
+        painel.atualizar()
+        self.assertFalse(painel.cx_avisos.isHidden())
+
+
 class TestTabelaDeAcoes(unittest.TestCase):
     """Uma ação é uma linha de `acoes.ACOES` — e a linha tem de valer."""
 
@@ -2083,7 +2167,7 @@ class TestEditorFontes(unittest.TestCase):
         from sped_tables.dominio.fontes_xml import FonteXml
         from sped_tables.interface.formulario_fontes import EditorFontesXml
         ed = EditorFontesXml(conexoes=lambda: ["Loja 1", "Loja 2"])
-        with mock.patch.object(QInputDialog, "getItem",
+        with mock.patch.object(Pergunta, "getItem",
                                staticmethod(lambda *a, **k: ("Loja 2", True))):
             ed.adicionar_conexao()
             ed.adicionar_conexao()          # a mesma não entra duas vezes
@@ -2092,7 +2176,7 @@ class TestEditorFontes(unittest.TestCase):
     def test_sem_conexao_cadastrada_avisa(self):
         from sped_tables.interface.formulario_fontes import EditorFontesXml
         ed = EditorFontesXml(conexoes=lambda: [])
-        with mock.patch.object(QMessageBox, "information",
+        with mock.patch.object(Caixa, "information",
                                staticmethod(lambda *a, **k: 0)) as _m:
             ed.adicionar_conexao()
         self.assertEqual(ed.fontes(), [])

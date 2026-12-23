@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Trocar CST e alíquota de ICMS em lote (projeto 2): itens (C170) e o
+"""Alterar ICMS em massa (projeto 2): itens (C170) e o
 resumo das notas sem itens (C190 da NFC-e), com o C190 e os totais das
 notas tocadas refeitos."""
 

@@ -8,13 +8,14 @@ onde eles vêm.
 """
 
 from PyQt6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QInputDialog, QListWidget, QListWidgetItem,
-    QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem,
+    QPushButton, QVBoxLayout, QWidget,
 )
 from PyQt6.QtCore import Qt
 
 from sped_tables.dominio.fontes_xml import FonteXml
 from sped_tables.interface import tema_tokens as megui
+from sped_tables.interface.aviso_embutido import Caixa, Pergunta
 
 
 def _conexoes_cadastradas():
@@ -70,11 +71,11 @@ class EditorFontesXml(QWidget):
     def adicionar_conexao(self):
         nomes = self._conexoes()
         if not nomes:
-            QMessageBox.information(
+            Caixa.information(
                 self, "XMLs", "Nenhuma conexão cadastrada. Cadastre o "
                 "banco do ERP em Configurações → Sistemas ERP… e volte.")
             return
-        nome, ok = QInputDialog.getItem(self, "XMLs", "Conexão do ERP:",
+        nome, ok = Pergunta.getItem(self, "XMLs", "Conexão do ERP:",
                                         nomes, 0, False)
         if ok and nome:
             self._acrescentar(FonteXml("erp", nome))

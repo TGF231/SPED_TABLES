@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""As telas de *Comparar com o SPED do outro imposto*: as diferenças entre
+"""As telas de *Comparar (SPED ICMS ↔ SPED PIS/COFINS)*: as diferenças entre
 o SPED ICMS/IPI e o SPED PIS/COFINS do mesmo mês, com a direção de cada
 correção, e a prévia do que vai para o outro arquivo
 (`dominio/comparacao_impostos.py`). A tela só apresenta.
@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
 from sped_tables.dominio import comparacao_impostos as ci
 from sped_tables.interface.comum import definir_papel
 
-TITULO = "Comparar com o SPED do outro imposto"
+TITULO = "Comparar (SPED ICMS ↔ SPED PIS/COFINS)"
 NOMES = {"ICMS": "ICMS/IPI", "CONTRIB": "PIS/COFINS"}
 SECOES = (("Notas", ("notas",)), ("Itens", ("itens",)),
           ("Cadastros", ("0200", "0150")), ("NFC-e", ("nfce",)))

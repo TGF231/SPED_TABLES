@@ -24,8 +24,10 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.dominio import assistente as ass
-from sped_tables.interface import tema
+from sped_tables.interface import tema, tema_tokens as megui
 from sped_tables.interface.comum import definir_papel
+
+E = megui.ESPACO
 
 # o estado vai no sinal e no texto, não só na cor ("" = o número da etapa)
 SINAL_ETAPA = {ass.CONCLUIDO: "✓", ass.PARCIAL: "", ass.NAO_FEITO: "",
@@ -44,12 +46,18 @@ class LinhaDePassos(QWidget):
     anel, e os bloqueados ficam apagados."""
 
     escolhida = pyqtSignal(int)
-    DIAMETRO = 38
+    # medidas na escala de espaço do MegUI
+    DIAMETRO = E["8"] + E["1"]
+    TRILHO = E["1"]                 # espessura do trilho entre os passos
+    FOLGA = E["2"]                  # do trilho ao círculo
+    ANEL = E["1"]                   # do círculo ao anel do passo atual
+    TOPO = E["3"] + E["meio"]       # da borda ao alto do círculo
+    LINHA_TEXTO = E["4"] + E["1"]   # cada linha de texto embaixo
 
     def __init__(self, pai=None):
         super().__init__(pai)
         self.etapas, self.atual, self.limite = [], 0, 0
-        self.setMinimumHeight(112)
+        self.setMinimumHeight(2 * E["12"] + E["4"])
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("Etapas do assistente")
 
@@ -59,7 +67,7 @@ class LinhaDePassos(QWidget):
 
     def _centros(self):
         largura = self.width() / max(1, len(self.etapas))
-        y = 14 + self.DIAMETRO / 2
+        y = self.TOPO + self.DIAMETRO / 2
         return [QPointF(largura * (i + 0.5), y)
                 for i in range(len(self.etapas))], largura
 
@@ -76,9 +84,12 @@ class LinhaDePassos(QWidget):
         for i in range(len(centros) - 1):
             estado = self.etapas[i].estado
             cor = cores[estado] if estado in ass.RESOLVIDAS else pal.border
-            p.setPen(QPen(QColor(cor), 4, cap=Qt.PenCapStyle.RoundCap))
-            p.drawLine(QPointF(centros[i].x() + raio + 8, centros[i].y()),
-                       QPointF(centros[i + 1].x() - raio - 8, centros[i].y()))
+            p.setPen(QPen(QColor(cor), self.TRILHO,
+                          cap=Qt.PenCapStyle.RoundCap))
+            p.drawLine(QPointF(centros[i].x() + raio + self.FOLGA,
+                               centros[i].y()),
+                       QPointF(centros[i + 1].x() - raio - self.FOLGA,
+                               centros[i].y()))
         normal = QFont(self.font())
         negrito = QFont(self.font())
         negrito.setBold(True)
@@ -88,30 +99,32 @@ class LinhaDePassos(QWidget):
             apagado = pal.ink_3 if bloqueada else pal.ink
             if cor:
                 p.setBrush(QColor(cor))
-                p.setPen(QPen(QColor(cor), 2))
+                p.setPen(QPen(QColor(cor), E["meio"]))
             else:
                 p.setBrush(QColor(pal.surface))
                 p.setPen(QPen(QColor(pal.ink_3 if bloqueada else pal.ink_2),
-                              2))
+                              E["meio"]))
             p.drawEllipse(c, raio, raio)
             if i == self.atual:
                 p.setBrush(Qt.BrushStyle.NoBrush)
-                p.setPen(QPen(QColor(pal.accent_linha), 2))
-                p.drawEllipse(c, raio + 5, raio + 5)
+                p.setPen(QPen(QColor(pal.accent_linha), E["meio"]))
+                p.drawEllipse(c, raio + self.ANEL, raio + self.ANEL)
             p.setFont(negrito)
             p.setPen(QColor(pal.surface if cor else apagado))
             p.drawText(QRectF(c.x() - raio, c.y() - raio, self.DIAMETRO,
                               self.DIAMETRO), Qt.AlignmentFlag.AlignCenter,
                        SINAL_ETAPA[e.estado] or str(i + 1))
-            topo = c.y() + raio + 10
+            topo = c.y() + raio + self.FOLGA + E["meio"]
             p.setFont(negrito if i == self.atual else normal)
             p.setPen(QColor(apagado))
-            p.drawText(QRectF(c.x() - largura / 2, topo, largura, 20),
+            p.drawText(QRectF(c.x() - largura / 2, topo, largura,
+                              self.LINHA_TEXTO),
                        Qt.AlignmentFlag.AlignHCenter
                        | Qt.AlignmentFlag.AlignTop, e.nome)
             p.setFont(normal)
             p.setPen(QColor(pal.ink_3 if bloqueada else cor or pal.ink_2))
-            p.drawText(QRectF(c.x() - largura / 2, topo + 20, largura, 20),
+            p.drawText(QRectF(c.x() - largura / 2, topo + self.LINHA_TEXTO,
+                              largura, self.LINHA_TEXTO),
                        Qt.AlignmentFlag.AlignHCenter
                        | Qt.AlignmentFlag.AlignTop,
                        "bloqueada" if bloqueada else NOME_ESTADO[e.estado])
@@ -181,14 +194,18 @@ class PainelAssistente(QWidget):
 
     def __init__(self, montar, acionar, pular, pai=None):
         super().__init__(pai)
+        # quem mais mostra o estado (o banner da tela das ferramentas)
+        self.ao_atualizar = None
         self._montar, self._acionar, self._pular = montar, acionar, pular
         self.etapas, self.resumo = [], {}
         self.atual = 0
         self.botoes = {}              # ação da tarefa -> botão (etapa à vista)
+        self._avisos_abertos = False  # "Avisos (opcional)" começa recolhido
+        self.b_avisos = self.cx_avisos = None
         self._rediagnosticar = False
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 16, 20, 12)
-        lay.setSpacing(12)
+        lay.setContentsMargins(E["4"], E["4"], E["4"], E["3"])
+        lay.setSpacing(E["3"])
 
         self.cabecalho = QLabel("Conferindo o arquivo…")
         definir_papel(self.cabecalho, "tituloInicial")
@@ -204,7 +221,7 @@ class PainelAssistente(QWidget):
         lay.addWidget(self.aviso)
 
         faixa = QHBoxLayout()
-        faixa.setSpacing(12)
+        faixa.setSpacing(E["3"])
         self.cartoes = {}
         for chave, legenda in self.CARTOES:
             quadro = _cartao()
@@ -279,6 +296,8 @@ class PainelAssistente(QWidget):
             return
         primeira = not self.etapas
         self.etapas, self.resumo = resposta
+        if self.ao_atualizar is not None:
+            self.ao_atualizar(self.etapas, self.resumo)
         limite = ass.limite(self.etapas)
         # a etapa em que a pessoa estava pode ter voltado a bloquear (o
         # arquivo mudou, um pulo foi desfeito): volta para a que segura
@@ -318,7 +337,8 @@ class PainelAssistente(QWidget):
             self.pular("")
             return
         dlg = DialogoPular(etapa, self)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
+        from sped_tables.interface.aviso_embutido import executar
+        if executar(dlg, self) == QDialog.DialogCode.Accepted:
             self.pular(dlg.motivo.text())
 
     def _mostrar(self):
@@ -358,15 +378,44 @@ class PainelAssistente(QWidget):
         corpo = QWidget()
         lay = QVBoxLayout(corpo)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(8)
+        lay.setSpacing(E["2"])
         self.botoes = {}
         if not etapa.tarefas:
             vazio = QLabel("Nada a corrigir: o diagnóstico não acusou "
                            "problema nesta etapa.")
             definir_papel(vazio, "ok")
             lay.addWidget(vazio)
-        for t in etapa.tarefas:
+        cobradas = [t for t in etapa.tarefas if t.grupo != ass.GRUPO_AVISOS]
+        avisos = [t for t in etapa.tarefas if t.grupo == ass.GRUPO_AVISOS]
+        for t in cobradas:
             lay.addWidget(self._cartao_da_tarefa(t))
+        self.b_avisos = self.cx_avisos = None
+        if avisos:
+            # o que o PVA não recusa: oferecido, recolhido, sem prender a
+            # etapa (pedido da pessoa: o COD_GEN não é obrigatório)
+            self.b_avisos = QPushButton()
+            self.b_avisos.setCheckable(True)
+            self.b_avisos.setChecked(self._avisos_abertos)
+            self.cx_avisos = QWidget()
+            lv = QVBoxLayout(self.cx_avisos)
+            lv.setContentsMargins(0, 0, 0, 0)
+            lv.setSpacing(lay.spacing())
+            for t in avisos:
+                lv.addWidget(self._cartao_da_tarefa(t))
+
+            def alternar(aberto, b=self.b_avisos, cx=self.cx_avisos,
+                         n=len(avisos)):
+                self._avisos_abertos = aberto
+                b.setText("%s Avisos (opcional) — %d" % (
+                    "▾" if aberto else "▸", n))
+                cx.setVisible(aberto)
+            self.b_avisos.toggled.connect(alternar)
+            alternar(self._avisos_abertos)
+            linha = QHBoxLayout()
+            linha.addWidget(self.b_avisos)
+            linha.addStretch(1)
+            lay.addLayout(linha)
+            lay.addWidget(self.cx_avisos)
         lay.addStretch(1)
         self.area.setWidget(corpo)    # a área apaga o corpo anterior
 

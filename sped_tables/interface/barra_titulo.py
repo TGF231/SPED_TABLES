@@ -5,8 +5,8 @@ import os
 
 from PyQt6.QtCore import QAbstractNativeEventFilter, Qt
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QToolButton,
-                             QWidget)
+from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QSizePolicy,
+                             QToolButton, QWidget)
 
 from sped_tables.infra import dados
 from sped_tables.interface import janela_custom
@@ -60,16 +60,20 @@ class BarraTitulo(QWidget):
         # QWidget puro só pinta o fundo e a borda do QSS com este atributo;
         # sem ele a faixa ficava com o fundo da janela, e não com o dela
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedHeight(self.ALTURA)
+        # altura mínima, nunca fixa: escala de DPI e texto grande fazem a
+        # faixa crescer em vez de cortar o rótulo (MegUI 3, "Adaptação")
+        self.setMinimumHeight(self.ALTURA)
 
+        E = megui.ESPACO
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(8, 0, 0, 0)
-        lay.setSpacing(8)
+        lay.setContentsMargins(E["2"], 0, 0, 0)
+        lay.setSpacing(E["2"])
 
         self.lbl_icone = QLabel()
         cam = dados.recurso("icon.ico")
         if os.path.exists(cam):
-            self.lbl_icone.setPixmap(QIcon(cam).pixmap(18, 18))
+            lado = megui.ESCALA_TIPO["titulo"]["px"]
+            self.lbl_icone.setPixmap(QIcon(cam).pixmap(lado, lado))
         lay.addWidget(self.lbl_icone)
 
         self.lbl_app = QLabel(APP_NAME)
@@ -77,25 +81,25 @@ class BarraTitulo(QWidget):
         lay.addWidget(self.lbl_app)
 
         # o contexto do arquivo, do mais ao menos importante: a empresa por
-        # extenso, o período e o leiaute em pílulas (é o que se confere de
+        # extenso, o período e o leiaute em etiquetas (é o que se confere de
         # relance antes de mexer), o nome do arquivo em segundo plano
         self.lbl_ctx = QLabel("")
         self.lbl_ctx.setProperty("role", "tituloCtx")
         lay.addWidget(self.lbl_ctx)
         self.lbl_periodo = QLabel("")
         self.lbl_leiaute = QLabel("")
-        for pilula in (self.lbl_periodo, self.lbl_leiaute):
-            pilula.setProperty("role", "pilula")
-            pilula.hide()
+        for marca in (self.lbl_periodo, self.lbl_leiaute):
+            marca.setProperty("role", "marca")
+            marca.hide()
             # no centro da faixa, com a altura do texto: sem o alinhamento
-            # a pílula esticaria até a altura da barra
-            lay.addWidget(pilula, 0, Qt.AlignmentFlag.AlignVCenter)
+            # a etiqueta esticaria até a altura da barra
+            lay.addWidget(marca, 0, Qt.AlignmentFlag.AlignVCenter)
         self.lbl_arquivo = QLabel("")
         self.lbl_arquivo.setProperty("role", "dica")
         lay.addWidget(self.lbl_arquivo)
 
         self.lbl_alterado = QLabel("\u25cf alterações não salvas")
-        self.lbl_alterado.setProperty("role", "pilulaAviso")
+        self.lbl_alterado.setProperty("role", "marcaAviso")
         self.lbl_alterado.hide()
         lay.addWidget(self.lbl_alterado, 0, Qt.AlignmentFlag.AlignVCenter)
 
@@ -110,7 +114,11 @@ class BarraTitulo(QWidget):
             b.setText(self.GLIFOS[self._fonte_icones][nome])
             # a propriedade escolhe a regra de fonte na folha de estilo
             b.setProperty("iconfont", self._fonte_icones)
-            b.setFixedSize(46, self.ALTURA)
+            # largura de botão de janela na escala; a altura acompanha a
+            # faixa (mínima, nunca fixa)
+            b.setMinimumSize(E["12"], self.ALTURA)
+            b.setSizePolicy(QSizePolicy.Policy.Fixed,
+                            QSizePolicy.Policy.Expanding)
             b.clicked.connect(slot)
             lay.addWidget(b)
             self.botoes.append(b)
@@ -129,10 +137,10 @@ class BarraTitulo(QWidget):
         if contexto is not None:
             self.lbl_ctx.setText(contexto.get("nome", ""))
             self.lbl_arquivo.setText(contexto.get("arquivo", ""))
-            for pilula, chave in ((self.lbl_periodo, "periodo"),
+            for marca, chave in ((self.lbl_periodo, "periodo"),
                                   (self.lbl_leiaute, "leiaute")):
-                pilula.setText(contexto.get(chave, ""))
-                pilula.setVisible(bool(contexto.get(chave)))
+                marca.setText(contexto.get(chave, ""))
+                marca.setVisible(bool(contexto.get(chave)))
         if alterado is not None:
             self.lbl_alterado.setVisible(bool(alterado))
         glifos = self.GLIFOS[self._fonte_icones]
@@ -235,7 +243,7 @@ class MolduraDasSubjanelas(QAbstractNativeEventFilter):
                 barra.sincronizar()          # maximizar troca o glifo
                 return False, 0
             tratado, resultado = janela_custom.tratar(
-                barra.janela, int(mensagem), barra.ALTURA,
+                barra.janela, int(mensagem), barra.height(),
                 barra.area_arrastavel, barra.redimensionavel())
             if tratado:
                 return True, resultado
@@ -255,6 +263,7 @@ class MolduraDasSubjanelas(QAbstractNativeEventFilter):
                 return               # o diálogo já tem barra de menu própria
             barra = BarraDialogo(dlg)
             dlg.layout().setMenuBar(barra)
+            acomodar(dlg, barra)
         # o registro vem antes de `aplicar`: o SetWindowPos dele manda o
         # WM_NCCALCSIZE na hora, e é este filtro que responde
         self.barras[hwnd] = barra
@@ -265,6 +274,23 @@ class MolduraDasSubjanelas(QAbstractNativeEventFilter):
             del self.barras[hwnd]
             dlg.layout().setMenuBar(None)
             barra.deleteLater()
+
+
+def acomodar(dlg, barra):
+    """A barra entra depois de o diálogo se medir: o de tamanho fixo (a
+    caixa de mensagem fixa o próprio tamanho antes de aparecer) não cresce
+    sozinho, e os 44 px da barra comiam o texto e o OK. Refaz o tamanho
+    fixo com a barra dentro, largo o bastante para o título."""
+    if dlg.minimumSize() != dlg.maximumSize():
+        return                       # redimensionável: o leiaute se ajusta
+    # a barra entra no instante em que o Windows avisa que o diálogo vai
+    # aparecer, depois de o Qt mostrar os filhos: sem o show ela fica
+    # escondida e não pesa na medida do leiaute
+    barra.show()
+    dlg.layout().activate()
+    dica = dlg.sizeHint()
+    dlg.setFixedSize(max(dica.width(), barra.sizeHint().width()),
+                     max(dica.height(), dlg.height() + barra.ALTURA))
 
 
 def instalar(app):

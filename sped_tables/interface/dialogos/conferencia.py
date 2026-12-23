@@ -4,12 +4,13 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel,
-    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from sped_tables.infra import cadastro
 from sped_tables.dominio import conferencia as cf
 from sped_tables.interface.comum import informar
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 class DialogoCorrelacoesCFOP(QDialog):
@@ -44,9 +45,9 @@ class DialogoCorrelacoesCFOP(QDialog):
         self._preencher(mapa)
 
         linha_btn = QHBoxLayout()
-        b_add = QPushButton("➕ Adicionar")
+        b_add = QPushButton("Adicionar")
         b_add.clicked.connect(self._adicionar)
-        b_del = QPushButton("➖ Remover")
+        b_del = QPushButton("Remover")
         b_del.clicked.connect(self._remover)
         b_padrao = QPushButton("Restaurar padrão")
         b_padrao.clicked.connect(self._restaurar)
@@ -90,10 +91,10 @@ class DialogoCorrelacoesCFOP(QDialog):
             self.tab.removeRow(r)
 
     def _restaurar(self):
-        if QMessageBox.question(
+        if Caixa.question(
                 self, "Restaurar padrão",
                 "Substituir a tabela atual pelas correlações padrão?") \
-                == QMessageBox.StandardButton.Yes:
+                == Caixa.StandardButton.Yes:
             self._preencher(cf.normalizar_correlacoes(
                 cf.CORRELACOES_CFOP_PADRAO))
 
@@ -113,7 +114,7 @@ class DialogoCorrelacoesCFOP(QDialog):
         try:
             cadastro.salvar_correlacoes(mapa, self.caminho)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.critical(self, "Salvar",
+            Caixa.critical(self, "Salvar",
                                  "Não foi possível gravar:\n%s" % exc)
             return
         self.on_salvar(mapa)

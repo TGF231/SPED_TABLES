@@ -40,7 +40,7 @@ class TesteTema(unittest.TestCase):
                     tema.definir_densidade(dens)
                     qss = tema.folha_estilo()
                     self.assertNotIn("$", qss)
-                    self.assertIn(tema.atual().focus, qss)
+                    self.assertIn(tema.atual().accent_linha, qss)
         finally:
             tema.definir_escuro(antes[0])
             tema.definir_densidade(antes[1])
@@ -48,6 +48,78 @@ class TesteTema(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFormaMegui3(unittest.TestCase):
+    """MegUI 3: camadas por tom, dois raios, botão por tom e nada que se
+    mova no hover. Antes (MegUI 2) o cartão tinha sombra e subia 2 px."""
+
+    def setUp(self):
+        _app()
+        from sped_tables.interface import tema
+        self.tema = tema
+        self.escuro = tema.e_escuro()
+        self.addCleanup(tema.definir_escuro, self.escuro)
+
+    def _cartao(self):
+        from sped_tables.interface.cartao_ferramenta import CartaoFerramenta
+        return CartaoFerramenta("Ferramenta", "dica")
+
+    def test_cartao_sem_sombra(self):
+        # o efeito gráfico rasteriza o widget e tira o ClearType do texto
+        self.assertIsNone(self._cartao().graphicsEffect())
+
+    def test_cartao_nao_sobe_no_hover(self):
+        from PyQt6.QtCore import QEvent, QPointF
+        from PyQt6.QtGui import QEnterEvent
+        c = self._cartao()
+        c.move(10, 40)
+        c.show()
+        self.addCleanup(c.close)
+        p = QPointF(5, 5)
+        _app().sendEvent(c, QEnterEvent(p, p, p))
+        self.assertEqual(c.y(), 40)
+        _app().sendEvent(c, QEvent(QEvent.Type.Leave))
+        self.assertEqual(c.y(), 40)
+
+    def test_nenhum_raio_de_pilula(self):
+        # dois raios (8 e 12) e a marca de 6; o resto é concêntrico e menor
+        from sped_tables.interface import tema_tokens as megui
+        for escuro in (False, True):
+            self.tema.definir_escuro(escuro)
+            qss = self.tema.folha_estilo()
+            raios = {int(r) for r in re.findall(r"radius:\s*(\d+)px", qss)}
+            self.assertTrue(raios, "a folha não tem raio")
+            self.assertLessEqual(max(raios), megui.RAIOS["cartao"])
+
+    def test_botao_preenchido_por_tom(self):
+        self.tema.definir_escuro(False)
+        p = self.tema.atual()
+        tom = self.tema.tom(p.ink, self.tema.TOM_BOTAO)
+        self.assertTrue(tom.startswith("rgba("))
+        qss = self.tema.folha_estilo()
+        bloco = qss[qss.index("QPushButton {"):]
+        bloco = bloco[:bloco.index("}")]
+        self.assertIn(tom, bloco)
+        self.assertNotIn("border: 1px solid " + p.border_2, bloco)
+
+    def test_mistura(self):
+        self.assertEqual(self.tema.mistura("#000000", "#FFFFFF", 50),
+                         "#808080")
+        self.assertEqual(self.tema.mistura("#123456", "#FFFFFF", 0),
+                         "#123456")
+
+    def test_acento_cheio_so_na_acao_primaria(self):
+        # o acento como preenchimento aparece só nas regras da ação
+        # primária (accent / primario); no resto é accent_linha
+        self.tema.definir_escuro(True)
+        p = self.tema.atual()
+        qss = self.tema.folha_estilo()
+        for regra in re.findall(r"([^{}]+)\{([^}]*)\}", qss):
+            seletor, corpo = regra
+            if re.search(r"background:\s*%s;" % re.escape(p.accent), corpo):
+                self.assertTrue(
+                    "accent" in seletor or "primario" in seletor, seletor)
 
 
 class TestFontesDoMegui(unittest.TestCase):

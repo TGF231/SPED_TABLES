@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QScrollArea, QTableWidget,
+    QLineEdit, QPushButton, QScrollArea, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -17,6 +17,8 @@ from sped_tables.interface import tema
 from sped_tables.interface.comum import (abrir_janela, campo, cartao,
                                          informar, marcar_erro)
 from sped_tables.interface.fluxo import LeiauteFluxo
+from sped_tables.interface import tema_tokens as megui
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 class DialogoValidacao(QDialog):
@@ -60,7 +62,7 @@ class DialogoValidacao(QDialog):
         self.cb_nat.addItem("Exigem correção manual", "manual")
         self.cb_nat.currentIndexChanged.connect(self._repovoar)
         filtros.addWidget(self.cb_nat)
-        filtros.addSpacing(12)
+        filtros.addSpacing(megui.ESPACO["3"])
         filtros.addWidget(QLabel("Campo:"))
         self.cb_campo = QComboBox()
         self.cb_campo.currentIndexChanged.connect(self._repovoar)
@@ -221,15 +223,15 @@ class DialogoValidacao(QDialog):
             por_campo[o.campo] = por_campo.get(o.campo, 0) + 1
         detalhe = ", ".join("%s (%d)" % (c, n) for c, n in
                             sorted(por_campo.items(), key=lambda x: -x[1]))
-        caixa = QMessageBox(self)
+        caixa = Caixa(self)
         caixa.setWindowTitle("Normalizar campos")
         caixa.setTextFormat(Qt.TextFormat.RichText)
-        caixa.setIcon(QMessageBox.Icon.Question)
+        caixa.setIcon(Caixa.Icon.Question)
         caixa.setText("Serão corrigidos <b>%d</b> campo(s):<br><br>%s"
                       "<br><br>Continuar?" % (len(lista), detalhe))
         b_ok = caixa.addButton("Normalizar",
-                               QMessageBox.ButtonRole.AcceptRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                               Caixa.ButtonRole.AcceptRole)
+        caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         caixa.setDefaultButton(b_ok)
         caixa.exec()
         if caixa.clickedButton() is not b_ok:
@@ -463,6 +465,8 @@ class DialogoOcorrencias(QDialog):
 
     COLS = ["Bloco", "Registro", "Descrição"]
     LARGURA_CAMPO = 160
+    # acima disto os campos do registro rolam, e a lista fica com o resto
+    ALTURA_MAX_CAMPOS = 260
 
     def __init__(self, titulo, problemas, ir_callback, parent=None,
                  doc=None, ao_alterar=None):
@@ -518,14 +522,14 @@ class DialogoOcorrencias(QDialog):
         rolagem.setFrameShape(QFrame.Shape.NoFrame)
         rolagem.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        rolagem.setMinimumHeight(190)
-        rolagem.setMaximumHeight(260)
-        # o fundo é o do cartão, não uma faixa do viewport
+        # o fundo é o do cartão: sem o papel, a área pintava o fundo da
+        # janela dentro dele (a faixa escura em volta dos campos)
+        rolagem.setProperty("role", "campo")
         rolagem.viewport().setAutoFillBackground(False)
         self.rolagem = rolagem
         corpo = QWidget()
         corpo.setProperty("role", "campo")
-        self.fluxo = LeiauteFluxo(corpo, espaco=8)
+        self.fluxo = LeiauteFluxo(corpo, espaco=megui.ESPACO["2"])
         self.fluxo.setContentsMargins(0, 0, 0, 0)
         rolagem.setWidget(corpo)
         cx.addWidget(rolagem)
@@ -613,6 +617,22 @@ class DialogoOcorrencias(QDialog):
             # depois de o fluxo assentar
             QTimer.singleShot(0, lambda w=acusado.parentWidget():
                               self.rolagem.ensureWidgetVisible(w))
+        self._ajustar_altura()
+
+    def _ajustar_altura(self):
+        """A área dos campos tem a altura deles, até o máximo: com altura
+        fixa sobrava um vão vazio ou cortava a segunda linha, e mudava com a
+        escala da tela (refeito a cada redimensionamento)."""
+        largura = self.rolagem.viewport().width()
+        if largura <= 0 or self.fluxo.count() == 0:
+            return
+        alt = self.fluxo.heightForWidth(largura)
+        self.rolagem.setFixedHeight(min(alt, self.ALTURA_MAX_CAMPOS))
+
+    def resizeEvent(self, evento):
+        super().resizeEvent(evento)
+        if self.doc is not None:
+            self._ajustar_altura()
 
     def gravar(self):
         """Grava os campos alterados do registro escolhido. A conferência

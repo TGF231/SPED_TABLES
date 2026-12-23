@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
-"""A tela de *Comparar com o SPED do outro imposto* e os dois ganchos:
+"""A tela de *Comparar (SPED ICMS ↔ SPED PIS/COFINS)* e os dois ganchos:
 depois de salvar e depois de importar."""
 
 import os
 import unittest
 from unittest import mock
 
-from PyQt6.QtWidgets import QMessageBox
 
 from sped_tables.dominio import comparacao_impostos as ci
 from sped_tables.dominio.sped_model import SpedDocument
@@ -16,6 +15,7 @@ from tests import fabrica
 from tests.fabrica import CNPJ_TESTE, PastaTemporaria
 from tests.test_comparacao_impostos import _cfop, _contrib_par
 from tests.test_interface import _app, _esperar
+from sped_tables.interface.aviso_embutido import Caixa
 
 ICMS_1403 = [{"COD_ITEM": "P1", "CFOP": "1403"}, {"COD_ITEM": "P2"},
              {"COD_ITEM": "P3"}]
@@ -36,7 +36,7 @@ class BaseTela(unittest.TestCase):
         self._inf = mock.patch.object(
             ctl, "informar", lambda *a, **k: self.avisos.append(a))
         self._inf.start()
-        self._exec = mock.patch.object(QMessageBox, "exec", return_value=0)
+        self._exec = mock.patch.object(Caixa, "exec", return_value=0)
         self._exec.start()
         from sped_tables.interface.janela import JanelaPrincipal
         self.j = JanelaPrincipal()

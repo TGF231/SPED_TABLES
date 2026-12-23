@@ -18,7 +18,7 @@ def _ctx(**mudancas):
     ctx = {"empresa": True, "xmls": None, "origem_xmls": "",
            "alterado": False, "corrigido": False, "recalculados": set(),
            "validada": False, "vistos": [],
-           "com_acao": {CAMPOS, "Dados da empresa e regime de tributação",
+           "com_acao": {CAMPOS, "Empresa/Regime",
                         C190, E110, ass.RECALCULAR_M}}
     ctx.update(mudancas)
     return ctx
@@ -54,6 +54,38 @@ class TestAssistente(unittest.TestCase):
         # sem correção automática: o caminho está no texto
         self.assertIn("campo obrigatório em branco", t[1].detalhe)
         self.assertEqual(por_id["correcao"].estado, ass.NAO_FEITO)
+
+    def test_grupo_so_de_avisos_nao_prende_a_etapa(self):
+        # o COD_GEN em branco o PVA não cobra: a tarefa fica em "Avisos
+        # (opcional)", com o botão de corrigir, e a etapa conclui sem ela
+        gen = "Preencher (COD_GEN) pelo NCM (0200)"
+        por_id, _e = _etapas([Achado("cod_gen", "0200", "COD_GEN", "", 130,
+                                     gravidade="aviso")],
+                             com_acao={gen})
+        t = por_id["correcao"].tarefas
+        self.assertEqual([(x.estado, x.grupo, x.acao) for x in t],
+                         [(ass.OPCIONAL, ass.GRUPO_AVISOS, gen)])
+        self.assertEqual(por_id["correcao"].estado, ass.CONCLUIDO)
+        self.assertEqual(por_id["correcao"].pendentes, [])
+
+    def test_aviso_nao_conta_como_problema(self):
+        achados = [Achado("obrigatorio", "C100", "COD_PART", "", 2),
+                   Achado("cod_gen", "0200", "COD_GEN", "", 130,
+                          gravidade="aviso")]
+        self.assertEqual(ass.contar(achados), (2, 130))
+        por_id, _e = _etapas(achados)
+        diag = por_id["conferencia"].tarefas[0]
+        self.assertEqual(diag.quantidade, 2)
+        self.assertIn("2 problemas e 130 avisos", diag.detalhe)
+
+    def test_grupo_com_erro_continua_cobrado(self):
+        por_id, _e = _etapas([
+            Achado("obrigatorio", "C100", "COD_PART", "", 1),
+            Achado("obrigatorio", "C100", "COD_PART", "", 1,
+                   gravidade="aviso")])
+        t = por_id["correcao"].tarefas
+        self.assertEqual([(x.estado, x.grupo) for x in t],
+                         [(ass.PENDENTE, "")])
 
     def test_recalculo_nao_e_tarefa_de_correcao(self):
         por_id, _e = _etapas([Achado("red_bc", "C190", "VL_RED_BC", "", 3)])

@@ -12,15 +12,26 @@ tema. Para valer em **todo** campo, inclusive os de `QInputDialog` e os que
 ainda vão ser escritos, isso é feito num `QProxyStyle`: o Qt chama
 `polish()` uma vez por widget (e de novo quando a folha de estilo é
 reaplicada, na troca de tema ou de densidade), sem custo por evento.
+
+Mais três coisas do MegUI 3 que a folha não diz: o estilo base é o
+**Fusion** (o nativo do Windows corta o rótulo da coluna ordenada quando a
+seta vem do QSS, e cada estilo nativo mede os subcontroles de um jeito); o
+cabeçalho da grade alinha à esquerda; e ele não põe em negrito a coluna da
+célula selecionada — a seção, medida sem o negrito, cortava o rótulo.
 """
 
-from PyQt6.QtWidgets import QAbstractSpinBox, QDateTimeEdit, QProxyStyle
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (QAbstractSpinBox, QDateTimeEdit, QHeaderView,
+                             QProxyStyle)
 
 from sped_tables.interface import tema
 
 
 class EstiloDoPrograma(QProxyStyle):
-    """O estilo da plataforma, com o recuo do campo numérico acertado."""
+    """O Fusion, com o recuo do campo numérico e o cabeçalho acertados."""
+
+    def __init__(self):
+        super().__init__("Fusion")
 
     def polish(self, alvo):
         # o mesmo método atende aos três `polish` do Qt (widget, aplicação
@@ -35,6 +46,11 @@ class EstiloDoPrograma(QProxyStyle):
                                   and alvo.calendarPopup())
                 editor.setTextMargins(
                     0 if com_calendario else tema.recuo_do_campo(), 0, 0, 0)
+        elif isinstance(alvo, QHeaderView):
+            alvo.setHighlightSections(False)
+            if alvo.orientation() == Qt.Orientation.Horizontal:
+                alvo.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft
+                                         | Qt.AlignmentFlag.AlignVCenter)
         return resultado
 
 

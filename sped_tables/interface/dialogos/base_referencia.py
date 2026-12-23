@@ -7,10 +7,11 @@ impressão digital para conferir com a publicada."""
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel,
-                             QMessageBox, QPushButton, QVBoxLayout)
+                             QPushButton, QVBoxLayout)
 
 from sped_tables.infra import base_referencia
 from sped_tables.interface.comum import definir_papel, informar
+from sped_tables.interface.aviso_embutido import Caixa
 
 NOMES = {"ICMS": "EFD ICMS/IPI", "CONTRIB": "EFD Contribuições"}
 
@@ -66,15 +67,15 @@ class DialogoBaseReferencia(QDialog):
                                     base.caminho)))
 
     def _confirmar(self, manifesto, digital):
-        caixa = QMessageBox(self)
+        caixa = Caixa(self)
         caixa.setWindowTitle("Importar base de referência")
         caixa.setText(
             "Importar a base %s, de %s?\n\nImpressão digital (SHA-256):\n%s"
             "\n\nCompare com a publicada antes de confirmar."
             % (manifesto.get("versao", "?"), manifesto.get("data", "?"),
                digital))
-        sim = caixa.addButton("Importar", QMessageBox.ButtonRole.AcceptRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        sim = caixa.addButton("Importar", Caixa.ButtonRole.AcceptRole)
+        caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         caixa.exec()
         return caixa.clickedButton() is sim
 
@@ -94,7 +95,7 @@ class DialogoBaseReferencia(QDialog):
                 return
             manifesto = base_referencia.importar(caminho)
         except base_referencia.BaseRecusada as exc:
-            QMessageBox.warning(self, "Base de referência", str(exc))
+            Caixa.warning(self, "Base de referência", str(exc))
             return
         if self.ao_importar is not None:
             self.ao_importar()

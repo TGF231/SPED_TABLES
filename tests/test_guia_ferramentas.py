@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""O Guia das ferramentas: o catálogo por grupo, com a descrição, e o que
+"""O Guia/Ajuda (?): o catálogo por grupo, com a descrição, e o que
 está em construção."""
 
 import os
@@ -41,19 +41,19 @@ class TestGuiaFerramentas(unittest.TestCase):
 
     def test_quick_nao_mostra_o_que_e_so_do_full(self):
         textos = _textos(self._guia("quick"))
-        self.assertNotIn("Organizar os XMLs de compra em pastas", textos)
-        self.assertIn("Dados da empresa e regime de tributação", textos)
+        self.assertNotIn("Organizar os XMLs importados", textos)
+        self.assertIn("Empresa/Regime", textos)
 
     def test_release_some_o_que_nao_esta_pronto(self):
         textos = _textos(self._guia(release=True))
-        self.assertNotIn("Gerar o SPED do mês a partir dos XMLs", textos)
+        self.assertNotIn("Gerar a partir dos XMLs", textos)
 
     def test_selo_do_leiaute(self):
         dlg = self._guia()
         textos = _textos(dlg)
-        i = textos.index("Refazer a apuração de PIS/COFINS do mês (bloco M)")
+        i = textos.index("Recalcular PIS/COFINS (bloco M)")
         self.assertIn("Só EFD Contribuições", textos[i:i + 3])
-        i = textos.index("Refazer a apuração do ICMS do mês (E110)")
+        i = textos.index("Recalcular crédito e débito ICMS(E110)")
         self.assertIn("Só EFD ICMS/IPI", textos[i:i + 3])
 
     def test_acao_na_barra_abre_o_guia(self):

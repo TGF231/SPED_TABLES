@@ -47,9 +47,9 @@ FUNDIR_CHAVES = ("Juntar resumos repetidos na mesma nota",
                  "Ferramentas → Notas → Juntar resumos repetidos na mesma "
                  "nota")
 
-RECALCULAR_M = ("Refazer a apuração de PIS/COFINS do mês (bloco M)",
-                "Ferramentas → PIS/COFINS Direto → Refazer a apuração de "
-                "PIS/COFINS do mês (bloco M)")
+RECALCULAR_M = ("Recalcular PIS/COFINS (bloco M)",
+                "Ferramentas → PIS/COFINS Direto → Recalcular PIS/COFINS "
+                "(bloco M)")
 
 # Achado -> módulo que corrige. O texto é o nome da ferramenta na tabela de
 # ações (`interface/acoes.py`), para a pessoa saber exatamente onde clicar;
@@ -69,17 +69,16 @@ MODULOS = {
     "sem_pipe_final": ("Salvar",
                        "linha sem o | final: lida inteira, e o | é "
                        "acrescentado ao salvar — confira o último campo"),
-    "item_orfao": ("Produtos cadastrados que nenhuma nota usa",
-                   "Ferramentas → Cadastros → Produtos cadastrados que "
-                   "nenhuma nota usa"),
+    "item_orfao": ("Remover produtos não vinculados (0200)",
+                   "Ferramentas → Cadastros → Remover produtos não "
+                   "vinculados (0200)"),
     "ref_ausente": ("Correção manual na grade",
                     "o código citado não existe no cadastro correspondente"),
-    "cod_cta": ("Preencher a conta contábil que falta",
-                "Ferramentas → Cadastros → Preencher a conta contábil que "
-                "falta"),
-    "cod_gen": ("Preencher o gênero do produto pelo NCM",
-                "Ferramentas → Cadastros → Preencher o gênero do produto "
-                "pelo NCM"),
+    "cod_cta": ("Preencher conta contábil",
+                "Ferramentas → Cadastros → Preencher conta contábil"),
+    "cod_gen": ("Preencher (COD_GEN) pelo NCM (0200)",
+                "Ferramentas → Cadastros → Preencher (COD_GEN) pelo "
+                "NCM (0200)"),
     "municipio": ("Cadastro do participante no ERP",
                   "corrija a cidade no cadastro do participante no ERP "
                   "(o município do CNPJ está na consulta pública do "
@@ -87,8 +86,8 @@ MODULOS = {
     "red_bc": regras_guia.RECALCULAR_C190,
     "obrigatorio": ("Correção manual na grade",
                     "campo obrigatório em branco"),
-    "cst_pis_vazio": ("Dados da empresa e regime de tributação",
-                      "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → CST de "
+    "cst_pis_vazio": ("Empresa/Regime",
+                      "Ferramentas → Empresa e regime → Empresa/Regime → CST de "
                       "PIS/COFINS em branco (entradas): o CST sai do regime, "
                       "do CFOP e do NCM"),
     "num_campos": ("Correção manual na grade",
@@ -99,30 +98,30 @@ MODULOS = {
                      "chave repetida no mesmo nível"),
     "data_periodo": regras_guia.ALTERAR_DATAS,
     "bloco": ("Correção manual na grade", "bloco aberto sem encerramento"),
-    "cst_aliq_02": ("Dados da empresa e regime de tributação",
-                    "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → CSOSN do "
+    "cst_aliq_02": ("Empresa/Regime",
+                    "Ferramentas → Empresa e regime → Empresa/Regime → CSOSN do "
                     "Simples no CST do ICMS (a conversão é configurada no "
                     "cadastro da empresa)"),
     # x02 que a rotina do CSOSN não toca: saída, ou combustível de verdade
     "cst_aliq_02_manual": ("Correção manual na grade",
                            "CST x02 (monofásico de combustível) sem "
                            "alíquota: informe a alíquota ou corrija o CST"),
-    "nat_rec": ("Dados da empresa e regime de tributação",
-                "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → Natureza da "
+    "nat_rec": ("Empresa/Regime",
+                "Ferramentas → Empresa e regime → Empresa/Regime → Natureza da "
                 "receita fora da tabela do CST (bebida fria do varejista → "
                 "918; o resto, conferir o CST no ERP/PDV)"),
-    "data_es": ("Comparar o arquivo com os XMLs",
-                "Ferramentas → XMLs → Comparar o arquivo com os XMLs → Datas "
-                "(ou Ferramentas → Notas → Alterar datas de emissão e de "
-                "entrada/saída)"),
-    "credito_ncm": ("Dados da empresa e regime de tributação",
-                    "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → CST "
+    "data_es": ("Importar XMLs",
+                "Ferramentas → XMLs → Importar XMLs → Datas "
+                "(ou Ferramentas → Notas → Alterar datas "
+                "(emissão/entrada/saída))"),
+    "credito_ncm": ("Empresa/Regime",
+                    "Ferramentas → Empresa e regime → Empresa/Regime → CST "
                     "incoerente com o NCM (retira o crédito das entradas)"),
     "apuracao_icms": regras_guia.RECALCULAR_E110,
     "ind_emit": ("Correção manual na grade",
                  "saída escriturada como documento de terceiro"),
-    "cfop_credito": ("Dados da empresa e regime de tributação",
-                     "Ferramentas → Empresa e regime → Dados da empresa e regime de tributação → Crédito em "
+    "cfop_credito": ("Empresa/Regime",
+                     "Ferramentas → Empresa e regime → Empresa/Regime → Crédito em "
                      "CFOP que não dá direito"),
     "apuracao_m": RECALCULAR_M,
     "credito_m": RECALCULAR_M,

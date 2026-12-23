@@ -6,12 +6,13 @@ import sys
 
 from PyQt6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtWidgets import QApplication
 
 from sped_tables.aplicacao import montagem
 from sped_tables.infra import config, dados
 from sped_tables.infra import falhas
 from sped_tables.interface import barra_titulo
+from sped_tables.interface.aviso_embutido import Caixa
 from sped_tables.interface import estilo
 from sped_tables.interface import tema
 from sped_tables.version import APP_NAME
@@ -22,8 +23,8 @@ from sped_tables.interface.janela import JanelaPrincipal
 
 def avisar_erro(tipo, valor, detalhe, copia):
     """Caixa que substitui o encerramento do processo (ver `falhas`)."""
-    caixa = QMessageBox(QApplication.activeWindow())
-    caixa.setIcon(QMessageBox.Icon.Critical)
+    caixa = Caixa(QApplication.activeWindow())
+    caixa.setIcon(Caixa.Icon.Critical)
     caixa.setWindowTitle("Erro inesperado")
     texto = ("Aconteceu um erro que o programa não esperava:<br><b>%s</b>"
              "<br><br>O programa continua aberto, mas a última operação "
@@ -37,8 +38,8 @@ def avisar_erro(tipo, valor, detalhe, copia):
     caixa.setText(texto)
     caixa.setDetailedText(detalhe)
     b_pasta = caixa.addButton("Abrir pasta do registro",
-                              QMessageBox.ButtonRole.ActionRole)
-    caixa.addButton("Continuar", QMessageBox.ButtonRole.AcceptRole)
+                              Caixa.ButtonRole.ActionRole)
+    caixa.addButton("Continuar", Caixa.ButtonRole.AcceptRole)
     caixa.exec()
     if caixa.clickedButton() is b_pasta:
         try:
@@ -119,7 +120,7 @@ def pedir_modo():
         try:
             config.definir_modo(dlg.escolhido)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(
+            Caixa.warning(
                 None, "Modo de execução",
                 "Não foi possível gravar o modo: %s" % exc)
 
@@ -135,17 +136,17 @@ def primeira_instalacao(janela):
     if not dados.empacotado() or not dados.primeira_execucao():
         return
     copiados = dados.instalar()
-    resp = QMessageBox.question(
+    resp = Caixa.question(
         janela, "Instalação",
         "As configurações e o histórico serão guardados em:<br><b>%s</b>"
         "<br><br>Criar um atalho na área de trabalho?"
         % dados.pasta_dados(),
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        QMessageBox.StandardButton.Yes)
-    if resp == QMessageBox.StandardButton.Yes:
+        Caixa.StandardButton.Yes | Caixa.StandardButton.No,
+        Caixa.StandardButton.Yes)
+    if resp == Caixa.StandardButton.Yes:
         ok, detalhe = dados.criar_atalho_area_trabalho()
         if not ok:
-            QMessageBox.warning(
+            Caixa.warning(
                 janela, "Atalho",
                 "Não foi possível criar o atalho:<br>%s" % detalhe)
     dados.marcar_instalado()
@@ -197,7 +198,7 @@ def main():
     # os avisos da infra (arquivo de dados ilegível, base de referência
     # indisponível) chegam aqui — inclusive os achados antes de a janela
     # existir. O título é genérico: o texto de cada aviso diz o que houve
-    dados.ao_avisar(lambda texto: QMessageBox.warning(
+    dados.ao_avisar(lambda texto: Caixa.warning(
         janela, "Aviso", texto))
     primeira_instalacao(janela)
     # abre direto se um caminho for passado na linha de comando. Pelo mesmo

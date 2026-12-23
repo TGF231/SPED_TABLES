@@ -97,7 +97,7 @@ class CabecalhoFiltro(QHeaderView):
             painter.setPen(QPen(QColor(pal.accent_linha), 1))
             painter.setBrush(QColor(pal.accent_soft))
             painter.drawRoundedRect(area.adjusted(0, 0, -1, -1),
-                                    megui.RAIO, megui.RAIO)
+                                    tema.RAIO_MARCA, tema.RAIO_MARCA)
         caneta = QPen(QColor(pal.accent_linha if ativa else pal.ink_2))
         caneta.setWidthF(1.6)
         caneta.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -143,7 +143,7 @@ class PopupFiltro(QFrame):
 
     def __init__(self, coluna, valores, marcados=None, ordem=None, pai=None):
         super().__init__(pai, Qt.WindowType.Popup)
-        self.setProperty("role", "cartao")
+        self.setProperty("role", "popup")
         self._valores = list(valores)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(*[megui.ESPACO["2"]] * 4)

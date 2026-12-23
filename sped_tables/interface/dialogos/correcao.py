@@ -7,10 +7,11 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
     QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QRadioButton, QTableWidget,
+    QLineEdit, QPushButton, QRadioButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout,
 )
 
+from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import linhas_da_tabela
 from sped_tables.interface.comum import exportar_csv
 from sped_tables.infra import cadastro
@@ -20,6 +21,7 @@ from sped_tables.dominio import ncm
 from sped_tables.dominio import referencias
 from sped_tables.interface.comum import _br, calcular
 from sped_tables.interface.comum import campo, definir_papel, informar
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 # ---------------------------------------------------------------------------
@@ -205,7 +207,7 @@ class DialogoAlterarIcms(QDialog):
     def __init__(self, doc, parent=None):
         super().__init__(parent)
         self.doc = doc
-        self.setWindowTitle("Trocar CST e alíquota de ICMS em lote")
+        self.setWindowTitle("Alterar ICMS em massa")
         self.resize(560, 0)
         lay = QVBoxLayout(self)
         info = QLabel("Altera os itens das notas (C170) e, nas notas sem "
@@ -397,7 +399,7 @@ class DialogoVerificarCST(QDialog):
     def _verificar(self):
         clf = referencias.atual().classificador_ncm()
         if clf is None:
-            QMessageBox.warning(
+            Caixa.warning(
                 self, "Tabelas",
                 "A base de referência não tem as tabelas de alíquota zero e "
                 "de monofásicos: a verificação não tem com o que comparar.")
@@ -434,10 +436,10 @@ class DialogoVerificarCST(QDialog):
         classes = {}
         for p in alvos:
             classes[p["classe_desc"]] = classes.get(p["classe_desc"], 0) + 1
-        caixa = QMessageBox(self)
+        caixa = Caixa(self)
         caixa.setWindowTitle("Corrigir entradas sem direito a crédito")
         caixa.setTextFormat(Qt.TextFormat.RichText)
-        caixa.setIcon(QMessageBox.Icon.Question)
+        caixa.setIcon(Caixa.Icon.Question)
         caixa.setText(
             "<b>%d</b> item(ns) de <b>entrada</b> estão com CST incoerente "
             "com o NCM:<br>&nbsp;&nbsp;%s<br><br>"
@@ -448,8 +450,8 @@ class DialogoVerificarCST(QDialog):
             "revenda ou produção própria.<br><br>Continuar?"
             % (len(alvos), "<br>&nbsp;&nbsp;".join(
                 "• %s: %d" % (c, n) for c, n in sorted(classes.items()))))
-        b_ok = caixa.addButton("Corrigir", QMessageBox.ButtonRole.AcceptRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        b_ok = caixa.addButton("Corrigir", Caixa.ButtonRole.AcceptRole)
+        caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         caixa.setDefaultButton(b_ok)
         caixa.exec()
         if caixa.clickedButton() is not b_ok:
@@ -599,13 +601,13 @@ class DialogoAlterarDatas(QDialog):
         dfim = self._data(self.ed_fim.text()) if self.ed_fim.text().strip() \
             else None
         if self.ed_ini.text().strip() and di is None:
-            QMessageBox.critical(self, "Datas", "Data inicial inválida (DDMMAAAA).")
+            Caixa.critical(self, "Datas", "Data inicial inválida (DDMMAAAA).")
             return None
         if self.ed_fim.text().strip() and dfim is None:
-            QMessageBox.critical(self, "Datas", "Data final inválida (DDMMAAAA).")
+            Caixa.critical(self, "Datas", "Data final inválida (DDMMAAAA).")
             return None
         if di and dfim and di > dfim:
-            QMessageBox.critical(self, "Datas",
+            Caixa.critical(self, "Datas",
                                  "Data inicial maior que a final.")
             return None
 
@@ -622,12 +624,12 @@ class DialogoAlterarDatas(QDialog):
             modo = "especifica"
             valor = self._data(self.ed_valor.text())
             if valor is None:
-                QMessageBox.critical(self, "Nova data",
+                Caixa.critical(self, "Nova data",
                                      "Informe a nova data (DDMMAAAA).")
                 return None
         elif self.cb_modo.currentIndex() == 2:
             if len(campos) != 1:
-                QMessageBox.critical(
+                Caixa.critical(
                     self, "Replicar",
                     "Escolha uma data só: a de entrada/saída recebe a de "
                     "emissão, e a de emissão recebe a de entrada/saída.")
@@ -638,7 +640,7 @@ class DialogoAlterarDatas(QDialog):
             try:
                 valor = int(self.ed_valor.text().strip())
             except ValueError:
-                QMessageBox.critical(self, "Deslocamento",
+                Caixa.critical(self, "Deslocamento",
                                      "Informe um número inteiro de dias.")
                 return None
 
@@ -696,7 +698,8 @@ class DialogoRecalcularICMS(QDialog):
         vo.addWidget(self.ck_base)
 
         linha_red = QHBoxLayout()
-        linha_red.addSpacing(22)
+        # alinha com o texto da caixa de marcar acima: caixa + espaço
+        linha_red.addSpacing(megui.ESPACO["4"] + megui.ESPACO["2"])
         self.lbl_red = QLabel("Redução de base nos CST x20 e x70:")
         linha_red.addWidget(self.lbl_red)
         self.ed_reducao = QDoubleSpinBox()

@@ -71,7 +71,7 @@ class TestNomesUnicos(unittest.TestCase):
             j = self._janela(p)
             j.act_alterar_pis_cofins.trigger()
             self.assertEqual(j.tela_inicial.lbl_ferramenta.text(),
-                             "Trocar CST e alíquota de PIS/COFINS em lote")
+                             "Alterar PIS/COFINS em massa")
             j.sessao.alterado = False
             j.close()
 
@@ -86,7 +86,7 @@ class TestNomesUnicos(unittest.TestCase):
             dlg.rb_base[2].setChecked(True)
             dlg.accept()
             tela = j.tela_inicial
-            nome_m = "Refazer a apuração de PIS/COFINS do mês (bloco M)…"
+            nome_m = "Recalcular PIS/COFINS (bloco M)…"
             botoes = {b.text(): b for b in tela.botoes_resultado()}
             self.assertIn(nome_m, botoes)
             # o botão dispara a própria ação (o bloco M recalcula direto,

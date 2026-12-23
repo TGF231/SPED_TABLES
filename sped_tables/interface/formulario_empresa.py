@@ -11,8 +11,7 @@ gravar.
 import datetime
 
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QGridLayout, QGroupBox, QLineEdit, QMessageBox,
-    QPushButton, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QGridLayout, QGroupBox, QLineEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
 from sped_tables.dominio import empresas as emp_mod
@@ -21,6 +20,7 @@ from sped_tables.dominio import referencias
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import campo
 from sped_tables.interface.formulario_fontes import EditorFontesXml
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 class FormularioEmpresa(QWidget):
@@ -229,7 +229,7 @@ class FormularioEmpresa(QWidget):
         try:
             tabela = emp_mod.tabela_csosn_de_texto(self.ed_csosn.text())
         except ValueError as exc:
-            QMessageBox.warning(self, "Cadastro", str(exc))
+            Caixa.warning(self, "Cadastro", str(exc))
             return None
         e = empresa
         e.nome = self.ed_nome.text().strip()

@@ -13,7 +13,7 @@ import datetime
 from sped_tables.dominio import erp
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.dominio.empresas import dados_do_arquivo
-from sped_tables.infra import bancos, paralelo, sistemas_erp
+from sped_tables.infra import bancos, config, etrade, paralelo, sistemas_erp
 from sped_tables.infra.bancos import ErroDeBanco
 
 __all__ = ["ErroDeBanco"]
@@ -70,6 +70,66 @@ def previa(sistema, conexao, entidade, n=bancos.AMOSTRA):
     return erp.linhas(entidade, saida)
 
 
+def instancias():
+    """As instâncias do SQL Server deste computador."""
+    return bancos.instancias_sqlserver()
+
+
+def bases(sistema, conexao):
+    """Os bancos da instância da conexão (só SQL Server)."""
+    ad = bancos.adaptador(sistema, conexao)
+    if not hasattr(ad, "bases"):
+        raise ErroDeBanco("Listar os bancos só vale para o SQL Server.")
+    return ad.bases()
+
+
+# ------------------------------------------------------- E-Trade
+def dados_etrade(caminho=None):
+    """O servidor, o usuário e a senha do `ArqID.txt` do E-Trade, ou
+    `ErroDeBanco` dizendo por que não deu."""
+    try:
+        d = etrade.ler_arqid(caminho)
+    except etrade.ArqIDInvalido as exc:
+        raise ErroDeBanco(str(exc)) from exc
+    if d is None:
+        raise ErroDeBanco(
+            "O E-Trade não está instalado neste computador: não há %s."
+            % (caminho or config.arqid_etrade()))
+    return d
+
+
+def conexao_etrade(cfg, dados, base="", cnpj=""):
+    """A conexão do E-Trade com os dados do ArqID, já com o perfil pronto
+    no `cfg`: a que já existe para o mesmo servidor é atualizada (senha
+    trocada no E-Trade chega aqui), senão nasce uma. O CNPJ, quando dado,
+    é vinculado. Não grava: quem chama decide (`salvar`)."""
+    if erp.ETRADE not in cfg.sistemas:
+        cfg.sistemas[erp.ETRADE] = erp.perfil_etrade()
+    servidor = dados["servidor"]
+    con = next((c for c in cfg.conexoes if c.sistema == erp.ETRADE
+                and c.host.lower() == servidor.lower()), None)
+    if con is None:
+        nome = cfg.nome_livre("E-Trade (%s)" % servidor,
+                              [c.nome for c in cfg.conexoes])
+        con = erp.Conexao(nome=nome, sistema=erp.ETRADE, host=servidor)
+        cfg.conexoes.append(con)
+    con.usuario, con.senha = dados["usuario"], dados["senha"]
+    if base:
+        con.base = base
+    if cnpj and not con.atende(cnpj):
+        con.cnpjs = sorted(set(con.cnpjs) | {cnpj})
+    return con
+
+
+def base_provavel(nomes):
+    """Entre os bancos da instância, o do E-Trade: o único, ou o que se
+    chama "ETrade"; None quando a pessoa tem de escolher."""
+    if len(nomes) == 1:
+        return nomes[0]
+    iguais = [n for n in nomes if n.replace("-", "").lower() == "etrade"]
+    return iguais[0] if len(iguais) == 1 else None
+
+
 # --------------------------------------------------- as entidades
 def ler(cfg, conexao, entidade, data_ini=None, data_fim=None, cancelar=None):
     """Linhas da entidade nas chaves canônicas."""
@@ -97,6 +157,24 @@ def estoque(cfg, conexao, dt_inv, cancelar=None):
     if sistema.oferece("produtos"):
         linhas = erp.com_cadastro(linhas, produtos(cfg, conexao, cancelar))
     return linhas
+
+
+def completar_inventario(cfg, conexao, linhas, codigos_0200,
+                         cancelar=None):
+    """As linhas de uma planilha de inventário completadas com o cadastro
+    de produtos do ERP — descrição, unidade, NCM… — **só nos itens que o
+    0200 do arquivo ainda não tem** (os outros já têm cadastro, e a unidade
+    sai dele). O que a planilha trouxe prevalece."""
+    pos = [i for i, ln in enumerate(linhas)
+           if str(ln.get("cod_item") or "").strip() not in codigos_0200]
+    saida = list(linhas)
+    if not pos:
+        return saida
+    completas = erp.com_cadastro([linhas[i] for i in pos],
+                                 produtos(cfg, conexao, cancelar))
+    for i, ln in zip(pos, completas):
+        saida[i] = ln
+    return saida
 
 
 def xmls(cfg, conexao, dt_ini, dt_fin, progresso=None, cancelar=None):

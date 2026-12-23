@@ -39,6 +39,21 @@ class TestDialogoOcorrencias(unittest.TestCase):
         self.assertEqual(dlg.b_ir.text(), "Ir ao registro")
         self.assertTrue(dlg.b_ir.isEnabled())
 
+    def test_campos_do_registro_sem_caixa_em_volta(self):
+        """Os campos ficam no fundo do cartão e a área tem a altura deles:
+        a área de rolagem pintava o fundo da janela dentro do cartão (a
+        faixa escura) e tinha altura fixa, com um vão vazio ou um corte."""
+        dlg = self._dialogo(doc=self.doc)
+        dlg.resize(1000, 800)
+        dlg.show()
+        _app().processEvents()
+        self.assertEqual(dlg.rolagem.property("role"), "campo")
+        corpo = dlg.rolagem.widget()
+        alt = corpo.layout().heightForWidth(dlg.rolagem.viewport().width())
+        self.assertEqual(dlg.rolagem.height(),
+                         min(alt, dlg.ALTURA_MAX_CAMPOS))
+        dlg.close()
+
     def test_ir_ao_registro_chama_a_navegacao(self):
         idas = []
         dlg = self._dialogo(ir=idas.append, doc=self.doc)

@@ -5,10 +5,11 @@ do cabeçalho) e os atalhos do Excel."""
 import unittest
 
 from tests.fabrica import PastaTemporaria, icms_basico
+from sped_tables.interface.aviso_embutido import Caixa
 
 try:
     from PyQt6.QtCore import Qt
-    from PyQt6.QtWidgets import QDialog, QMessageBox
+    from PyQt6.QtWidgets import QDialog
     TEM_QT = True
 except ImportError:                                         # pragma: no cover
     TEM_QT = False
@@ -35,11 +36,11 @@ class TestGradePlanilha(unittest.TestCase):
         from sped_tables.interface import janela
         from sped_tables.interface.grade import BlocoWidget
         self.app = _app()
-        Sim = QMessageBox.StandardButton.Yes
+        Sim = Caixa.StandardButton.Yes
         for alvo, nome, valor in (
                 (QDialog, "exec", lambda self: 1),
-                (QMessageBox, "question", staticmethod(lambda *a, **k: Sim)),
-                (QMessageBox, "warning", staticmethod(lambda *a, **k: Sim))):
+                (Caixa, "question", staticmethod(lambda *a, **k: Sim)),
+                (Caixa, "warning", staticmethod(lambda *a, **k: Sim))):
             p = mock.patch.object(alvo, nome, valor)
             p.start()
             self.addCleanup(p.stop)

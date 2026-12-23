@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""A tela de *Comparar o arquivo com os XMLs*: as diferenças por seção, o
+"""A tela de *Importar XMLs*: as diferenças por seção, o
 lado do erro e as correções (`dominio/comparacao_xml.py`).
 
 A tela não confere nem corrige: pede ao domínio e mostra. Os XMLs vêm do
@@ -10,8 +10,7 @@ lote da sessão — trocar de seção ou corrigir nunca relê a pasta; só o
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QDialog, QHBoxLayout, QLabel, QMessageBox,
-    QPushButton, QStackedWidget, QTabBar, QTableWidget, QTableWidgetItem,
+    QAbstractItemView, QDialog, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QTabBar, QTableWidget, QTableWidgetItem,
     QVBoxLayout,
 )
 
@@ -24,9 +23,10 @@ from sped_tables.interface.comum import (
     calcular, definir_papel, exportar_csv, informar, ler_pasta_xml,
     nfes_do_lote, proximo,
 )
+from sped_tables.interface.aviso_embutido import Caixa
 
 COLUNAS = ["Nota", "Item", "Campo", "XML", "Arquivo", "Lado", "O que fazer"]
-TITULO = "Comparar o arquivo com os XMLs"
+TITULO = "Importar XMLs"
 
 
 def classificador():
@@ -261,11 +261,11 @@ class DialogoComparacaoXml(QDialog):
             "• %s: %d" % (cx.TITULOS[s], len([d for d in seguras
                                                if d.secao == s]))
             for s in cx.ORDEM_SEGURA if any(d.secao == s for d in seguras))
-        if QMessageBox.question(
+        if Caixa.question(
                 self, TITULO,
                 "Corrigir de uma vez o que tem uma resposta só:\n\n%s\n\n"
                 "CST e CFOP sem correlação única ficam para você decidir."
-                % contagem) != QMessageBox.StandardButton.Yes:
+                % contagem) != Caixa.StandardButton.Yes:
             return
         mexeu = any(d.campo == "COD_SIT" for d in seguras)
         lote = self.j.sessao.xmls
@@ -314,12 +314,12 @@ class DialogoComparacaoXml(QDialog):
         notas = self._nfce_selecionadas()
         if self._arquivo_trocado() or not notas:
             return
-        if QMessageBox.question(
+        if Caixa.question(
                 self, TITULO,
                 "Refazer o resumo de %d NFC-e pelos itens dos XMLs?\n\n"
                 "Os valores passam a ser os do XML. Confira antes: o XML do "
                 "caixa também erra (alíquota de outro regime, por exemplo)."
-                % len(notas)) != QMessageBox.StandardButton.Yes:
+                % len(notas)) != Caixa.StandardButton.Yes:
             return
         lote = self.j.sessao.xmls
         try:

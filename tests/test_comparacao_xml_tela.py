@@ -1,17 +1,18 @@
 # -*- coding: utf-8 -*-
-"""A tela de *Comparar o arquivo com os XMLs*: uma ferramenta no lugar de
+"""A tela de *Importar XMLs*: uma ferramenta no lugar de
 seis, abas por seção, corrigir o que é seguro e o próximo passo."""
 
 import os
 import unittest
 from unittest import mock
 
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PyQt6.QtWidgets import QFileDialog
 
 from sped_tables.dominio import diagnostico
 from sped_tables.interface import acoes
 from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico, nfe_xml
 from tests.test_interface import _app, _esperar
+from sped_tables.interface.aviso_embutido import Caixa
 
 REMOVIDAS = ("act_xmls", "act_conferir_itens", "act_conferir_c190",
              "act_datas_xml", "act_reducao_xml", "act_regenerar_entradas",
@@ -98,8 +99,8 @@ class TestComparacaoNaTela(unittest.TestCase):
         avisos = []
         from sped_tables.interface.dialogos import comparacao_xml as tela
         with mock.patch.object(
-                QMessageBox, "question",
-                staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)), \
+                Caixa, "question",
+                staticmethod(lambda *a, **k: Caixa.StandardButton.Yes)), \
                 mock.patch.object(tela, "informar",
                                   lambda *a, **k: avisos.append(k)):
             dlg.b_seguras.click()
@@ -126,8 +127,9 @@ class TestComparacaoNaTela(unittest.TestCase):
         self._fechar(j)
 
     def test_arquivo_trocado_nao_grava_no_antigo(self):
-        """Com a comparação aberta, outro arquivo foi aberto: corrigir não
-        mexe no arquivo antigo nem marca o novo como alterado."""
+        """Com a comparação aberta, outro arquivo foi aberto: a ferramenta
+        embutida fecha junto (era do arquivo antigo), e o antigo não muda
+        nem o novo fica alterado."""
         j = self._janela(icms_basico(), nfe_xml(itens=[{}, {"vICMS": "2.00"},
                                                       {}]))
         dlg = self._abrir(j)
@@ -136,13 +138,10 @@ class TestComparacaoNaTela(unittest.TestCase):
         self.assertTrue(j.abrir_caminho(icms_basico().gravar(
             os.path.join(self.p, "outro"))))
         _esperar()
-        dlg.tabela.selectRow(0)
-        from sped_tables.interface.dialogos import comparacao_xml as tela
-        with mock.patch.object(tela, "informar", lambda *a, **k: None), \
-                mock.patch.object(QMessageBox, "question", staticmethod(
-                    lambda *a, **k: QMessageBox.StandardButton.Yes)):
-            dlg.corrigir_selecionadas()
-            dlg.corrigir_seguras()
+        from PyQt6 import sip
+        _app().processEvents()
+        self.assertTrue(sip.isdeleted(dlg)
+                        or j.tela_ferramentas.area_painel.indexOf(dlg) < 0)
         i = antigo._ix("C170", "VL_ICMS")
         self.assertEqual([r.valor(i) for r in antigo.registros
                           if r.reg == "C170"], ["1,80", "1,80", "1,80"])
@@ -193,8 +192,8 @@ class TestComparacaoNaTela(unittest.TestCase):
         dlg.tabela.selectRow(0)
         self.assertTrue(dlg.b_nfce.isEnabled())
         from sped_tables.interface.dialogos import comparacao_xml as tela
-        with mock.patch.object(QMessageBox, "question", staticmethod(
-                lambda *a, **k: QMessageBox.StandardButton.Yes)), \
+        with mock.patch.object(Caixa, "question", staticmethod(
+                lambda *a, **k: Caixa.StandardButton.Yes)), \
                 mock.patch.object(tela, "informar", lambda *a, **k: None):
             dlg.b_nfce.click()
         self.assertTrue(j.alterado)
@@ -219,7 +218,7 @@ class TestComparacaoNaTela(unittest.TestCase):
         self._fechar(j)
 
     def test_diagnostico_e_assistente_abrem_a_comparacao(self):
-        nome = "Comparar o arquivo com os XMLs"
+        nome = "Importar XMLs"
         self.assertEqual(diagnostico.MODULOS["data_es"][0], nome)
         j = self._janela(icms_basico(), nfe_xml())
         self.assertIn(nome, j._acoes_dos_modulos())

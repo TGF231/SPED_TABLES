@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Ações do menu: ferramentas do efd contribuições"""
 
-from PyQt6.QtWidgets import QMessageBox
 
 from sped_tables.interface.comum import (_br, abrir_janela, calcular,
                                          informar, proximo)
@@ -9,6 +8,7 @@ from sped_tables.interface.dialogos.cadastro import DialogoEmpresa
 from sped_tables.interface.dialogos.correcao import (
     DialogoAlterarPisCofins, DialogoVerificarCST,
 )
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 class ControladorContribuicoes:
@@ -30,7 +30,7 @@ class ControladorContribuicoes:
         if not ok:
             return
         if not res:
-            QMessageBox.warning(self, "Bloco M",
+            Caixa.warning(self, "Bloco M",
                                 "Não foi possível recalcular o bloco M.")
             return
         self._marcar_alterado()

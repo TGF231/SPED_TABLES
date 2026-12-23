@@ -1,5 +1,70 @@
 # Changelog
 
+## [1.1.0-dev.53] — 2026-12-22
+
+### Adicionado
+
+- **Inventário de planilha avulsa** — código, quantidade e valor bastam.
+  A unidade do H010 sai do 0200 do arquivo; o item que ainda não está no
+  0200 é completado (descrição, unidade, NCM, CEST, código de barras) pelo
+  cadastro de produtos do ERP da empresa.
+- **E-Trade sem configurar nada.** Com o E-Trade instalado no computador,
+  o programa monta a conexão pelo `C:\Etrade\ArqID.txt` (servidor, usuário
+  e senha), acha o banco na instância e traz o perfil pronto do cadastro
+  de produtos. Na importação do inventário ele se oferece sozinho quando a
+  empresa não tem conexão; em *Sistemas ERP* há o botão *E-Trade deste
+  computador*, e os campos de servidor e banco ganharam a lista das
+  instâncias do SQL Server da máquina e dos bancos da instância.
+
+### Corrigido
+
+- Item do inventário fora do 0200 e sem descrição ou unidade não cria mais
+  um 0200 em branco (recusado pelo PVA): a importação inteira é recusada,
+  com a linha e o que falta, antes de mexer no arquivo. Antes, também, o
+  H010 de planilha sem a coluna de unidade saía sem unidade.
+
+### Alterado
+
+- **Visual no MegUI 3.0, à risca.** As camadas se separam pelo tom, não
+  por linha: a moldura (barras de cima e rodapé), o painel claro de cada
+  tela, com cantos de 12 px e uma margem de 8 px, os cartões e as grades
+  sem contorno e os campos num tom mais fundo. Dois raios só — 8 px nos
+  controles e 12 px nos cartões e menus —, e **acabou a pílula**: no
+  botão, na aba e nas marcas de período e leiaute da barra de título. O
+  acento passa a ser **índigo no tema claro** (vinho no escuro) e aparece
+  só na ação primária; seleção é o fundo suave, sem linha, e o foco é um
+  anel de 1 px. Botão é preenchido por um tom da tinta, sem contorno. As
+  abas de cima (*Modo Tabela*, *Modo Relatório*) viram abas de navegador,
+  que se fundem ao painel; as de dentro (blocos e registros) são marcas de
+  planilha. Saíram as sombras e a subida dos cartões no hover (a sombra
+  tirava a nitidez do texto) e todos os emoji de abas, botões e campos de
+  busca. Barras com altura mínima, não fixa: com escala alta do Windows a
+  fonte cresce sem cortar. Corpo de texto 13 px, controles de 32 px (28
+  na densidade compacta).
+- O cabeçalho das grades alinha à esquerda e não corta mais o nome da
+  coluna ordenada nem o da coluna da célula selecionada.
+
+- **Tudo dentro da janela, como num aplicativo web.** A tela das
+  ferramentas (banners do Assistente e dos Registros, cartões quadrados)
+  é a tela principal dos três modos com arquivo aberto, e toda ferramenta
+  abre dentro dela — também sem arquivo (configurações, cadastro de
+  empresas), voltando à tela de antes ao fechar. Avisos, perguntas, a
+  barra de andamento (leitura de XMLs, *Abrir no PVA*), as perguntas de
+  uma linha e o motivo do *Pular etapa* aparecem num cartão sobre a área
+  de quem pediu, que cabe na tela e rola o texto comprido em vez de
+  cortar o texto ou esconder os botões. *Alterações da versão* e *Comparar
+  versões* também abrem dentro. Só o seletor de arquivos do Windows
+  continua janela.
+- Enquanto uma pergunta ou o andamento esperam, só o cartão de cima recebe
+  mouse, teclado e atalho, e o foco não sai dele: não dá mais para abrir
+  outro arquivo com a pergunta sem resposta. Uma pergunta aberta durante o
+  andamento responde (antes, o programa ficava sem saída), e um erro no
+  meio do trabalho devolve a janela.
+- Os banners crescem quando o texto quebra (antes, altura fixa cortava o
+  texto em janela estreita ou com escala alta).
+- O aviso de erro inesperado e os da instalação também são embutidos
+  quando a janela já existe.
+
 ## [1.1.0-dev.52] — 2026-12-13
 
 ### Adicionado

@@ -8,12 +8,13 @@ calcula o que mudou é `dominio/alteracoes.py`, e quem restaura é a sessão.
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
     QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel,
-    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from sped_tables.dominio import alteracoes as alt
 from sped_tables.infra import versoes
-from sped_tables.interface.comum import definir_papel
+from sped_tables.interface.comum import abrir_janela, definir_papel
+from sped_tables.interface.aviso_embutido import Caixa
 
 LIMITE_DETALHE = 2000
 
@@ -156,7 +157,6 @@ class DialogoVersoes(QDialog):
         fechar.clicked.connect(self.reject)
         botoes.addWidget(fechar)
         lay.addLayout(botoes)
-        self.janelas = []
         self.recarregar()
 
     # ----------------------------------------------------------- dados
@@ -198,11 +198,9 @@ class DialogoVersoes(QDialog):
 
     # ---------------------------------------------------------- ações
     def _mostrar(self, dlg):
-        self.janelas.append(dlg)
-        dlg.finished.connect(lambda _c=0: self.janelas.remove(dlg)
-                             if dlg in self.janelas else None)
-        dlg.show()
-        return dlg
+        """Dentro da tela das ferramentas, por cima das versões; fechar
+        volta para elas."""
+        return abrir_janela(self, dlg)
 
     def ver_alteracoes(self):
         v = self.selecionadas()[0]
@@ -217,7 +215,7 @@ class DialogoVersoes(QDialog):
         try:
             mudancas = comparar_versoes(*self.chave, a["numero"], b["numero"])
         except FileNotFoundError as e:
-            QMessageBox.warning(self, "Comparar versões", str(e))
+            Caixa.warning(self, "Comparar versões", str(e))
             return None
         return self._mostrar(DialogoAlteracoes(
             "Da v%d para a v%d" % (a["numero"], b["numero"]), mudancas,

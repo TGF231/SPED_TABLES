@@ -10,7 +10,7 @@ import threading
 
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtWidgets import (
-    QApplication, QFileDialog, QMessageBox, QProgressDialog,
+    QApplication, QFileDialog,
 )
 
 from sped_tables.aplicacao import envio_pva
@@ -22,6 +22,7 @@ from sped_tables.dominio.sped_model import LinhasInvalidas
 from sped_tables.version import APP_NAME
 from sped_tables.version import __version__
 from sped_tables.interface.comum import informar
+from sped_tables.interface.aviso_embutido import Caixa, Progresso
 
 
 class ControladorArquivo:
@@ -61,16 +62,16 @@ class ControladorArquivo:
         Separar a pergunta da decisão também deixa o fluxo testável sem
         depender de diálogo modal.
         """
-        caixa = QMessageBox(self)
+        caixa = Caixa(self)
         caixa.setWindowTitle(titulo)
         caixa.setTextFormat(Qt.TextFormat.RichText)
         caixa.setText(texto)
-        caixa.setIcon(QMessageBox.Icon.Question)
+        caixa.setIcon(Caixa.Icon.Question)
         b_salvar = caixa.addButton("Salvar",
-                                   QMessageBox.ButtonRole.AcceptRole)
+                                   Caixa.ButtonRole.AcceptRole)
         b_descartar = caixa.addButton("Descartar",
-                                      QMessageBox.ButtonRole.DestructiveRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                                      Caixa.ButtonRole.DestructiveRole)
+        caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         caixa.setDefaultButton(b_salvar)
         caixa.exec()
         clicado = caixa.clickedButton()
@@ -145,7 +146,7 @@ class ControladorArquivo:
         try:
             resultado = self.sessao.abrir(caminho)
         except Exception as e:  # noqa: BLE001
-            QMessageBox.critical(self, "Erro ao abrir",
+            Caixa.critical(self, "Erro ao abrir",
                                  "Não foi possível ler o arquivo:\n%s" % e)
             return False
         self._carregado(resultado)
@@ -226,8 +227,8 @@ class ControladorArquivo:
         if not docs:
             return True
         icms = self.doc.layout == "ICMS"
-        cx = QMessageBox(
-            QMessageBox.Icon.Warning, "C170 em NFC-e",
+        cx = Caixa(
+            Caixa.Icon.Warning, "C170 em NFC-e",
             "%d NFC-e (modelo 65) ainda têm C170 fictícios. NFC-e com C170 é "
             "estrutura inválida: o PVA recusa o arquivo." % len(docs),
             parent=self)
@@ -238,10 +239,10 @@ class ControladorArquivo:
         b_rem = None
         if icms:
             b_rem = cx.addButton("Remover e gravar",
-                                 QMessageBox.ButtonRole.AcceptRole)
+                                 Caixa.ButtonRole.AcceptRole)
         b_assim = cx.addButton("Gravar assim",
-                               QMessageBox.ButtonRole.DestructiveRole)
-        b_canc = cx.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                               Caixa.ButtonRole.DestructiveRole)
+        b_canc = cx.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         cx.setDefaultButton(b_rem or b_canc)
         cx.exec()
         if b_rem is not None and cx.clickedButton() is b_rem:
@@ -258,15 +259,15 @@ class ControladorArquivo:
         except LinhasInvalidas as inv:
             # nada some sem a pessoa decidir: são linhas que a leitura
             # não reconheceu como registro e que não têm como ir adiante
-            cx = QMessageBox(QMessageBox.Icon.Warning,
+            cx = Caixa(Caixa.Icon.Warning,
                              "Linhas fora do formato", str(inv),
                              parent=self)
             cx.setInformativeText(
                 "Gravar sem essas linhas? O arquivo original continua "
                 "como está até você escolher gravar por cima dele.")
             b_sim = cx.addButton("Gravar sem elas",
-                                 QMessageBox.ButtonRole.AcceptRole)
-            cx.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                                 Caixa.ButtonRole.AcceptRole)
+            cx.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
             cx.setDefaultButton(b_sim)
             cx.exec()
             if cx.clickedButton() is not b_sim:
@@ -283,20 +284,20 @@ class ControladorArquivo:
                 resultado = self._salvar_sessao(caminho, sobrescrever)
                 break
             except sessao_mod.ArquivoMudouPorFora as e:
-                cx = QMessageBox(QMessageBox.Icon.Warning, "Arquivo mudou no "
+                cx = Caixa(Caixa.Icon.Warning, "Arquivo mudou no "
                                  "disco", str(e), parent=self)
                 cx.setInformativeText(
                     "Gravar por cima apaga o que mudou lá. Para comparar "
                     "antes, cancele e reabra o arquivo.")
                 b_sim = cx.addButton("Gravar por cima",
-                                     QMessageBox.ButtonRole.AcceptRole)
-                cx.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                                     Caixa.ButtonRole.AcceptRole)
+                cx.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
                 cx.exec()
                 if cx.clickedButton() is not b_sim:
                     return
                 sobrescrever = True
             except Exception as e:  # noqa: BLE001
-                QMessageBox.critical(self, "Erro ao salvar",
+                Caixa.critical(self, "Erro ao salvar",
                                      "Não foi possível gravar:\n%s" % e)
                 return
         if resultado is None:
@@ -316,13 +317,13 @@ class ControladorArquivo:
                 "regravar alguma coisa, **reabra aqui a versão validada** "
                 "para que a cópia interna passe a refletir o arquivo "
                 "definitivo do período.")
-        cx = QMessageBox(QMessageBox.Icon.Information, "Salvo", msg,
+        cx = Caixa(Caixa.Icon.Information, "Salvo", msg,
                          parent=self)
-        b_ok = cx.addButton("Fechar", QMessageBox.ButtonRole.RejectRole)
+        b_ok = cx.addButton("Fechar", Caixa.ButtonRole.RejectRole)
         b_pva = None
         if envio_pva.instalacao(self.doc.layout) is not None:
             b_pva = cx.addButton("Importar e validar no PVA",
-                                 QMessageBox.ButtonRole.AcceptRole)
+                                 Caixa.ButtonRole.AcceptRole)
             cx.setDefaultButton(b_pva)
         else:
             cx.setDefaultButton(b_ok)
@@ -353,20 +354,20 @@ class ControladorArquivo:
         alvo = caminho or self.caminho or self.doc.caminho
         problema = envio_pva.problema_do_arquivo(alvo)
         if problema:
-            QMessageBox.warning(self, "Abrir no PVA", problema)
+            Caixa.warning(self, "Abrir no PVA", problema)
             return
         if self.alterado:
-            r = QMessageBox.question(
+            r = Caixa.question(
                 self, "Abrir no PVA",
                 "Há alterações não salvas — o PVA vai importar a versão "
                 "gravada em disco.\n\nContinuar mesmo assim?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-            if r != QMessageBox.StandardButton.Yes:
+                Caixa.StandardButton.Yes | Caixa.StandardButton.No)
+            if r != Caixa.StandardButton.Yes:
                 return
 
         inst = envio_pva.instalacao(self.doc.layout)
         if inst is None:
-            QMessageBox.warning(self, "Abrir no PVA",
+            Caixa.warning(self, "Abrir no PVA",
                                 "Não encontrei o PVA do leiaute %s em:\n%s"
                                 % (self.doc.layout, envio_pva.onde_procurei()))
             return
@@ -379,8 +380,8 @@ class ControladorArquivo:
         # com botão de cancelar: a espera pode chegar a 15 minutos quando o
         # PVA abre um diálogo próprio e ninguém responde, e sem saída a janela
         # inteira ficava presa
-        espera = QProgressDialog("Abrindo o %s…" % inst["nome"], "Cancelar",
-                                 0, 0, self)
+        espera = Progresso("Abrindo o %s…" % inst["nome"], "Cancelar",
+                           0, 0, self)
         espera.setWindowTitle("Abrir no PVA")
         espera.setWindowModality(Qt.WindowModality.ApplicationModal)
         espera.show()
@@ -399,13 +400,18 @@ class ControladorArquivo:
         th = threading.Thread(target=trabalho, daemon=True)
         th.start()
         ultimo = ""
-        while th.is_alive():
-            if andamento["texto"] != ultimo:
-                ultimo = andamento["texto"]
-                espera.setLabelText(ultimo)
-            QApplication.processEvents()
-            th.join(0.05)
-        espera.close()
+        # a espera segura a entrada da janela: sai até no erro
+        try:
+            while th.is_alive():
+                if andamento["texto"] != ultimo:
+                    ultimo = andamento["texto"]
+                    espera.setLabelText(ultimo)
+                QApplication.processEvents()
+                th.join(0.05)
+        finally:
+            if th.is_alive():
+                espera.cancelar()
+            espera.close()
 
         # deu certo (ou o usuário cancelou): a barra de status basta, e uma
         # caixa modal só atrapalharia quem já está olhando o PVA
@@ -414,7 +420,7 @@ class ControladorArquivo:
         if forma == envio_pva.INFORMAR:
             informar(self, "Abrir no PVA", msg)
         elif forma == envio_pva.ALERTAR:
-            QMessageBox.warning(self, "Abrir no PVA", msg)
+            Caixa.warning(self, "Abrir no PVA", msg)
 
     def _mandar_mesmo_assim(self, impedem, aviso=""):
         """O arquivo tem o que o PVA recusa na importação — ou a conferência
@@ -434,14 +440,14 @@ class ControladorArquivo:
             partes.append(aviso + ("" if impedem else
                                    " O PVA valida o arquivo de qualquer "
                                    "jeito."))
-        cx = QMessageBox(QMessageBox.Icon.Warning, "Abrir no PVA",
+        cx = Caixa(Caixa.Icon.Warning, "Abrir no PVA",
                          "\n\n".join(partes), parent=self)
         b_diag = cx.addButton("Ver diagnóstico",
-                              QMessageBox.ButtonRole.AcceptRole)
+                              Caixa.ButtonRole.AcceptRole)
         b_ass = cx.addButton(
             "Mandar assim mesmo" if impedem else "Abrir o PVA",
-            QMessageBox.ButtonRole.DestructiveRole)
-        cx.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+            Caixa.ButtonRole.DestructiveRole)
+        cx.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         cx.setDefaultButton(b_diag)
         cx.exec()
         if cx.clickedButton() is b_diag:
@@ -472,7 +478,7 @@ class ControladorArquivo:
         try:
             self.sessao.restaurar(numero)
         except (OSError, ValueError) as e:
-            QMessageBox.warning(self, "Restaurar versão", str(e))
+            Caixa.warning(self, "Restaurar versão", str(e))
             return False
         self._montar_abas()
         self.mostrar_editor()
@@ -507,9 +513,9 @@ class ControladorArquivo:
     def _confirmar_limpeza(self, previa):
         """Pergunta modal, com rótulos escritos à mão e sem botão padrão:
         apagar não pode sair num Enter distraído."""
-        caixa = QMessageBox(self)
+        caixa = Caixa(self)
         caixa.setWindowTitle("Limpar versões antigas")
-        caixa.setIcon(QMessageBox.Icon.Question)
+        caixa.setIcon(Caixa.Icon.Question)
         caixa.setText(
             "Apagar %d arquivo(s) de %d período(s) (%.1f MB)?\n\n"
             "São salvamentos intermediários de períodos validados. A "
@@ -519,8 +525,8 @@ class ControladorArquivo:
             % (len(previa.arquivos), previa.periodos,
                previa.bytes / 1048576))
         b_apagar = caixa.addButton("Apagar",
-                                   QMessageBox.ButtonRole.DestructiveRole)
-        caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                                   Caixa.ButtonRole.DestructiveRole)
+        caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
         caixa.setDefaultButton(None)
         caixa.exec()
         return caixa.clickedButton() is b_apagar

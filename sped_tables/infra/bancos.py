@@ -271,6 +271,42 @@ class SqlServer(_BancoSQL):
     def _aspas(self, nome):
         return "[%s]" % nome.replace("]", "]]")
 
+    def bases(self):
+        """Os bancos de usuário da instância (sem `master`, `tempdb`…),
+        para a pessoa escolher em vez de digitar o nome."""
+        with self._cursor() as cur:
+            cur.execute("SELECT name FROM sys.databases "
+                        "WHERE database_id > 4 ORDER BY name")
+            return [_texto(l[0]) for l in cur.fetchall()]
+
+
+def instancias_sqlserver():
+    """As instâncias do SQL Server instaladas **neste** computador, como se
+    escreve no campo do servidor: `localhost` para a padrão e
+    `localhost\\NOME` para as nomeadas. Lidas do registro do Windows (nas
+    duas visões, 64 e 32 bits); fora do Windows, lista vazia."""
+    try:
+        import winreg
+    except ImportError:                                 # pragma: no cover
+        return []
+    chave = r"SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL"
+    nomes = set()
+    for visao in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, chave, 0,
+                                winreg.KEY_READ | visao) as k:
+                i = 0
+                while True:
+                    try:
+                        nomes.add(winreg.EnumValue(k, i)[0])
+                    except OSError:
+                        break
+                    i += 1
+        except OSError:
+            continue
+    return sorted("localhost" if n.upper() == "MSSQLSERVER"
+                  else "localhost\\" + n for n in nomes)
+
 
 class MySQL(_BancoSQL):
     marcador = "%s"

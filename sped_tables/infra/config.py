@@ -39,7 +39,17 @@ PVAS = {
     "CONTRIB": {"pasta": "EFD-Contribuicoes"},
 }
 
+# O arquivo em que o E-Trade guarda a conexão do banco (servidor, usuário
+# e senha). A variável de ambiente aponta outro, como nos testes.
+VARIAVEL_ETRADE = "SPED_TABLES_ETRADE_ARQID"
+ARQID_ETRADE = r"C:\Etrade\ArqID.txt"
+
 _cache = {}
+
+
+def arqid_etrade():
+    """Onde está o `ArqID.txt` do E-Trade deste computador."""
+    return (os.environ.get(VARIAVEL_ETRADE) or "").strip() or ARQID_ETRADE
 
 
 # --------------------------------------------------------------- arquivo

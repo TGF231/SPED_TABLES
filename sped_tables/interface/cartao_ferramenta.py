@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """O cartão de uma ferramenta na tela do Quick Support.
 
-Um `QFrame` com o papel `cartaoFerramenta` (o mesmo fundo, borda e raio do
-cartão do MegUI) e o nome da ferramenta. Clique com o botão esquerdo, Enter
+Um `QFrame` com o papel `cartaoFerramenta` (a camada e o raio do cartão do
+MegUI, sem contorno nem sombra) e o nome da ferramenta. O hover só troca o
+tom e o foco ganha o anel: nada se move (MegUI 3, lei 6). Clique com o botão esquerdo, Enter
 ou Espaço emitem `clicado` — o cartão recebe foco pelo Tab como um botão.
 """
 
@@ -16,8 +17,10 @@ _TECLAS = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
 
 
 class CartaoFerramenta(QFrame):
-    LARGURA = megui.LAYOUT["painelContexto"]["min"]
-    ALTURA = 2 * megui.DENSIDADES["normal"]["alturaControle"]
+    # quase quadrado e pequeno (pedido da pessoa: os de 280 px ocupavam a
+    # tela): quatro alturas de controle de lado
+    LARGURA = 4 * megui.DENSIDADES["normal"]["alturaControle"]
+    ALTURA = LARGURA
 
     clicado = pyqtSignal()
 
@@ -37,6 +40,11 @@ class CartaoFerramenta(QFrame):
         self.lbl_nome.setWordWrap(True)
         v.addWidget(self.lbl_nome)
         v.addStretch(1)
+
+    def click(self):
+        """Como o de um botão: aciona o cartão (atalhos e testes)."""
+        if self.isEnabled():
+            self.clicado.emit()
 
     def altura_do_conteudo(self):
         """A altura que o nome pede na largura real do cartão (o sizeHint

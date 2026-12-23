@@ -299,6 +299,30 @@ def sql_so_leitura(sql):
     return primeira in ("SELECT", "WITH")
 
 
+# ------------------------------------------------ perfis prontos
+# O perfil de um ERP conhecido, para a pessoa não mapear tabela por tabela.
+# Só o que o banco do ERP diz com certeza: no E-Trade o `Tipo` do produto
+# não é o TIPO_ITEM do SPED, e o `Estoque_Atual` é a posição de **hoje** —
+# não serve ao inventário de uma data passada, então o estoque fica de fora.
+ETRADE = "etrade"
+_SQL_ETRADE_PRODUTOS = (
+    "SELECT p.Codigo AS cod_item, p.Nome AS descr_item, u.Codigo AS unid, "
+    "p.NCM AS cod_ncm, c.Codigo AS cest, p.Codigo_EAN AS cod_barra, "
+    "p.ExTipi AS ex_ipi "
+    "FROM Produto p "
+    "LEFT JOIN UnidadeMedida u ON u.Ide = p.Unidade_Venda__Ide "
+    "LEFT JOIN Cest c ON c.Ide = p.CEST")
+
+
+def perfil_etrade():
+    """O perfil do E-Trade (SQL Server): o cadastro de produtos."""
+    colunas = {k: k for k in ("cod_item", "descr_item", "unid", "cod_ncm",
+                              "cest", "cod_barra", "ex_ipi")}
+    return Sistema("E-Trade", "sqlserver", {
+        "produtos": {"sql": _SQL_ETRADE_PRODUTOS, "colunas": colunas}},
+        ETRADE)
+
+
 # -------------------------------------------------- o pedido ao banco
 class Filtro:
     """`coluna` `operador` `valor` — operadores: `=`, `>=`, `<=`."""

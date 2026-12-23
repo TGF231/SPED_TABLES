@@ -16,7 +16,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
+    QLabel, QLineEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -29,6 +29,7 @@ from sped_tables.interface.comum import (_br, _num_celula,
                                          em_segundo_plano)
 from sped_tables.interface.comum import (abrir_janela, definir_papel,
                                          informar)
+from sped_tables.interface.aviso_embutido import Caixa
 
 NOMES = {"ICMS": "EFD ICMS/IPI", "CONTRIB": "EFD Contribuições"}
 MOVIMENTO = {"entradas": "Entrada", "saidas": "Saída",
@@ -144,7 +145,7 @@ class DialogoDecisao(QDialog):
         try:
             self.valores = mi.validar_decisao(self._campos())
         except ValueError as exc:
-            QMessageBox.warning(self, "Decidir", str(exc))
+            Caixa.warning(self, "Decidir", str(exc))
             return
         if not self.valores:
             informar(self, "Decidir", "Nada foi informado.")
@@ -341,7 +342,7 @@ class DialogoGerarDeXml(QDialog):
         except Cancelado:
             return
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "Aprender", str(exc))
+            Caixa.warning(self, "Aprender", str(exc))
             return
         self._mostrar_memoria()
         informar(
@@ -376,7 +377,7 @@ class DialogoGerarDeXml(QDialog):
 
     def _gerar(self):
         if self.geracao is None:
-            QMessageBox.warning(self, "Gerar", "Informe o CNPJ da empresa.")
+            Caixa.warning(self, "Gerar", "Informe o CNPJ da empresa.")
             return
         pasta = self.pasta.text().strip()
         leiautes = tuple(k for k, c in self.chk.items() if c.isChecked())
@@ -387,7 +388,7 @@ class DialogoGerarDeXml(QDialog):
             if not leiautes:
                 raise ValueError("Marque ao menos um leiaute.")
         except ValueError as exc:
-            QMessageBox.warning(self, "Gerar", str(exc))
+            Caixa.warning(self, "Gerar", str(exc))
             return
         if self.pasta_lida != pasta:
             try:
@@ -397,7 +398,7 @@ class DialogoGerarDeXml(QDialog):
             except Cancelado:
                 return
             except Exception as exc:  # noqa: BLE001
-                QMessageBox.warning(self, "Gerar", str(exc))
+                Caixa.warning(self, "Gerar", str(exc))
                 return
             self.pasta_lida = pasta
             self.excluir = set()
@@ -411,7 +412,7 @@ class DialogoGerarDeXml(QDialog):
                                incluir=self.incluir)
         except Exception as exc:  # noqa: BLE001
             QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Gerar", str(exc))
+            Caixa.warning(self, "Gerar", str(exc))
             return
         QApplication.restoreOverrideCursor()
         self._mostrar(grupos, previa)
@@ -587,7 +588,7 @@ class DialogoGerarDeXml(QDialog):
             try:
                 self.geracao.decidir(r, **dlg.valores)
             except ValueError as exc:
-                QMessageBox.warning(self, "Decidir", str(exc))
+                Caixa.warning(self, "Decidir", str(exc))
                 return
             self._gerar()
         # sem bloquear: a pessoa consulta a grade e o XML enquanto decide
@@ -612,15 +613,15 @@ class DialogoGerarDeXml(QDialog):
         try:
             self.geracao.salvar(layout, caminho)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.critical(self, "Salvar", str(exc))
+            Caixa.critical(self, "Salvar", str(exc))
             return
-        caixa = QMessageBox(self)
+        caixa = Caixa(self)
         caixa.setWindowTitle("Salvar")
         caixa.setText("%s gravado em:\n%s\n\nAbrir no editor para conferir e "
                       "validar?" % (NOMES[layout], caminho))
         abrir = caixa.addButton("Abrir no editor",
-                                QMessageBox.ButtonRole.AcceptRole)
-        caixa.addButton("Continuar aqui", QMessageBox.ButtonRole.RejectRole)
+                                Caixa.ButtonRole.AcceptRole)
+        caixa.addButton("Continuar aqui", Caixa.ButtonRole.RejectRole)
         caixa.exec()
         if caixa.clickedButton() is abrir:
             # abre já, na janela principal: esta continua aberta ao lado

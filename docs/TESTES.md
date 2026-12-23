@@ -247,6 +247,11 @@ python -m unittest tests.test_erp
 Cada um conecta, lista as tabelas e lê uma linha da primeira. Sem usuário,
 o SQL Server entra com a conta do Windows.
 
+O E-Trade instalado na máquina (pelo `C:\Etrade\ArqID.txt`, ou o arquivo de
+`SPED_TABLES_ETRADE_ARQID`): `set SPED_TABLES_ETRADE_REAL=1` e
+`python -m unittest tests.test_etrade` — acha o banco na instância e lê o
+cadastro de produtos com a unidade.
+
 ### 2.2 No executável
 
 ```bash

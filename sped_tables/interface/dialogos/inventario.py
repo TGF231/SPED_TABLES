@@ -5,15 +5,16 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog,
-    QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-    QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout,
     QWidget,
 )
 
 from sped_tables.interface.comum import exportar_csv
 from sped_tables.interface import tema
+from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import _br, calcular
 from sped_tables.interface.comum import abrir_janela, informar
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 # ---------------------------------------------------------------------------
@@ -200,7 +201,7 @@ class DialogoImportarInventario(QDialog):
           "código", "cod prod", "produto", "item")),
         ("descr_item", "Descrição (0200)", False,
          ("descr", "descricao", "descrição", "nome do produto", "nome")),
-        ("unid", "Unidade (UNID)", True,
+        ("unid", "Unidade (UNID; vazia: a do 0200)", False,
          ("unid", "unidade", "un.")),
         ("qtd", "Quantidade (QTD)", True,
          ("qtd", "quantidade", "quant", "estoque", "saldo")),
@@ -249,9 +250,11 @@ class DialogoImportarInventario(QDialog):
         info = QLabel(
             "Selecione a planilha com o inventário (a primeira linha deve ser o "
             "cabeçalho). As colunas são reconhecidas automaticamente pelo nome; "
-            "ajuste o mapeamento se necessário. Os itens que ainda não existirem "
-            "no <b>0200</b> serão cadastrados — os já existentes não são "
-            "duplicados.")
+            "ajuste o mapeamento se necessário. Basta código, quantidade e "
+            "valor: a unidade sai do <b>0200</b>, e o item que ainda não "
+            "está nele é cadastrado com a descrição e a unidade da planilha "
+            "ou, faltando, do cadastro do ERP (o E-Trade deste computador "
+            "é achado sozinho).")
         info.setWordWrap(True)
         lay.addWidget(info)
 
@@ -276,13 +279,13 @@ class DialogoImportarInventario(QDialog):
         self.ed_dt.setPlaceholderText("DDMMAAAA")
         self.ed_dt.setMaximumWidth(110)
         cab.addWidget(self.ed_dt)
-        cab.addSpacing(12)
+        cab.addSpacing(megui.ESPACO["3"])
         cab.addWidget(QLabel("Motivo:"))
         self.cb_motivo = QComboBox()
         for _c, rot in self.MOTIVOS:
             self.cb_motivo.addItem(rot)
         cab.addWidget(self.cb_motivo, 1)
-        cab.addSpacing(12)
+        cab.addSpacing(megui.ESPACO["3"])
         cab.addWidget(QLabel("IND_PROP padrão:"))
         self.ed_prop = QLineEdit("0")
         self.ed_prop.setMaximumWidth(40)
@@ -350,7 +353,7 @@ class DialogoImportarInventario(QDialog):
             (self.cabecalho, self.linhas_brutas,
              self.numeros_linha) = self._ler(caminho)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.critical(self, "Planilha",
+            Caixa.critical(self, "Planilha",
                                  "Não foi possível ler:\n%s" % exc)
             return
         for cb in self.combos.values():
@@ -372,7 +375,7 @@ class DialogoImportarInventario(QDialog):
         titulo = "Inventário pelo ERP"
         dt = self.ed_dt.text().strip()
         if len(dt) != 8 or not dt.isdigit():
-            QMessageBox.warning(self, titulo, "Informe antes a data do "
+            Caixa.warning(self, titulo, "Informe antes a data do "
                                 "inventário (DDMMAAAA): é a posição do "
                                 "estoque que será lida.")
             return
@@ -484,7 +487,7 @@ class DialogoImportarInventario(QDialog):
         faltando = [rot for ch, rot, ob, _k in self.CAMPOS
                     if ob and ch not in mapa]
         if faltando:
-            QMessageBox.warning(
+            Caixa.warning(
                 self, "Mapeamento",
                 "Informe a coluna para: %s" % ", ".join(faltando))
             return None
@@ -499,11 +502,36 @@ class DialogoImportarInventario(QDialog):
                 out.append(d)
         return out
 
+    def _completar(self, linhas):
+        """Itens fora do 0200 sem descrição ou unidade na planilha: completa
+        pelo cadastro de produtos do ERP da empresa. Sem ERP, as linhas
+        voltam como vieram — a conferência aponta e a importação recusa."""
+        from sped_tables.aplicacao import erp as caso
+        from sped_tables.interface.dialogos.erp import (escolher_conexao,
+                                                        no_banco)
+        modo = getattr(self.parent(), "modo", None)
+        if modo is not None and not modo.tem_erp:
+            return linhas           # o Quick Support não fala com o ERP
+        codigos = self.doc.codigos_0200()
+        if not any(str(ln.get("cod_item") or "").strip() not in codigos
+                   and self.doc.falta_no_cadastro(ln) for ln in linhas):
+            return linhas
+        titulo = "Completar pelo ERP"
+        par = escolher_conexao(self, self.doc, "produtos", titulo)
+        if par is None:
+            return linhas
+        cfg, conexao = par
+        completas = no_banco(
+            self, titulo, "Lendo o cadastro de produtos do ERP…",
+            lambda: caso.completar_inventario(cfg, conexao, linhas, codigos))
+        return linhas if completas is None else completas
+
     # ------------------------------------------------------------- ações
     def _conferir(self):
         linhas = self._linhas_mapeadas()
         if linhas is None:
             return
+        linhas = self._completar(linhas)
         c = self.doc.conferir_itens_inventario(linhas)
         div = c["divergentes"]
         pal = tema.atual()
@@ -518,6 +546,13 @@ class DialogoImportarInventario(QDialog):
             texto += ("<br><span style='color:%s'>%d item(ns) com quantidade "
                       "zero e %d sem valor — serão escriturados como estão."
                       "</span>" % (pal.warn, c.get("sem_qtd", 0), c.get("sem_valor", 0)))
+        if c.get("sem_cadastro"):
+            texto += ("<br><span style='color:%s'>%d item(ns) fora do 0200 "
+                      "sem descrição ou unidade (nem na planilha, nem no "
+                      "ERP) — a importação os recusa: %s%s</span>"
+                      % (pal.bad, len(c["sem_cadastro"]),
+                         ", ".join(c["sem_cadastro"][:5]),
+                         " …" if len(c["sem_cadastro"]) > 5 else ""))
         if c.get("ncm_truncado"):
             texto += ("<br><span style='color:%s'>%d item(ns) com NCM de 7 "
                       "dígitos no <b>0200 deste arquivo</b> (zero à esquerda "
@@ -559,19 +594,20 @@ class DialogoImportarInventario(QDialog):
         linhas = self._linhas_mapeadas()
         if linhas is None:
             return
+        linhas = self._completar(linhas)
         dt = self.ed_dt.text().strip()
         if len(dt) != 8 or not dt.isdigit():
-            QMessageBox.critical(self, "Data",
+            Caixa.critical(self, "Data",
                                  "Informe a data do inventário (DDMMAAAA).")
             return
         n_h = sum(1 for r in self.doc.registros if r.reg in ("H005", "H010"))
         if n_h:
-            resp = QMessageBox.question(
+            resp = Caixa.question(
                 self, "Inventário existente",
                 "Já existem %d registro(s) H005/H010 no arquivo. Eles serão "
                 "substituídos pelo inventário da planilha. Continuar?" % n_h,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-            if resp != QMessageBox.StandardButton.Yes:
+                Caixa.StandardButton.Yes | Caixa.StandardButton.No)
+            if resp != Caixa.StandardButton.Yes:
                 return
         # correção do cadastro existente: mostra a prévia e deixa escolher
         # campo a campo antes de gravar qualquer coisa
@@ -600,7 +636,7 @@ class DialogoImportarInventario(QDialog):
         if not ok:
             return
         if res.get("erro"):
-            QMessageBox.critical(self, "Importar inventário", res["erro"])
+            Caixa.critical(self, "Importar inventário", res["erro"])
             return
         jan = self.parent()
         if jan is not None:

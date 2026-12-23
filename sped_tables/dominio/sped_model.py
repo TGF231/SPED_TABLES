@@ -321,6 +321,25 @@ class EntradaInvalida(ValueError):
     zero; a interface mostra a mensagem (`comum.calcular`)."""
 
 
+class ItensSemCadastro(EntradaInvalida):
+    """Itens do inventário que nem a planilha nem o 0200 descrevem: sem
+    descrição e unidade, o 0200 nasceria em branco e o H010 sem unidade —
+    recusa certa no PVA. `itens` = `[(linha, código, [o que falta])]`."""
+
+    def __init__(self, itens):
+        self.itens = list(itens)
+        amostra = "\n".join("linha %s, %s: falta %s" % (n, cod, " e ".join(f))
+                            for n, cod, f in self.itens[:5])
+        mais = len(self.itens) - 5
+        super().__init__(
+            "O inventário não foi importado: %d item(ns) não estão no 0200 "
+            "do arquivo e a planilha não traz a descrição e a unidade para "
+            "cadastrá-los.\n%s%s\n\nInclua essas colunas na planilha ou "
+            "complete pelo cadastro do ERP e importe de novo."
+            % (len(self.itens), amostra,
+               "\n… e mais %d." % mais if mais > 0 else ""))
+
+
 # Número numa célula de planilha, como texto: brasileiro (1.234,56 / 12,5)
 # ou com ponto decimal (12.5). Número nativo do Excel dispensa a regra.
 RE_NUM_PLANILHA = re.compile(
@@ -2880,6 +2899,12 @@ class SpedDocument:
                 "tot_planilha": round(sum(plan.values()), 4),
                 "sem_h010": not atual}
 
+    def codigos_0200(self):
+        """Os COD_ITEM cadastrados no 0200."""
+        i = self._ix("0200", "COD_ITEM")
+        return {(r.valor(i) or "").strip() for r in self.registros
+                if r.reg == "0200"}
+
     def conferir_itens_inventario(self, linhas):
         """Compara os itens da planilha com o cadastro 0200 já existente, sem
         alterar nada. Devolve dict com:
@@ -2891,6 +2916,8 @@ class SpedDocument:
           ncm_truncado-> [(cod, ncm_0200, ncm_planilha)] itens cujo NCM no
                          **0200 do arquivo** perdeu o zero à esquerda (tem 7
                          dígitos) — é erro do arquivo, não da planilha;
+          sem_cadastro-> novos sem descrição ou unidade na planilha — a
+                         importação os recusa (`ItensSemCadastro`);
           sem_qtd / sem_valor -> itens com quantidade ou valor zerado.
         """
         i_cod = self._ix("0200", "COD_ITEM")
@@ -2902,7 +2929,7 @@ class SpedDocument:
             if r.reg == "0200":
                 cad[(r.valor(i_cod) or "").strip()] = r
         novos, existentes, divergentes, duplicados = [], [], [], []
-        ncm_truncado = []
+        ncm_truncado, sem_cadastro = [], []
         vistos = set()
         sem_qtd = sem_valor = 0
         for ln in linhas:
@@ -2920,6 +2947,8 @@ class SpedDocument:
             r = cad.get(cod)
             if r is None:
                 novos.append(cod)
+                if self.falta_no_cadastro(ln):
+                    sem_cadastro.append(cod)
                 continue
             existentes.append(cod)
             for chave, idx, rot in (("descr_item", i_desc, "DESCR_ITEM"),
@@ -2940,8 +2969,15 @@ class SpedDocument:
                     divergentes.append((cod, rot, atual, novo))
         return {"novos": novos, "existentes": existentes,
                 "divergentes": divergentes, "duplicados": duplicados,
-                "ncm_truncado": ncm_truncado,
+                "ncm_truncado": ncm_truncado, "sem_cadastro": sem_cadastro,
                 "sem_qtd": sem_qtd, "sem_valor": sem_valor}
+
+    @staticmethod
+    def falta_no_cadastro(ln):
+        """O que falta na linha para cadastrar no 0200 um item novo."""
+        return [rot for chave, rot in (("descr_item", "descrição"),
+                                       ("unid", "unidade"))
+                if not _texto_planilha(ln.get(chave))]
 
     @staticmethod
     def _mudancas_item_0200(reg, ln, z):
@@ -3068,8 +3104,8 @@ class SpedDocument:
                 len(fora),
                 "não é o capítulo do NCM (ex.: item %s receberia %s onde o "
                 "NCM pede %s). É o sintoma de LEFT(NCM;2) sobre célula que "
-                "perdeu o zero à esquerda — use \"Preencher o gênero do produto pelo "
-                "NCM\", que deriva do próprio arquivo" % (c, novo, certo),
+                "perdeu o zero à esquerda — use \"Preencher (COD_GEN) pelo "
+                "NCM (0200)\", que deriva do próprio arquivo" % (c, novo, certo),
                 True)
 
         zerados = [c for c, a, b in previa.get("ALIQ_ICMS", [])
@@ -3121,6 +3157,26 @@ class SpedDocument:
                     ruins.append((ln.get("_linha", k), chave, ln.get(chave)))
         if ruins:
             raise CelulasInvalidas(ruins)
+
+        # planilha avulsa (só código, quantidade e valor): a unidade sai do
+        # 0200; item que o 0200 não tem precisa vir descrito na planilha
+        i_cod2, i_un2 = self._ix("0200", "COD_ITEM"), self._ix("0200",
+                                                              "UNID_INV")
+        unid_0200 = {(r.valor(i_cod2) or "").strip():
+                     (r.valor(i_un2) or "").strip()
+                     for r in self.registros if r.reg == "0200"}
+        sem_cadastro, vistos_pre = [], set()
+        for k, ln in enumerate(linhas, 1):
+            cod = _texto_planilha(ln.get("cod_item"))
+            if not cod or cod in vistos_pre:
+                continue
+            vistos_pre.add(cod)
+            if cod not in unid_0200 and criar_0200:
+                falta = self.falta_no_cadastro(ln)
+                if falta:
+                    sem_cadastro.append((ln.get("_linha", k), cod, falta))
+        if sem_cadastro:
+            raise ItensSemCadastro(sem_cadastro)
 
         h = {c: self._ix("H010", c) for c in (
             "COD_ITEM", "UNID", "QTD", "VL_UNIT", "VL_ITEM", "IND_PROP",
@@ -3200,7 +3256,7 @@ class SpedDocument:
                     ignorados.append(cod)
                 continue
             vistos.add(cod)
-            unid = _texto_planilha(ln.get("unid"))
+            unid = _texto_planilha(ln.get("unid")) or unid_0200.get(cod, "")
             qtd = num(ln.get("qtd"))
             vl_unit = num(ln.get("vl_unit"))
             vl_item = num(ln.get("vl_item"))

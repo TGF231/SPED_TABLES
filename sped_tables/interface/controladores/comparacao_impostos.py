@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Ações de *Comparar com o SPED do outro imposto* e os dois ganchos que
+"""Ações de *Comparar (SPED ICMS ↔ SPED PIS/COFINS)* e os dois ganchos que
 levam correções entre o SPED ICMS/IPI e o SPED PIS/COFINS do mesmo mês:
 depois de salvar (para o outro arquivo, no disco) e depois de importar
 (do outro arquivo para o aberto).
@@ -16,13 +16,14 @@ exceção num slot do Qt derruba o programa.
 
 import os
 
-from PyQt6.QtWidgets import QFileDialog, QInputDialog
+from PyQt6.QtWidgets import QFileDialog
 
 from sped_tables.aplicacao import comparacao_impostos as app
 from sped_tables.dominio import comparacao_impostos as ci
 from sped_tables.dominio import empresas as emp_mod
 from sped_tables.dominio.sped_model import EntradaInvalida, SpedDocument
 from sped_tables.infra import falhas
+from sped_tables.interface.aviso_embutido import Pergunta
 from sped_tables.interface.comum import (
     abrir_janela, em_segundo_plano, informar,
 )
@@ -109,7 +110,7 @@ class ControladorComparacaoImpostos:
             rotulos = ["%s (%s)" % (emp_mod.formatar_cnpj(o.estab),
                                     os.path.basename(o.caminho_origem))
                        for o in outros]
-            escolha, ok = QInputDialog.getItem(
+            escolha, ok = Pergunta.getItem(
                 self, TITULO, "Estabelecimento a comparar:", rotulos, 0,
                 False)
             if not ok:

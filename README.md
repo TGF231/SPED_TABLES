@@ -80,7 +80,7 @@ Depois, use o botão **Abrir** da barra de ferramentas (ou **Ctrl+O**) para
 escolher o `.txt` do SPED. O programa não tem barra de menus: a barra de
 ferramentas segue o caminho do arquivo — **Abrir**, **Salvar**, **Empresas**,
 **Diagnóstico**, **Ferramentas** e **Abrir no PVA** — e o botão **Ferramentas**
-agrupa as ferramentas pelo assunto (o *Guia das ferramentas*, na barra,
+agrupa as ferramentas pelo assunto (o *Guia/Ajuda (?)*, na barra,
 diz o que cada uma faz):
 
 | Submenu | O que tem |
@@ -99,9 +99,9 @@ cinza. Os **XMLs são lidos uma vez por arquivo**: a primeira função que preci
 deles pergunta de onde vêm, e as seguintes reaproveitam o mesmo lote — para
 trocar de pasta, *Trocar XMLs…* na tela da comparação com os XMLs.
 
-### Comparar o arquivo com os XMLs
+### Importar XMLs
 
-*Ferramentas → XMLs → Comparar o arquivo com os XMLs* lê os XMLs do
+*Ferramentas → XMLs → Importar XMLs* lê os XMLs do
 período uma vez e mostra, em seções (Notas, Itens, Resumo de ICMS, Datas, Redução de base, Regime da empresa), tudo o
 que o arquivo tem de diferente deles: de que lado está o erro e o que fazer.
 *Corrigir o que é seguro* aplica, nesta ordem, datas, valores dos itens e
@@ -116,8 +116,8 @@ avisos de resultado abrem sem bloquear o resto: dá para clicar na grade, abrir
 outra ferramenta ou consultar um registro com a janela aberta ao lado, e cada
 uma tem minimizar e maximizar. Só as perguntas que precisam de resposta na
 hora (salvar antes de fechar, confirmar uma gravação) esperam o clique. O aviso
-de resultado traz o botão da **etapa seguinte** — *Refazer a apuração de PIS/COFINS do mês (bloco M)* depois de
-trocar alíquotas, *Refazer o resumo de ICMS das notas (C190)* depois de
+de resultado traz o botão da **etapa seguinte** — *Recalcular PIS/COFINS (bloco M)* depois de
+trocar alíquotas, *Recalcular totalizadores (C190)* depois de
 corrigir pelo XML —, sem ir ao
 menu.
 
@@ -138,11 +138,11 @@ No **Quick Support** a tela é feita das ferramentas: abra (ou solte) o
 SPED e cada ferramenta que vale para ele aparece num cartão, agrupado pelo
 assunto — XMLs, ICMS Direto, PIS/COFINS Direto, Empresa e regime,
 Cadastros, Notas, Inventário —, com o que ela faz ao passar o mouse. O
-*Guia das ferramentas*, na barra, traz o catálogo inteiro e o que ainda
+*Guia/Ajuda (?)*, na barra, traz o catálogo inteiro e o que ainda
 está em construção. A ferramenta abre ali mesmo,
 cobrindo a tela, com *Voltar às ferramentas* no alto, e o resultado aparece
 embaixo; *Ver registros* mostra a grade. Nada é cadastrado: a empresa sai do próprio arquivo, e o regime
-ajustado em *Dados da empresa e regime de tributação* vale só enquanto ele está aberto. As telas
+ajustado em *Empresa/Regime* vale só enquanto ele está aberto. As telas
 próprias do Companion e do Full System chegam nas versões seguintes
 (`docs/superpowers/plans/`).
 
@@ -312,7 +312,7 @@ correspondente.
 > **Em desenvolvimento.** Falta o ensaio no PVA do arquivo gerado pela tela
 > e um mês real com CT-e — ver ROADMAP 4.4.
 
-**Ferramentas → XMLs → Gerar o SPED do mês a partir dos XMLs…** gera o **EFD
+**Ferramentas → XMLs → Gerar a partir dos XMLs…** gera o **EFD
 ICMS/IPI** e o **EFD Contribuições** de um período só com os XMLs de
 entradas e saídas (NF-e 55, NFC-e 65, CT-e 57 e eventos de cancelamento).
 Funciona sem arquivo aberto.
@@ -340,7 +340,7 @@ credor anterior do ICMS vem da memória ou do campo da tela.
 
 ### ICMS próprio nas compras com ST
 
-*Ferramentas → ICMS Direto → Tirar o crédito de ICMS das compras com ST* trata as entradas com
+*Ferramentas → ICMS Direto → Zerar ICMS normal das compras com ST* trata as entradas com
 CFOP 1403/2403 e CST x10/x70 que trazem base, alíquota ou valor de ICMS: o
 ICMS dessa mercadoria já foi retido por substituição tributária, e crédito
 não cabe. A função mostra quantos itens e quanto de crédito; confirmado,
@@ -356,7 +356,7 @@ como o ERP escriturou a nota: com ou sem despesas acessórias, IPI, ICMS-ST
 O botão **Corrigir pelo XML** grava no C170 o valor do XML das linhas
 selecionadas (ou de todas): valores, bases, alíquotas, impostos e o CFOP
 quando a correlação aponta um só. CST não é corrigido. O aviso do
-resultado traz os botões *Refazer o resumo de ICMS das notas (C190)…* e
+resultado traz os botões *Recalcular totalizadores (C190)…* e
 *Diagnóstico*, para refazer
 o analítico e conferir o que a soma não fechar.
 
@@ -375,8 +375,8 @@ código próprio) e o que ficou de fora:
 - nota cujo item ficaria inválido (CFOP de entrada desconhecido) **não** é
   regenerada.
 
-Depois, refaça a apuração (*Refazer a apuração do ICMS do mês (E110)* ou
-*Refazer a apuração de PIS/COFINS do mês (bloco M)*) e rode o Diagnóstico. CT-e e saídas não entram.
+Depois, refaça a apuração (*Recalcular crédito e débito ICMS(E110)* ou
+*Recalcular PIS/COFINS (bloco M)*) e rode o Diagnóstico. CT-e e saídas não entram.
 
 ### Integração com o ERP (Firebird, SQL Server, MySQL, DBF)
 
@@ -399,7 +399,7 @@ da empresa, **só para leitura**. A configuração tem duas partes:
 
 Com a conexão pronta:
 
-- *Ferramentas → Cadastros → Atualizar produtos pelo ERP (0200)* e *Atualizar 0150
+- *Ferramentas → Cadastros → Obter produtos do sistema* (0200)* e *Atualizar 0150
   (participantes) pelo ERP* mostram o que mudaria, campo a campo, antes de
   gravar;
 - *Importar inventário* ganha o botão *Ler do ERP…* (estoque na data);
@@ -435,12 +435,12 @@ nunca deixa item provisório no arquivo, nem quando falha. Confira antes: o
 XML do caixa também erra (já se viu PDV emitindo com a alíquota de outro
 regime).
 
-### Comparar com o SPED do outro imposto
+### Comparar (SPED ICMS ↔ SPED PIS/COFINS)
 
 > **Em desenvolvimento:** falta o ensaio no PVA, então não aparece numa
 > release — ver ROADMAP.
 
-**Ferramentas → Notas → Comparar com o SPED do outro imposto…** põe lado a
+**Ferramentas → Notas → Comparar (SPED ICMS ↔ SPED PIS/COFINS)…** põe lado a
 lado o SPED ICMS/IPI e o SPED PIS/COFINS do mesmo estabelecimento e mês:
 notas (situação, datas, valores), itens (código, quantidade, unidade,
 valor, desconto, CFOP), cadastros de produtos e participantes e o total de
@@ -458,12 +458,12 @@ tocado se mudou fora do programa ou está aberto, e a versão anterior dele
 fica em *Versões*. No Quick a pessoa escolhe o arquivo e só o aberto é
 corrigido.
 
-### Trocar CST e alíquota de ICMS em lote
+### Alterar ICMS em massa
 
 > **Em desenvolvimento:** falta o ensaio no PVA, então não aparece numa
 > release — ver ROADMAP.
 
-**Ferramentas → ICMS Direto → Trocar CST e alíquota de ICMS em lote…**
+**Ferramentas → ICMS Direto → Alterar ICMS em massa…**
 filtra por entradas ou saídas, modelo, notas, CST, CFOP e alíquota atuais
 e troca o CST e/ou a alíquota, com a base mantida, gerada pela operação
 (valor do item − desconto, reduzida pelo percentual informado nos CST x20
@@ -474,11 +474,11 @@ também: na nota com itens o C190 sai dos itens; na NFC-e os grupos que
 ficaram com o mesmo CST, CFOP e alíquota são fundidos. CST sem ICMS
 próprio (x30, x40, x41, x50, x60) zera base, alíquota e valor. O ICMS-ST
 não muda. A prévia conta itens e resumos antes de gravar; depois, o aviso
-oferece *Refazer a apuração do ICMS do mês (E110)*.
+oferece *Recalcular crédito e débito ICMS(E110)*.
 
 ### Alterar CST e alíquotas de PIS/COFINS
 
-**Ferramentas → PIS/COFINS Direto → Trocar CST e alíquota de PIS/COFINS em lote…** (EFD
+**Ferramentas → PIS/COFINS Direto → Alterar PIS/COFINS em massa…** (EFD
 Contribuições) troca o CST e as alíquotas de PIS/COFINS dos itens (C170 e, nas
 saídas, C175), decide a base de cálculo e recalcula **VL_PIS**, **VL_COFINS** e
 os totais dos **C100**. Substitui o antigo *Trocar alíquotas*.
@@ -496,7 +496,7 @@ os totais dos **C100**. Substitui o antigo *Trocar alíquotas*.
   contribuição ou sem crédito.
 
 A janela mostra antes quantos itens e documentos serão alterados. Depois,
-o aviso oferece *Refazer a apuração de PIS/COFINS do mês (bloco M)*, porque a apuração continua a de antes.
+o aviso oferece *Recalcular PIS/COFINS (bloco M)*, porque a apuração continua a de antes.
 
 ### Datas e extemporâneos pelos XMLs
 
@@ -521,7 +521,7 @@ que é apuração e o que é extra-apuração — confira o E116.
 
 ### Alterar datas de emissão/saída (C100)
 
-**Ferramentas → Notas → Alterar datas de emissão e de entrada/saída…** seleciona documentos por
+**Ferramentas → Notas → Alterar datas (emissão/entrada/saída)…** seleciona documentos por
 um **intervalo de datas** (avaliado sobre a data de entrada/saída *DT_E_S* ou a
 de emissão *DT_DOC*), podendo restringir por **tipo de movimento** (entrada/saída)
 e por **modelo** (campo *Somente modelos*, ex.: `55, 65`; em branco, todos). Nos
@@ -611,7 +611,7 @@ documentos com itens.
 
 ### Recalcular ICMS dos itens (C170)
 
-**Ferramentas → ICMS Direto → Recalcular o ICMS de cada item (C170)…** fecha o fluxo de
+**Ferramentas → ICMS Direto → Recalcular ICMS dos itens (C170)…** fecha o fluxo de
 correção pelo **Modo Relatório**: você corrige alíquota, base ou CST direto na
 grade — que já grava no registro — e pede o recálculo para os campos derivados
 voltarem a bater.
@@ -811,7 +811,7 @@ de rotinas por regime, com a mesma implementação.
 
 ### Recalcular C190 com redução de base zerada (em massa)
 
-**Ferramentas → ICMS Direto → Refazer o resumo de ICMS das notas (C190)…**
+**Ferramentas → ICMS Direto → Recalcular totalizadores (C190)…**
 refaz o analítico dos documentos em que algum C190 tem CST terminado em **20**
 ou **70** e o `VL_RED_BC` em branco — erro que o PVA acusa. Só esses documentos
 são tocados: refazer o analítico que já está certo seria substituir registro
@@ -842,7 +842,7 @@ quando um único C100 serve.
 
 ### Itens do 0200 sem referência
 
-**Ferramentas → Cadastros → Produtos cadastrados que nenhuma nota usa…** aplica a regra do Guia
+**Ferramentas → Cadastros → Remover produtos não vinculados (0200)…** aplica a regra do Guia
 Prático: *"Não informar item, se não referenciado em pelo menos um dos demais
 blocos."* Varre o arquivo inteiro atrás de cada código do cadastro, lista os que
 ninguém cita e remove sob confirmação.
@@ -865,7 +865,7 @@ errar, feche o arquivo sem salvar.
 
 ### Preencher conta contábil (COD_CTA)
 
-**Ferramentas → Cadastros → Preencher a conta contábil que falta…** resolve o erro
+**Ferramentas → Cadastros → Preencher conta contábil…** resolve o erro
 *"O campo é obrigatório para EFD ICMS/IPI com Perfil igual a 'A' ou 'B'"* no
 **H010** — e em qualquer outro registro que tenha o campo.
 
@@ -885,7 +885,7 @@ aparecem num seletor.
 
 ### Recalcular o bloco M (EFD Contribuições)
 
-**Ferramentas → PIS/COFINS Direto → Refazer a apuração de PIS/COFINS do mês (bloco M)…** refaz a
+**Ferramentas → PIS/COFINS Direto → Recalcular PIS/COFINS (bloco M)…** refaz a
 apuração a partir dos documentos: as contribuições (M200/M210 e
 M600/M610) pelas receitas tributadas de saída, e os **créditos** (M100/M105 e
 M500/M505) pelas entradas — um grupo por alíquota, com a natureza da base
@@ -979,9 +979,9 @@ corrige** — cada linha tem o botão que abre a função certa:
 
 ```
 Corrigir campos pelo leiaute          24313   [Abrir]
-Preencher o gênero do produto pelo NCM   12478   [Abrir]
-Produtos cadastrados que nenhuma nota usa 10312   [Abrir]
-Refazer o resumo de ICMS das notas (C190)   66   [Abrir]
+Preencher (COD_GEN) pelo NCM (0200)   12478   [Abrir]
+Remover produtos não vinculados (0200) 10312   [Abrir]
+Recalcular totalizadores (C190)   66   [Abrir]
 Correção manual na grade                 26   campo obrigatório em branco
 ```
 
@@ -1145,7 +1145,7 @@ informação fiscal, não formatação.
 
 ### Preencher COD_GEN pelo NCM (0200)
 
-**Ferramentas → Cadastros → Preencher o gênero do produto pelo NCM…** preenche o
+**Ferramentas → Cadastros → Preencher (COD_GEN) pelo NCM (0200)…** preenche o
 gênero do item a partir do próprio NCM — são os **dois primeiros dígitos**
 (Tabela 4.2.1). Como é derivável, não depende de a planilha trazer a coluna, e
 não erra o zero à esquerda: o NCM é normalizado antes do corte.
@@ -1197,7 +1197,7 @@ confrontado com a saída do mesmo relatório no banco.
 
 ### Importar inventário (bloco H) de planilha
 
-**Ferramentas → Inventário → Importar o inventário de estoque (bloco H)…** lê
+**Ferramentas → Inventário → Importar o inventário (bloco H)…** lê
 uma planilha **XLSX** ou **CSV** com o inventário e gera os registros do bloco H:
 **H001** (com movimento), **H005** (data, motivo e valor total), um **H010** por
 item — com unidade, quantidade, valor unitário, valor total, indicador de
@@ -1218,6 +1218,16 @@ itens que estavam certos. Quando a planilha **zeraria a alíquota de ICMS**, o
 aviso é separado, porque isso é mudança de tributação e não de cadastro.
 
 Coluna não mapeada e célula vazia **nunca apagam** o que já está no cadastro.
+
+**Planilha avulsa: código, quantidade e valor bastam.** A unidade do H010
+sai do **0200** do arquivo. O item que ainda não está no 0200 precisa de
+descrição e unidade para ser cadastrado: o que a planilha não trouxer vem
+do **cadastro de produtos do ERP** da empresa (Companion e Full). Sem conexão de ERP e com o
+**E-Trade** instalado no computador, o programa oferece ligar a empresa a
+ele — servidor, usuário e senha saem do `C:\Etrade\ArqID.txt`, e o banco
+é achado na instância. Item que nem a planilha nem o ERP descrevem recusa a
+importação inteira, com a linha e o que falta: o 0200 em branco seria
+recusado pelo PVA.
 
 **Número que não é número recusa a importação.** Quantidade, valores e
 alíquota com `abc`, `1.2.3` ou `NULL` não viram zero: a importação inteira é
@@ -1357,7 +1367,7 @@ clientes.
 
 ### Configuração por empresa e rotinas de correção
 
-**Ferramentas → Empresa e regime → Dados da empresa e regime de tributação…** abre o cadastro da empresa do
+**Ferramentas → Empresa e regime → Empresa/Regime…** abre o cadastro da empresa do
 arquivo (identificada pelo **CNPJ do registro 0000**) e as rotinas que
 dependem dele — nos dois leiautes.
 
@@ -1510,7 +1520,7 @@ verificações não leem a instalação (ver *Base de referência*). O programa
 procura sozinho na pasta padrão da Receita
 (`C:\Arquivos de Programas RFB\Programas SPED`) e nas de *Arquivos de
 Programas*. Se a instalação estiver noutro lugar, aponte em **Ferramentas →
-Configurações → Pasta dos PVAs (para o Abrir no PVA)…** — a pasta certa é a
+Configurações → Pasta dos validadores (Abrir no PVA)…** — a pasta certa é a
 que contém `Fiscal` e/ou `EFD-Contribuicoes`. A escolha fica gravada; para
 voltar à detecção automática, escolha a pasta padrão de novo.
 

@@ -7,7 +7,7 @@ import threading
 
 from PyQt6.QtCore import QObject, QSettings, Qt, pyqtSignal
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QLabel,
-                             QMessageBox, QProgressDialog, QScrollArea,
+                             QScrollArea,
                              QVBoxLayout, QWidget)
 
 from sped_tables.aplicacao import erp as caso_erp
@@ -19,6 +19,7 @@ from sped_tables.infra import cadastro, config, dados
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.infra import exportacao
 from sped_tables.version import APP_NAME
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 def definir_papel(widget, papel):
@@ -65,7 +66,7 @@ def calcular(parent, titulo, funcao, *args, **kwargs):
     try:
         return True, funcao(*args, **kwargs)
     except EntradaInvalida as exc:
-        QMessageBox.warning(parent, titulo, str(exc))
+        Caixa.warning(parent, titulo, str(exc))
         return False, None
 
 
@@ -119,7 +120,8 @@ def em_segundo_plano(pai, titulo, texto, trabalho):
     pessoa pediu para parar (o trabalho levanta `Cancelado`). O que o
     trabalho levantar sobe aqui, na thread da interface — e nenhum widget é
     tocado fora dela: a barra lê o andamento de um dicionário."""
-    barra = QProgressDialog(texto, "Cancelar", 0, 0, pai)
+    from sped_tables.interface.aviso_embutido import Progresso
+    barra = Progresso(texto, "Cancelar", 0, 0, pai)
     barra.setWindowTitle(titulo)
     barra.setWindowModality(Qt.WindowModality.ApplicationModal)
     barra.setMinimumDuration(0)
@@ -142,19 +144,24 @@ def em_segundo_plano(pai, titulo, texto, trabalho):
     th = threading.Thread(target=rodar, daemon=True)
     th.start()
     mostrado = None
-    while th.is_alive():
-        if barra.wasCanceled():
-            parar.set()
-        feitos, total = andamento["feitos"], andamento["total"]
-        if total and (feitos, total) != mostrado:
-            mostrado = (feitos, total)
-            barra.setMaximum(total)
-            barra.setValue(feitos)
-            barra.setLabelText("%s %s de %s" % (texto, _milhar(feitos),
-                                                _milhar(total)))
-        QApplication.processEvents()
-        th.join(0.05)
-    barra.close()
+    # a barra segura a entrada da janela inteira: tem de sair até no erro,
+    # senão o programa fica sem mouse e sem teclado
+    try:
+        while th.is_alive():
+            if barra.wasCanceled():
+                parar.set()
+            feitos, total = andamento["feitos"], andamento["total"]
+            if total and (feitos, total) != mostrado:
+                mostrado = (feitos, total)
+                barra.setMaximum(total)
+                barra.setValue(feitos)
+                barra.setLabelText("%s %s de %s" % (
+                    texto, _milhar(feitos), _milhar(total)))
+            QApplication.processEvents()
+            th.join(0.05)
+    finally:
+        parar.set()
+        barra.close()
     if "erro" in saida:
         raise saida["erro"]
     return saida.get("valor")
@@ -167,14 +174,14 @@ def _milhar(n):
 def escolher_origem_xml(pai, titulo, conexoes):
     """"pasta", a conexão do ERP escolhida, ou None (desistiu). Só pergunta
     quando a empresa do arquivo tem conexão de ERP com XMLs."""
-    caixa = QMessageBox(QMessageBox.Icon.Question, titulo,
+    caixa = Caixa(Caixa.Icon.Question, titulo,
                         "De onde vêm os XMLs?", parent=pai)
     botoes = {caixa.addButton("Banco do ERP: %s" % c.nome,
-                              QMessageBox.ButtonRole.AcceptRole): c
+                              Caixa.ButtonRole.AcceptRole): c
               for c in conexoes}
     b_pasta = caixa.addButton("Uma pasta…",
-                              QMessageBox.ButtonRole.AcceptRole)
-    caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+                              Caixa.ButtonRole.AcceptRole)
+    caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
     caixa.exec()
     if caixa.clickedButton() is b_pasta:
         return "pasta"
@@ -238,7 +245,7 @@ def ler_pasta_xml(pai, titulo, pergunta, reler=False):
     except Cancelado:
         return None
     except Exception as e:                                  # noqa: BLE001
-        QMessageBox.critical(pai, titulo, "Erro ao ler os XMLs:\n%s" % e)
+        Caixa.critical(pai, titulo, "Erro ao ler os XMLs:\n%s" % e)
         return None
     n = len(lote.nfes) + len(lote.sem_chave) + len(lote.ctes)
     descricao = leitura_xml.descrever(fontes, lote)
@@ -299,21 +306,22 @@ _SEM_PAI = []
 
 
 def abrir_janela(pai, dlg, ao_aceitar=None, chave=None):
-    """Mostra `dlg` como janela própria, **sem bloquear as outras**: a
-    principal e as demais ferramentas continuam clicáveis enquanto ela está
-    aberta, e cada uma tem minimizar e maximizar.
+    """Mostra a ferramenta `dlg` **dentro da janela**, na tela das
+    ferramentas (spec 2026-12-14, Parte C: tudo embutido, como num
+    aplicativo web), sem bloquear o resto: o anfitrião
+    (`anfitriao_de(pai)`) a põe por cima dos cartões, e aceitar ou cancelar
+    a tira de lá. Vale com ou sem arquivo aberto (as configurações, o
+    cadastro de empresas).
 
     `ao_aceitar()` roda quando a pessoa confirma (o `accepted` do diálogo) —
     é o lugar do que vinha depois de `if dlg.exec() == Accepted`. Há uma
-    janela por `chave` (o nome da classe, por padrão): abrir de novo fecha a
-    anterior, que mostraria um resultado velho. A referência fica guardada na
-    janela principal; sem ela o diálogo seria coletado (CLAUDE.md, "Ao
-    adicionar ações").
+    ferramenta por `chave` (o nome da classe, por padrão): abrir de novo
+    fecha a anterior, que mostraria um resultado velho. A referência fica
+    guardada em `pai._janelas`; sem ela o diálogo seria coletado (CLAUDE.md,
+    "Ao adicionar ações").
 
-    **Com anfitrião** (`anfitriao_de(pai)`, o Quick Support), o diálogo não
-    vira janela: o anfitrião o põe dentro da tela (`mostrar(dlg, chave)`),
-    e aceitar ou cancelar o tira de lá. O resto — a referência por chave e
-    o `ao_aceitar` — é igual."""
+    Sem anfitrião nenhum — `pai` None, como nos testes que montam o diálogo
+    sozinho —, ele abre como janela própria: é o único caso."""
     dlg.setModal(False)
     dlg.setWindowModality(Qt.WindowModality.NonModal)
     # a ferramenta aberta pela tabela de ações tem o nome dela no título:
@@ -368,15 +376,23 @@ def abrir_janela(pai, dlg, ao_aceitar=None, chave=None):
 def anfitriao_de(widget):
     """O anfitrião de ferramentas (`anfitriao_de_ferramentas`) do widget ou
     de um dos pais dele — quem informa é muitas vezes o diálogo da própria
-    ferramenta, já posto dentro da tela. None sem anfitrião (janelas
-    soltas, como sempre)."""
+    ferramenta, já posto dentro da tela. Widget fora da árvore da janela
+    (um diálogo montado sem pai e passado adiante) usa o da janela
+    principal: nada vira janela solta em silêncio. None só sem widget ou
+    sem janela principal."""
+    inicio = widget
     while widget is not None:
         anfitriao = getattr(widget, "anfitriao_de_ferramentas", None)
         if anfitriao is not None:
             return anfitriao
         widget = widget.parentWidget() if hasattr(widget, "parentWidget") \
             else None
-    return None
+    if inicio is None:
+        return None
+    return next((getattr(w, "anfitriao_de_ferramentas")
+                 for w in QApplication.topLevelWidgets()
+                 if getattr(w, "anfitriao_de_ferramentas", None) is not None
+                 and w.isVisible()), None)
 
 
 def cartao(pai=None):
@@ -392,11 +408,12 @@ def campo(rotulo, widget):
     arranjo das seções em cartão. Rótulo à esquerda (o `QFormLayout`)
     obrigava a coluna inteira a ter a largura do rótulo mais comprido e
     empurrava os campos para a direita."""
+    from sped_tables.interface import tema_tokens as megui
     caixa = QWidget()
     caixa.setProperty("role", "campo")       # transparente sobre o cartão
     lay = QVBoxLayout(caixa)
     lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(2)
+    lay.setSpacing(megui.ESPACO["meio"])
     texto = QLabel(rotulo)
     texto.setProperty("role", "rotuloCampo")
     texto.setWordWrap(True)          # rótulo comprido quebra, não alarga
@@ -429,7 +446,8 @@ def cartao_com_titulo(numero, nome, texto=""):
     e = megui.ESPACO
     quadro = cartao()
     lay = QVBoxLayout(quadro)
-    lay.setContentsMargins(e["6"], e["4"], e["6"], e["6"])
+    # 16 px dentro do cartão, em toda tela (MegUI 3)
+    lay.setContentsMargins(e["4"], e["4"], e["4"], e["4"])
     lay.setSpacing(e["2"])
     num = QLabel(numero)
     num.setProperty("role", "cartaoNum")
@@ -486,19 +504,19 @@ def informar(pai, titulo, texto, proximos=()):
     da tela, sem caixa nenhuma."""
     proximos = tuple(p for p in proximos if p)
     anfitriao = anfitriao_de(pai)
-    if anfitriao is not None:
+    if anfitriao is not None and anfitriao.recebe(None):
         anfitriao.resultado(titulo, texto, proximos)
         return None
-    caixa = QMessageBox(QMessageBox.Icon.Information, titulo, texto,
-                        QMessageBox.StandardButton.Ok, pai)
-    caixa.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-    # com os botões da etapa seguinte o Qt não acha sozinho o botão de
-    # "sair", e o X e o Esc deixavam de fechar o aviso
-    caixa.setEscapeButton(QMessageBox.StandardButton.Ok)
+    # sem a tela das ferramentas (sem arquivo aberto): o aviso embutido,
+    # sem esperar a resposta
+    caixa = Caixa(Caixa.Icon.Information, titulo, texto,
+                  Caixa.StandardButton.Ok, pai)
+    caixa.setEscapeButton(Caixa.StandardButton.Ok)
     for rotulo, funcao in proximos:
-        b = caixa.addButton(rotulo, QMessageBox.ButtonRole.ActionRole)
+        b = caixa.addButton(rotulo, Caixa.ButtonRole.ActionRole)
         b.clicked.connect(lambda _=False, f=funcao: f())
-    return abrir_janela(pai, caixa, chave="informar:" + titulo)
+    caixa.mostrar()
+    return caixa
 
 
 def lista_de_mudancas(mudou):
@@ -573,7 +591,7 @@ def exportar_csv(pai, titulo, nome_sugerido, cabecalho, linhas):
     try:
         caminho, n = exportacao.gravar_csv(caminho, cabecalho, linhas)
     except OSError as exc:
-        QMessageBox.critical(pai, titulo, "Não foi possível gravar:\n%s"
+        Caixa.critical(pai, titulo, "Não foi possível gravar:\n%s"
                              % exc)
         return None
     informar(pai, titulo, "%d linha(s) exportada(s) para:\n%s"

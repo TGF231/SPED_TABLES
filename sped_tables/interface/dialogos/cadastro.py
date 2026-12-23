@@ -5,8 +5,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog,
-    QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from sped_tables.interface.formulario_empresa import FormularioEmpresa
@@ -19,6 +18,7 @@ from sped_tables.dominio import rotinas
 from sped_tables.interface import tema
 from sped_tables.interface.comum import (calcular, definir_papel,
                                          informar)
+from sped_tables.interface.aviso_embutido import Caixa
 
 
 class DialogoItensNaoUsados(QDialog):
@@ -39,7 +39,7 @@ class DialogoItensNaoUsados(QDialog):
         self.refs = refs
         self.nao_usados = nao_usados
         self.ir_callback = ir_callback
-        self.setWindowTitle("Produtos cadastrados que nenhuma nota usa")
+        self.setWindowTitle("Remover produtos não vinculados (0200)")
         self.resize(860, 560)
         lay = QVBoxLayout(self)
 
@@ -125,19 +125,19 @@ class DialogoItensNaoUsados(QDialog):
     def _remover(self):
         n = len(self.nao_usados)
         filhos = sum(len(r.filhos) for r, _c, _d in self.nao_usados)
-        caixa = QMessageBox(self)
+        caixa = Caixa(self)
         caixa.setWindowTitle("Remover itens sem referência")
         caixa.setTextFormat(Qt.TextFormat.RichText)
-        caixa.setIcon(QMessageBox.Icon.Warning)
+        caixa.setIcon(Caixa.Icon.Warning)
         caixa.setText(
             "Serão removidos <b>%d</b> registro(s) 0200%s.<br><br>"
             "A remoção apaga o cadastro do item e tudo o que pende dele. "
             "Confira a lista antes — <b>não há desfazer</b>; se errar, feche "
             "o arquivo sem salvar."
             % (n, " e %d registro(s) filho(s)" % filhos if filhos else ""))
-        b_ok = caixa.addButton("Remover", QMessageBox.ButtonRole.DestructiveRole)
+        b_ok = caixa.addButton("Remover", Caixa.ButtonRole.DestructiveRole)
         b_cancel = caixa.addButton("Cancelar",
-                                   QMessageBox.ButtonRole.RejectRole)
+                                   Caixa.ButtonRole.RejectRole)
         caixa.setDefaultButton(b_cancel)
         caixa.exec()
         if caixa.clickedButton() is not b_ok:
@@ -198,7 +198,7 @@ class DialogoCodCta(QDialog):
     def __init__(self, doc, parent=None):
         super().__init__(parent)
         self.doc = doc
-        self.setWindowTitle("Preencher a conta contábil que falta")
+        self.setWindowTitle("Preencher conta contábil")
         self.resize(620, 420)
         lay = QVBoxLayout(self)
 
@@ -310,7 +310,7 @@ class DialogoCodCta(QDialog):
         tipo = self.cb_reg.currentData()
         cod = self.ed_cod.text().strip()
         if not cod:
-            QMessageBox.warning(self, "Conta contábil",
+            Caixa.warning(self, "Conta contábil",
                                 "Informe o código da conta (COD_CTA).")
             return
         res = self.doc.preencher_cod_cta(
@@ -319,7 +319,7 @@ class DialogoCodCta(QDialog):
             nat_cc=self.NATUREZAS[self.cb_nat.currentIndex()][0],
             nivel=self.ed_nivel.text().strip() or "1")
         if res.get("erro"):
-            QMessageBox.critical(self, "Conta contábil", res["erro"])
+            Caixa.critical(self, "Conta contábil", res["erro"])
             return
         jan = self.parent()
         if jan is not None:
@@ -447,7 +447,7 @@ class DialogoEmpresa(QDialog):
         try:
             caminho = cadastro.salvar_empresas(self.mapa)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.critical(self, "Cadastro", str(exc))
+            Caixa.critical(self, "Cadastro", str(exc))
             return
         divergencia = emp_mod.conferir_regime(self.doc, e)
         self.lbl_divergencia.setText(divergencia or "")
@@ -550,7 +550,7 @@ class DialogoEmpresa(QDialog):
             extra["classificador"] = clf
         ocorrencias, erro = rotinas.executar(self.doc, self.empresa, r, **extra)
         if erro:
-            QMessageBox.critical(self, r.nome, erro)
+            Caixa.critical(self, r.nome, erro)
             return
         self._ocorrencias = ocorrencias
         self._rotina_atual = r
@@ -566,7 +566,7 @@ class DialogoEmpresa(QDialog):
         outras regras), ou None com o aviso."""
         clf = referencias.atual().classificador_ncm()
         if clf is None:
-            QMessageBox.warning(
+            Caixa.warning(
                 self, "Tabelas de NCM",
                 "A base de referência não tem as tabelas de alíquota zero e "
                 "de monofásicos: esta rotina não pode rodar.")
@@ -596,13 +596,13 @@ class DialogoEmpresa(QDialog):
         r = self._rotina_atual
         if r is None or r.corrigir is None or not self._ocorrencias:
             return
-        resp = QMessageBox.question(
+        resp = Caixa.question(
             self, r.nome,
             "%s\n\nSerão alterados %d registro(s).\n\nConfirma?"
             % (r.rotulo_correcao, len(self._ocorrencias)),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No)
-        if resp != QMessageBox.StandardButton.Yes:
+            Caixa.StandardButton.Yes | Caixa.StandardButton.No,
+            Caixa.StandardButton.No)
+        if resp != Caixa.StandardButton.Yes:
             return
         ok, n = calcular(self, r.nome, r.corrigir, self.doc,
                          self.empresa, self._ocorrencias)
