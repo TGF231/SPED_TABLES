@@ -518,7 +518,7 @@ def verificar_0900_ausente(doc, hoje=None):
 
 
 def verificar_e110_debitos(doc):
-    """Débitos do E110 diferentes dos analíticos de saída.
+    """Débitos e créditos do E110 diferentes dos analíticos.
 
     O PVA soma o VL_ICMS dos analíticos de saída e separa os documentos
     extemporâneos (COD_SIT 01/07), cujo ICMS é **débito especial**
@@ -526,6 +526,10 @@ def verificar_e110_debitos(doc):
     3.578 NFC-e emitidas no mês anterior à situação 01 tirou R$ 4.889,67 do
     total de débitos e o levou ao DEB_ESP — o recálculo reproduz os dois
     valores que o PVA esperava.
+
+    Os créditos são a soma dos analíticos de entrada
+    (`REGRA_VL_TOT_CREDITOS_E110`), com a tolerância de R$ 0,50 da consulta
+    do PVA.
     """
     if doc.layout != "ICMS":
         return []
@@ -535,11 +539,13 @@ def verificar_e110_debitos(doc):
     for k, e in enumerate(r for r in doc.registros if r.reg == "E110"):
         v = doc.valores_e110(e)
         esperado_e110 = doc.e110_esperado(e, primeiro=k == 0)
-        for campo in ("VL_TOT_DEBITOS", "DEB_ESP"):
+        for campo, tolerancia in (("VL_TOT_DEBITOS", 0.005),
+                                  ("DEB_ESP", 0.005),
+                                  ("VL_TOT_CREDITOS", 0.505)):
             esperado = esperado_e110[campo]
-            if campo in v and abs(v[campo] - esperado) >= 0.005:
+            if campo in v and abs(v[campo] - esperado) >= tolerancia:
                 out.append(Problema(
-                    uid=e.uid, reg="E110", bloco="E", regra="Débitos do E110",
+                    uid=e.uid, reg="E110", bloco="E", regra="Totais do E110",
                     descricao="%s declarado %s, os analíticos somam %s."
                               % (campo, _fmt_val(v[campo]),
                                  _fmt_val(esperado))))
@@ -652,7 +658,8 @@ REGRAS = [
     ("Registro 0900 ausente fora do prazo", verificar_0900_ausente),
     ("M105/M505 fora da base de crédito dos documentos",
      verificar_credito_m105),
-    ("E110 com débitos diferentes dos analíticos", verificar_e110_debitos),
+    ("E110 com débitos ou créditos diferentes dos analíticos",
+     verificar_e110_debitos),
     ("Crédito em NCM monofásico ou de alíquota zero",
      verificar_credito_ncm),
     ("Natureza da receita fora da tabela do CST (M410/M810)",

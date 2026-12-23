@@ -36,6 +36,14 @@ def _to_num(s):
         return 0.0
 
 
+def descricao_unidade(unid, descricao=""):
+    """DESCR do 0190. O PVA recusa a descrição igual ao código; sem outra
+    conhecida, é "Unidade BD"."""
+    descricao = (descricao or "").strip()
+    return descricao if descricao and descricao != unid \
+        else "Unidade %s" % unid
+
+
 def so_digitos(texto):
     """Só os dígitos (CNPJ, NCM, CFOP, data). `None` vira `""`; número vindo
     de planilha é aceito. Havia quatro cópias desta função, duas por regex e
@@ -1165,11 +1173,12 @@ class SpedDocument:
         return {k: round(v, 2) for k, v in tot.items()}
 
     def e110_esperado(self, e110, primeiro=True):
-        """O E110 como o arquivo o determina: débitos e débito especial pelos
-        analíticos do período do E100 (o extemporâneo, que não tem período,
-        no `primeiro`), os quatro totais de ajuste pelos E111, e os saldos
-        pelas expressões do guia sobre esses valores. Créditos, ajustes de
-        documento (C197…), deduções e saldo anterior ficam como declarados.
+        """O E110 como o arquivo o determina: débitos, créditos e débito
+        especial pelos analíticos do período do E100 (o extemporâneo, que
+        não tem período, no `primeiro`), os quatro totais de ajuste pelos
+        E111, e os saldos pelas expressões do guia sobre esses valores.
+        Ajustes de documento (C197…), deduções e saldo anterior ficam como
+        declarados.
 
         É a fonte única: `recalcular_e110` grava isto, e as verificações
         (`revisao.verificar_e110_debitos`, a regra do guia) comparam com
@@ -1178,6 +1187,8 @@ class SpedDocument:
         novo = self.valores_e110(e110)
         deb, ext = self.debitos_icms_por_situacao(self.periodo_e110(e110))
         novo["VL_TOT_DEBITOS"] = deb
+        novo["VL_TOT_CREDITOS"] = self.creditos_icms(
+            self.periodo_e110(e110), primeiro)
         novo["DEB_ESP"] = round((ext if primeiro else 0.0)
                                 + self._ajustes_debito_especial(e110), 2)
         novo.update(self._ajustes_e111(e110))
@@ -1187,7 +1198,9 @@ class SpedDocument:
     # analíticos que somam no E110 (os que existem no arquivo entram)
     ANALITICOS_ICMS = ("C190", "C320", "C390", "C490", "C590", "C690",
                        "C790", "C850", "C890", "D190", "D300", "D390",
-                       "D410", "D590", "D690", "D696")
+                       "D410", "D590", "D690", "D696", "D730", "D760")
+    # os que dão crédito (guia, E110 campo 06, e a consulta do PVA)
+    ANALITICOS_CREDITO = ("C190", "C590", "D190", "D590", "D730")
     # documento extemporâneo: o ICMS da saída é débito **especial**
     # (extra-apuração), não débito do período
     SITUACOES_EXTEMPORANEAS = ("01", "07")
@@ -1200,6 +1213,13 @@ class SpedDocument:
         devedor recebido de outro estabelecimento)."""
         return cfop == "1605" or (cfop[:1] in ("5", "6", "7")
                                   and cfop != "5605")
+
+    @staticmethod
+    def _cfop_de_credito(cfop):
+        """CFOP que entra no VL_TOT_CREDITOS: entradas 1/2/3, **menos** a
+        1605 e **mais** a 5605 — o inverso de `_cfop_de_debito`."""
+        return cfop == "5605" or (cfop[:1] in ("1", "2", "3")
+                                  and cfop != "1605")
 
     def _data_do_documento(self, doc):
         """`aaaammdd` da data em que o documento entra na apuração —
@@ -1221,15 +1241,29 @@ class SpedDocument:
         regulares aos que entram na apuração dentro dele, como faz o PVA;
         o extemporâneo é de outro mês por definição e não passa pelo
         filtro."""
+        return self._icms_dos_analiticos(self.ANALITICOS_ICMS,
+                                         self._cfop_de_debito, periodo)
+
+    def creditos_icms(self, periodo=None, primeiro=True):
+        """VL_TOT_CREDITOS pelos analíticos de entrada, como o PVA confere
+        em `REGRA_VL_TOT_CREDITOS_E110`: a entrada extemporânea **é**
+        crédito, somada no primeiro período do arquivo."""
+        no_periodo, extemp = self._icms_dos_analiticos(
+            self.ANALITICOS_CREDITO, self._cfop_de_credito, periodo)
+        return round(no_periodo + (extemp if primeiro else 0.0), 2)
+
+    def _icms_dos_analiticos(self, regs, cfop_entra, periodo):
+        """`(do período, extemporâneo)`: soma do VL_ICMS dos analíticos
+        `regs` cujo CFOP passa em `cfop_entra`."""
         no_periodo = extemp = 0.0
         indices = {}
-        for reg in self.ANALITICOS_ICMS:
+        for reg in regs:
             i_icms, i_cfop = self._ix(reg, "VL_ICMS"), self._ix(reg, "CFOP")
             if i_icms is not None and i_cfop is not None:
                 indices[reg] = (i_icms, i_cfop)
         for r in self.registros:            # uma passada, não uma por tipo
             par = indices.get(r.reg)
-            if par is None or not self._cfop_de_debito(
+            if par is None or not cfop_entra(
                     (r.valor(par[1]) or "").strip()):
                 continue
             v = _to_num(r.valor(par[0]))
@@ -1269,11 +1303,12 @@ class SpedDocument:
                    and (f.valor(i_cod) or "")[2:4] == "05")
 
     def recalcular_e110(self):
-        """Grava em cada E110 o `e110_esperado`: débitos pelos analíticos,
-        `DEB_ESP` com o ICMS das saídas extemporâneas mais o que já era
+        """Grava em cada E110 o `e110_esperado`: débitos e créditos pelos
+        analíticos, `DEB_ESP` com o ICMS das saídas extemporâneas mais o que
+        já era
         débito especial de outra origem (ajustes), os totais de ajuste pelos
-        E111 e os saldos a partir deles. Créditos, ajustes de documento e
-        deduções ficam como estão (não saem dos documentos).
+        E111 e os saldos a partir deles. Ajustes de documento e deduções
+        ficam como estão (não saem dos documentos).
 
         Cada E110 recebe os débitos dos documentos do período do seu E100,
         como no PVA. Com mais de um E100 no arquivo, o ICMS extemporâneo —
@@ -1532,8 +1567,8 @@ class SpedDocument:
         """Zera base, alíquota e valor do ICMS próprio dos itens de
         `itens_credito_icms_st`, refaz o C190 dos documentos tocados (o
         `consolidar_c190` de sempre), põe no C100 a base e o ICMS somados
-        do C190 e tira do `VL_TOT_CREDITOS` do E110 o crédito retirado,
-        recalculando os saldos. Devolve a prévia do que foi feito."""
+        do C190 e refaz a apuração (`recalcular_e110`), que deixa de contar
+        o crédito retirado. Devolve a prévia do que foi feito."""
         itens = self.itens_credito_icms_st()
         docs = []
         for r in itens:
@@ -1541,7 +1576,8 @@ class SpedDocument:
                 docs.append(r.pai)
         self._exigir_numeros(itens + docs + [
             f for d in docs for f in d.filhos if f.reg == "C190"] + [
-            r for r in self.registros if r.reg == "E110"])
+            r for r in self.registros
+            if r.reg in ("E110", "E111") + self.ANALITICOS_ICMS])
         resumo = self.previa_credito_icms_st()
         if not itens:
             return resumo
@@ -1553,11 +1589,7 @@ class SpedDocument:
         with self.lote():
             for d in docs:
                 self.refazer_c190(d)
-        e110 = next((r for r in self.registros if r.reg == "E110"), None)
-        i_cred = self._ix("E110", "VL_TOT_CREDITOS")
-        if e110 is not None and i_cred is not None and resumo["vl_icms"]:
-            novo = max(_to_num(e110.valor(i_cred)) - resumo["vl_icms"], 0.0)
-            e110.set_valor(i_cred, _fmt_val(round(novo, 2)))
+        if resumo["vl_icms"]:
             self.recalcular_e110()
         return resumo
 
@@ -2150,11 +2182,20 @@ class SpedDocument:
             VL_DOC = VL_MERC − VL_DESC − VL_ABAT_NT + VL_FRT + VL_SEG
                      + VL_OUT_DA + VL_IPI + VL_ICMS_ST
         mantendo frete, seguro e outras despesas (que são do documento, não dos
-        itens). Devolve um dicionário {campo: total} com o que foi recalculado.
+        itens). Na nota de **terceiro** o VL_DOC maior que essa soma fica: é o
+        total da nota do fornecedor, com o IPI e a ST que o adquirente não se
+        credita e que não estão em campo nenhum do C100. Campo cujo número
+        não muda não é reescrito ("0" não vira "0,00", nem o vazio). Devolve
+        um dicionário {campo: total} com o que foi recalculado.
         """
         c170s = [f for f in c100.filhos if f.reg == "C170"]
         self._exigir_numeros([c100] + c170s)
         tot = {}
+
+        def gravar(i, valor):
+            if abs(_to_num(c100.valor(i)) - valor) >= 0.005:
+                c100.set_valor(i, _fmt_val(valor))
+
         for campo_c100, campo_c170 in self.TOTAIS_C100.items():
             i100 = self._ix("C100", campo_c100)
             i170 = self._ix("C170", campo_c170)
@@ -2162,7 +2203,7 @@ class SpedDocument:
                 continue
             s = round(sum(_to_num(f.valor(i170)) for f in c170s), 2)
             tot[campo_c100] = s
-            c100.set_valor(i100, _fmt_val(s))
+            gravar(i100, s)
 
         def c100v(nome):
             i = self._ix("C100", nome)
@@ -2177,8 +2218,12 @@ class SpedDocument:
                       + tot.get("VL_IPI", c100v("VL_IPI"))
                       + tot.get("VL_ICMS_ST", c100v("VL_ICMS_ST")))
             vl_doc = round(vl_doc, 2)
+            i_emit = self._ix("C100", "IND_EMIT")
+            if (c100.valor(i_emit) or "").strip() == "1" and \
+                    c100v("VL_DOC") > vl_doc:
+                vl_doc = c100v("VL_DOC")
             tot["VL_DOC"] = vl_doc
-            c100.set_valor(i_doc, _fmt_val(vl_doc))
+            gravar(i_doc, vl_doc)
         return tot
 
     def recalcular_totais_todos_c100(self):
@@ -2696,7 +2741,8 @@ class SpedDocument:
         return out
 
     def remover_itens_0200(self, registros):
-        """Remove os 0200 informados, com toda a subárvore (0205, 0206, 0220…).
+        """Remove os 0200 informados, com toda a subárvore (0205, 0206, 0220…),
+        e a unidade (0190) que só eles usavam — sem uso, o PVA a acusa.
 
         Recebe a lista já exibida ao usuário, para apagar exatamente o que ele
         viu. Devolve quantos registros saíram ao todo.
@@ -2704,12 +2750,31 @@ class SpedDocument:
         alvos = [r for r in registros if getattr(r, "reg", "") == "0200"]
         filhos = sum(len(r.filhos) for r in alvos)
         antes = len(self.registros)
-        for r in alvos:
-            self.remover_registro(r)
-        self._cad_itens = None
+        em_uso = self._unidades_citadas()
+        self.remover_registros(alvos)
+        sobra = em_uso - self._unidades_citadas()
+        i_unid = self._ix("0190", "UNID")
+        unidades = [r for r in self.registros if r.reg == "0190"
+                    and (r.valor(i_unid) or "").strip() in sobra]
+        self.remover_registros(unidades)
         self.atualizar_bloco9_inplace()
         return {"itens": len(alvos), "filhos": filhos,
+                "unidades": len(unidades),
                 "registros": antes - len(self.registros)}
+
+    def _unidades_citadas(self):
+        """Os códigos de unidade que algum registro (fora o 0190) usa: no
+        SPED todo campo de unidade se chama UNID ou UNID_…"""
+        indices, usadas = {}, set()
+        for r in self.registros:
+            if r.reg not in indices:
+                indices[r.reg] = [] if r.reg == "0190" else [
+                    i for i, nome in enumerate(
+                        campos(r.reg, self.layout, len(r.campos)))
+                    if nome == "UNID" or nome.startswith("UNID_")]
+            for i in indices[r.reg]:
+                usadas.add((r.valor(i) or "").strip())
+        return usadas
 
     def _remover_0200_sem_uso(self, codigos):
         """Tira os 0200 destes `codigos` que nenhum registro cita — sem
@@ -3404,7 +3469,7 @@ class SpedDocument:
                     depois=(ult_0190 or self._ancora_antes(r0001, "0190")))
                 u.campos = ["0190"] + [""] * (n_0190 - 1)
                 setv(u, self._ix("0190", "UNID"), unid)
-                setv(u, self._ix("0190", "DESCR"), unid)
+                setv(u, self._ix("0190", "DESCR"), descricao_unidade(unid))
                 unids.add(unid.upper())
                 ult_0190 = u
                 n_novos_0190 += 1
@@ -4618,9 +4683,9 @@ class SpedDocument:
             cont_tipo[r.reg] = cont_tipo.get(r.reg, 0) + 1
         for r in self.registros:
             if r.reg == "9900":
-                t = r.valor(1)
-                if t in cont_tipo:
-                    r.set_valor(2, str(cont_tipo[t]))
+                # o tipo que saiu do arquivo fica com zero até a gravação,
+                # que refaz o bloco 9 sem ele
+                r.set_valor(2, str(cont_tipo.get(r.valor(1), 0)))
 
         n_bloco9 = sum(1 for r in self.registros if r.bloco == "9")
         total = len(self.registros)
@@ -4783,48 +4848,6 @@ class SpedDocument:
         for raiz in sorted(self.raizes, key=lambda x: x.ordem):
             visitar(raiz)
         return out
-
-    def recalcular_totais(self):
-        """
-        Recalcula os registros de totalização:
-          * X990  -> quantidade de linhas do bloco X (inclui o próprio X990)
-          * 9900  -> um por tipo de registro, com a contagem
-          * 9990  -> linhas do bloco 9
-          * 9999  -> total de linhas do arquivo
-        Atualiza valores in-place quando os registros existem.
-        """
-        ordenados = self._linhas_em_ordem()
-
-        # contagem por tipo de registro
-        cont_tipo = {}
-        for r in ordenados:
-            cont_tipo[r.reg] = cont_tipo.get(r.reg, 0) + 1
-
-        # contagem por bloco
-        cont_bloco = {}
-        for r in ordenados:
-            cont_bloco[r.bloco] = cont_bloco.get(r.bloco, 0) + 1
-
-        # atualiza X990 (campo 2 = qtd de linhas do bloco)
-        for r in ordenados:
-            if r.reg.endswith("990") and len(r.reg) == 4 and r.reg != "9990":
-                bloco = r.reg[0]
-                r.set_valor(1, str(cont_bloco.get(bloco, 0)))
-
-        # 9900: precisa existir um por tipo. Recriaremos no momento de gerar
-        # o texto (mais simples e seguro). Aqui só garantimos 9990/9999.
-        if "9990" in cont_tipo:
-            for r in ordenados:
-                if r.reg == "9990":
-                    # bloco 9 inclui 9001 + (todos os 9900) + 9990
-                    qtd9 = 2 + len(cont_tipo)  # 9001 + 9900s + 9990 ; 9999 é bloco 9? não
-                    # cont_bloco['9'] já reflete os 9900 atuais; recalculamos:
-                    r.set_valor(1, str(self._qtd_bloco9(cont_tipo)))
-        return cont_tipo
-
-    def _qtd_bloco9(self, cont_tipo):
-        # 9001 (1) + um 9900 por tipo + 9990 (1)
-        return 1 + len(cont_tipo) + 1
 
     def gerar_texto(self):
         """

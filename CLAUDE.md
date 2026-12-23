@@ -1021,7 +1021,10 @@ parser e para quem consome o JSON.
   extemporânea **não é débito do período**: vai para o `DEB_ESP` do E110
   (`recalcular_e110`, `debitos_icms_por_situacao`). O PVA confere os dois
   (`MSG_VL_TOT_DEBITOS_E110`, `MSG_DEB_ESP_E110`) e **não** acusa a data
-  fora do período nesses documentos.
+  fora do período nesses documentos. A **entrada** extemporânea é crédito,
+  somada no primeiro período (`creditos_icms`).
+- **NF-e avulsa** (séries 890 a 899, emitida pela UF): emissão de terceiro
+  com COD_SIT 08 — a chave é da SEFAZ e não bate com o participante.
 - **CSOSN do Simples no CST:** a conversão é **decisão da empresa**, no
   cadastro (`Empresa.converter_csosn`, `csosn_cst`, `origem_csosn`,
   `cst_compra_st`). Só se trata como CSOSN o que é inválido como CST (101,
@@ -1515,7 +1518,11 @@ Obter sempre por nome (`doc._ix(tipo, nome)`), nunca por número fixo. Referênc
 - **E110:** VL_TOT_DEBITOS 1, VL_TOT_CREDITOS 5, VL_SLD_CREDOR_ANT 9,
   VL_ICMS_RECOLHER 12, VL_SLD_CREDOR_TRANSPORTAR 13. Os saldos saem de
   `SpedDocument.saldos_e110` — a dedução que sobra vai para o saldo credor
-  (campo 14 do guia), e recálculo e conferência usam a mesma função.
+  (campo 14 do guia), e recálculo e conferência usam a mesma função
+  (`e110_esperado`), débitos e créditos incluídos.
+- **VL_DOC da compra** maior que a soma dos campos do C100 fica como está
+  (`recalcular_totais_c100`): é o total da nota do fornecedor, com IPI e ST
+  sem crédito.
 
 ## Regras fiscais já implementadas (não regredir)
 

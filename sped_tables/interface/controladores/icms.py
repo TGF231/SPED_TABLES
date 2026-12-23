@@ -52,10 +52,12 @@ class ControladorIcms:
             return
         self._marcar_alterado()
         self._montar_abas()
-        self.statusBar().showMessage(
+        informar(
+            self, titulo,
             "ICMS próprio zerado em %d item(ns) de %d nota(s); crédito "
-            "retirado: %s." % (res["itens"], res["documentos"],
-                               _br(res["vl_icms"])), 15000)
+            "retirado: %s.\n\nConfira o E116: a soma dele tem de ser o ICMS "
+            "a recolher mais o débito especial."
+            % (res["itens"], res["documentos"], _br(res["vl_icms"])))
 
     def recalcular_icms(self):
         """Recalcula o ICMS dos itens, no escopo do Modo Relatório.
@@ -207,7 +209,7 @@ class ControladorIcms:
         abrir_janela(self, dlg, ao_aceitar=aplicar)
 
     def recalcular_apuracao_icms(self):
-        """Refaz os débitos do E110 pelos analíticos de saída — com o ICMS
+        """Refaz os débitos e créditos do E110 pelos analíticos — com o ICMS
         dos documentos extemporâneos (COD_SIT 01/07) no débito especial — e
         o saldo a partir deles."""
         if not self.doc or self.doc.layout != "ICMS":

@@ -22,7 +22,7 @@ import calendar
 from sped_tables.dominio import diagnostico, referencias
 from sped_tables.dominio import memoria_itens as mi
 from sped_tables.dominio.sped_layouts import CAMPOS_CONTRIB, CAMPOS_ICMS
-from sped_tables.dominio.sped_model import (EntradaInvalida, SpedDocument,
+from sped_tables.dominio.sped_model import (descricao_unidade, EntradaInvalida, SpedDocument,
                                             _fmt_aliq_pct,
                                             _fmt_qtd, _fmt_val, _to_num,
                                             so_digitos)
@@ -212,6 +212,12 @@ def _cod_sit(doc, extemporaneos=()):
         return "02"
     if doc.situacao == "denegada":
         return "04"
+    # NF-e avulsa, emitida pela UF: a chave é da SEFAZ, não do remetente, e
+    # os dois guias (C100, COD_SIT) mandam escriturá-la como 08
+    serie = str(getattr(doc, "serie", "") or "")
+    if getattr(doc, "mod", "") == "55" and serie.isdigit() and \
+            890 <= int(serie) <= 899:
+        return "08"
     complementar = getattr(doc, "fin", None) == "2"
     if doc.chave in extemporaneos:
         return "07" if complementar else "01"
@@ -488,7 +494,8 @@ class _Itens:
                     "…" if len(novos) > 10 else ""))
             self.vendidos_novos = []
         for unid in sorted(self.unidades):
-            linhas.reg("0190", UNID=unid, DESCR=self.unidades[unid] or unid)
+            linhas.reg("0190", UNID=unid, DESCR=descricao_unidade(
+                unid, self.unidades[unid]))
         for cod in sorted(self.cadastro_usado):
             cad = self.cadastro_usado[cod]
             linhas.reg("0200", COD_ITEM=cod,

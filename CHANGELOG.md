@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.1.0-dev.63] — 2026-12-23
+
+Resultado de exercitar as funções dos dois leiautes contra SPEDs reais.
+
+### Corrigido
+
+- **Os créditos do E110 não eram refeitos nem conferidos.** *Recalcular
+  crédito e débito ICMS(E110)* só refazia os débitos, e o diagnóstico não
+  acusava crédito diferente das entradas, que o PVA recusa. Agora o
+  VL_TOT_CREDITOS sai dos analíticos de entrada (C190, C590, D190, D590,
+  D730), em cada período de apuração. O D730 e o D760 também passam a contar
+  nos débitos.
+- **O total da nota de compra era sobrescrito** ao recalcular os totais do
+  C100: perdia o IPI e a ST sem crédito, que só estão no VL_DOC. O valor
+  maior que a soma dos campos fica. Campo cujo número já estava certo não é
+  mais reescrito (`0` virava `0,00`).
+- **NF-e avulsa (séries 890 a 899)** sai com COD_SIT 08 ao regenerar as
+  compras e ao gerar o SPED pelos XMLs, como mandam os guias. Saía 00, e a
+  chave não batia com o participante.
+- **Unidade nova (0190) com a descrição igual ao código**, que o PVA do
+  Contribuições recusa: agora é "Unidade BD".
+- *Remover itens sem referência* tira também a unidade que só eles usavam, e
+  não fica mais lento com milhares de itens.
+- O diagnóstico acusava contagem errada no 9900 de um tipo de registro que
+  acabara de sair do arquivo.
+- *ICMS próprio nas compras com ST* avisa para conferir o E116.
+
 ## [1.1.0-dev.62] — 2026-12-23
 
 ### Alterado

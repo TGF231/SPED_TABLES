@@ -1,6 +1,6 @@
 # Cobertura das regras de validação
 
-Gerado por `ferramentas/cobertura_guias.py` em 18/10/2026, a partir dos guias práticos e do descritor da base de referência.
+Gerado por `ferramentas/cobertura_guias.py` em 23/12/2026, a partir dos guias práticos e do descritor da base de referência.
 
 * **Validações do guia**: parágrafos *Validação* dos campos mais a *Validação do Registro*, por registro.
 * **Validadores do PVA**: regras compostas (`REGRA_…`) que o descritor declara para o registro; as declarativas (tipo, tamanho, obrigatoriedade, domínio, referência) o programa reproduz todas, pelo próprio descritor, e não entram na conta.
@@ -14,7 +14,7 @@ Guia prático 3.2.4 (30 de julho de 2026); descritor `descritor/escrituracao/ato
 |---|---:|
 | Validações escritas no guia | 939 |
 | Validadores compostos do PVA | 739 |
-| … reproduzidos pelo programa | 60 (8%) |
+| … reproduzidos pelo programa | 61 (8%) |
 
 ### Regras do guia implementadas
 
@@ -234,7 +234,7 @@ Guia prático 3.2.4 (30 de julho de 2026); descritor `descritor/escrituracao/ato
 | D990 | 1 | 2 | 0 |
 | E001 | 1 | 1 | 0 |
 | E100 | 3 | 5 | 0 |
-| E110 | 13 | 16 | 10 |
+| E110 | 13 | 16 | 11 |
 | E111 | 0 | 3 | 0 |
 | E113 | 5 | 12 | 5 |
 | E116 | 3 | 7 | 0 |

@@ -445,8 +445,8 @@ def _verificacoes_proprias():
         ("credito_ncm", "C170", "CST_PIS/CST_COFINS",
          "crédito na entrada de produto monofásico ou de alíquota zero",
          revisao.verificar_credito_ncm, "aviso"),
-        ("apuracao_icms", "E110", "VL_TOT_DEBITOS/DEB_ESP",
-         "débitos do E110 diferentes dos analíticos de saída",
+        ("apuracao_icms", "E110", "VL_TOT_DEBITOS/VL_TOT_CREDITOS",
+         "débitos ou créditos do E110 diferentes dos analíticos",
          revisao.verificar_e110_debitos, None),
         ("ind_emit", "C100", "IND_EMIT",
          "saída com documento de emissão de terceiro",
@@ -594,6 +594,7 @@ REPRODUZIDAS = {
     "REGRA_CST_ICMS_RED_BC_COM_COD_SIT_C190",       # red_bc
     "REGRA_IND_EMIT",                               # ind_emit
     "REGRA_VL_TOT_DEBITOS_E110_17002_V1",           # apuracao_icms
+    "REGRA_VL_TOT_CREDITOS_E110_17002_V1",
     "REGRA_DEB_ESP_E110_17002_V1",
     "REGRA_PERIODO_INCOMPATIVEL_SAIDA",             # data_periodo (CONTRIB)
     "REGRA_DT_E_S_MAIOR_IGUAL_DT_DOC",              # data_es

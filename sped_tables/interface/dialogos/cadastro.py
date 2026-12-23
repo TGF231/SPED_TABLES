@@ -148,7 +148,10 @@ class DialogoItensNaoUsados(QDialog):
         informar(
             self, "Remover itens sem referência",
             "%d item(ns) removido(s) do 0200 — %d registro(s) ao todo, "
-            "contando os filhos." % (res["itens"], res["registros"]))
+            "contando os filhos.%s" % (
+                res["itens"], res["registros"],
+                " Saíram também %d unidade(s) (0190) que só eles usavam."
+                % res["unidades"] if res["unidades"] else ""))
         self.nao_usados = []
         self.tab.setRowCount(0)
         self.b_rem.setEnabled(False)

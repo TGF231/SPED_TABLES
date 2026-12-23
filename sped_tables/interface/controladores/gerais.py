@@ -395,7 +395,7 @@ class ControladorGerais:
                 proximo(self, "act_recalc_m"),
             "M105/M505 fora da base de crédito dos documentos":
                 proximo(self, "act_recalc_m"),
-            "E110 com débitos diferentes dos analíticos":
+            "E110 com débitos ou créditos diferentes dos analíticos":
                 proximo(self, "act_apuracao_icms"),
             "CST 02 (monofásico) sem alíquota (C170)":
                 proximo(self, "act_empresa"),
