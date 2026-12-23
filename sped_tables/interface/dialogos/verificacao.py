@@ -228,8 +228,12 @@ class DialogoValidacao(QDialog):
         caixa.setWindowTitle("Normalizar campos")
         caixa.setTextFormat(Qt.TextFormat.RichText)
         caixa.setIcon(Caixa.Icon.Question)
-        caixa.setText("Serão corrigidos <b>%d</b> campo(s):<br><br>%s"
-                      "<br><br>Continuar?" % (len(lista), detalhe))
+        inventario = (
+            "<br><br>Os itens do inventário (H010) com quantidade zero saem "
+            "do arquivo, e o cadastro deles (0200) também quando nenhum outro "
+            "registro os cita." if any(o.reg == "H010" for o in lista) else "")
+        caixa.setText("Serão corrigidos <b>%d</b> campo(s):<br><br>%s%s"
+                      "<br><br>Continuar?" % (len(lista), detalhe, inventario))
         b_ok = caixa.addButton("Normalizar",
                                Caixa.ButtonRole.AcceptRole)
         caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
@@ -256,10 +260,15 @@ class DialogoValidacao(QDialog):
         self.achados = validacao.validar(self.doc, dominios_pva=dom)
         self._montar_combo_campos()
         self._repovoar()
+        inv = res.get("inventario") or {"itens": 0}
+        removidos = ("\n\n%d item(ns) com quantidade zero removido(s) do "
+                     "inventário e %d cadastro(s) sem uso do 0200."
+                     % (inv["itens"], inv["cadastros"])
+                     if inv["itens"] else "")
         informar(
             self, titulo,
-            "%d campo(s) corrigido(s).\n\n%s"
-            % (res["campos"],
+            "%d campo(s) corrigido(s).%s\n\n%s"
+            % (res["campos"], removidos,
                "\n".join("• %s: %d" % (c, n)
                          for c, n in sorted(res["por_campo"].items(),
                              key=lambda x: -x[1]))))

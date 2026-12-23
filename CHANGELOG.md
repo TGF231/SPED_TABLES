@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0-dev.62] — 2026-12-23
+
+### Alterado
+
+- **Item sem saldo sai do inventário.** A importação do inventário deixa de
+  fora o item de quantidade zero ou negativa, em vez de perguntar ou recusar.
+  *Corrigir campos pelo leiaute*, ao corrigir algum H010, tira os de
+  quantidade zero e refaz o VL_INV do H005. Nos dois casos sai também o
+  cadastro (0200) do item, quando nenhum outro registro do arquivo o cita.
+- **Número negativo vira zero** em *Corrigir campos pelo leiaute*, em qualquer
+  registro, e no valor de item com saldo da importação do inventário.
+
 ## [1.1.0-dev.61] — 2026-12-23
 
 ### Corrigido

@@ -9,8 +9,8 @@ arquivo: sem descrição e unidade o 0200 nasceria em branco, e o PVA recusa.
 import unittest
 from unittest import mock
 
-from sped_tables.dominio.sped_model import (ItensSemCadastro, SpedDocument,
-                                            ValoresNegativos)
+from sped_tables.dominio import validacao
+from sped_tables.dominio.sped_model import ItensSemCadastro, SpedDocument
 from tests.fabrica import PastaTemporaria, icms_basico
 
 
@@ -65,46 +65,78 @@ class TestInventarioAvulso(unittest.TestCase):
             "31082026")
         self.assertEqual((res["novos_0200"], res["novos_0190"]), (1, 1))
 
-    def test_negativo_recusa_sem_mexer(self):
-        doc = _doc()
-        antes = doc.gerar_texto()
-        linhas = [{"cod_item": "P1", "qtd": "-481", "vl_unit": 0, "_linha": 2},
-                  {"cod_item": "P2", "qtd": 1, "vl_unit": "-7,15",
-                   "_linha": 3}]
-        with self.assertRaises(ValoresNegativos) as ctx:
-            doc.importar_inventario_h010(linhas, "31082026")
-        self.assertEqual(ctx.exception.itens,
-                         [(2, "P1", "qtd", "-481"),
-                          (3, "P2", "vl_unit", "-7,15")])
-        self.assertEqual(doc.gerar_texto(), antes)
+    def _codigos(self, doc, tipo):
+        i = doc._ix(tipo, "COD_ITEM")
+        return [r.valor(i) for r in doc.registros if r.reg == tipo]
 
-    def test_a_tela_pergunta_e_deixa_os_negativos_de_fora(self):
-        from tests.test_interface import _app
-        from sped_tables.interface.dialogos import inventario
-        _app()
-        d = inventario.DialogoImportarInventario(_doc(), "31082026")
-        linhas = [{"cod_item": "P1", "qtd": -1}, {"cod_item": "P2", "qtd": 1}]
-        with mock.patch.object(inventario.Caixa, "question") as pergunta:
-            pergunta.return_value = inventario.Caixa.StandardButton.Yes
-            self.assertEqual(d._sem_negativos(linhas), linhas[1:])
-            pergunta.return_value = inventario.Caixa.StandardButton.No
-            self.assertIsNone(d._sem_negativos(linhas))
-            pergunta.reset_mock()
-            self.assertEqual(d._sem_negativos(linhas[1:]), linhas[1:])
-            pergunta.assert_not_called()
+    def test_sem_saldo_nao_entra_e_o_0200_sem_uso_sai(self):
+        doc = _doc()                    # P1 a P3 têm C170 no período
+        doc.importar_inventario_h010(
+            [{"cod_item": c, "qtd": 1, "vl_item": 1, "unid": "UN",
+              "descr_item": c} for c in ("P1", "N1", "N2", "N3")], "31082026")
+        res = doc.importar_inventario_h010(
+            [{"cod_item": "P1", "qtd": "-481", "vl_item": 9},
+             {"cod_item": "N1", "qtd": 0},
+             {"cod_item": "N2", "qtd": 0},
+             {"cod_item": "N2", "qtd": 2, "vl_item": 5},
+             {"cod_item": "X9", "qtd": -1}], "31082026")
+        self.assertEqual(self._codigos(doc, "H010"), ["N2"])
+        # P1 fica: tem movimento. N1 (zerado) e N3 (saiu da lista) não
+        self.assertEqual(sorted(self._codigos(doc, "0200")),
+                         ["N2", "P1", "P2", "P3"])
+        self.assertEqual((res["itens"], res["zerados"],
+                          res["removidos_0200"], res["vl_inv"]),
+                         (1, 3, 2, 5.0))
+        c = doc.comparar_inventario_h010(
+            [{"cod_item": "P1", "qtd": "-481"}, {"cod_item": "N2", "qtd": 2}])
+        self.assertEqual((c["iguais"], c["divergentes"], c["so_planilha"]),
+                         (1, [], []))
+
+    def test_valor_negativo_com_saldo_entra_como_zero(self):
+        doc = _doc()
+        res = doc.importar_inventario_h010(
+            [{"cod_item": "P2", "qtd": 1, "vl_unit": 3, "vl_item": "-7,15"}],
+            "31082026")
+        i = [doc._ix("H010", c) for c in ("QTD", "VL_UNIT", "VL_ITEM")]
+        self.assertEqual(
+            [[r.valor(k) for k in i] for r in doc.registros
+             if r.reg == "H010"], [["1", "3", "0,00"]])
+        self.assertEqual((res["negativos"], res["zerados"]), (1, 0))
+
+    def test_normalizar_tira_os_zerados_e_refaz_o_total(self):
+        doc = _doc()
+        doc.importar_inventario_h010(
+            [{"cod_item": c, "qtd": 1, "vl_item": v, "unid": "UN",
+              "descr_item": c}
+             for c, v in (("P1", 10), ("P2", 5), ("N1", 4), ("N2", 3))],
+            "31082026")
+        h010 = {r.valor(doc._ix("H010", "COD_ITEM")): r
+                for r in doc.registros if r.reg == "H010"}
+        i_qtd, i_item = doc._ix("H010", "QTD"), doc._ix("H010", "VL_ITEM")
+        h005 = h010["P1"].pai
+        doc.alterar_campo(h010["P2"], i_qtd, "-1")
+        doc.alterar_campo(h010["P2"], i_item, "-7,15")
+        doc.alterar_campo(h010["N1"], i_qtd, "0")       # zero com valor
+        doc.alterar_campo(h010["N2"], i_qtd, "abc")     # ilegível não é zero
+        res = validacao.normalizar(doc)
+        self.assertEqual(res["inventario"], {"itens": 2, "cadastros": 1})
+        self.assertEqual(self._codigos(doc, "H010"), ["P1", "N2"])
+        self.assertEqual(sorted(self._codigos(doc, "0200")),
+                         ["N2", "P1", "P2", "P3"])
+        self.assertEqual(h005.valor(doc._ix("H005", "VL_INV")), "13,00")
 
     def test_h010_sai_como_o_leiaute_aceita(self):
         # QTD com três casas, e zero sem sinal
         doc = _doc()
         doc.importar_inventario_h010(
             [{"cod_item": "P1", "qtd": 1.23456, "vl_unit": 2},
-             {"cod_item": "P2", "qtd": -0.0001, "vl_unit": -0.0}],
+             {"cod_item": "P2", "qtd": 1, "vl_unit": -0.0}],
             "31082026")
         i = [doc._ix("H010", c) for c in ("QTD", "VL_UNIT", "VL_ITEM")]
         self.assertEqual(
             [[r.valor(k) for k in i] for r in doc.registros
              if r.reg == "H010"],
-            [["1,235", "2", "2,47"], ["0", "0", "0,00"]])
+            [["1,235", "2", "2,47"], ["1", "0", "0,00"]])
 
     def test_unidades_novas_ficam_antes_dos_itens(self):
         m = icms_basico()

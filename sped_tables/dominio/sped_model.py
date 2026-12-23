@@ -366,22 +366,6 @@ class CadastroInvalido(EntradaInvalida):
                "\n… e mais %d." % mais if mais > 0 else ""))
 
 
-class ValoresNegativos(EntradaInvalida):
-    """Quantidade ou valor negativo no inventário: o PVA não aceita sinal em
-    número nenhum. `itens` = `[(linha, código, coluna, valor)]`."""
-
-    def __init__(self, itens):
-        self.itens = list(itens)
-        amostra = "\n".join("linha %s, %s: %s = %s" % x
-                            for x in self.itens[:5])
-        mais = len(self.itens) - 5
-        super().__init__(
-            "O inventário não foi importado: %d valor(es) negativo(s), que o "
-            "PVA recusa.\n%s%s\n\nCorrija na origem e importe de novo."
-            % (len(self.itens), amostra,
-               "\n… e mais %d." % mais if mais > 0 else ""))
-
-
 def negativo_no_inventario(ln, chave):
     """A célula `chave` da linha do inventário sairia com sinal no arquivo?
     Menos que as casas do leiaute é resto de conta: sai zero."""
@@ -389,7 +373,7 @@ def negativo_no_inventario(ln, chave):
         v = num_planilha_estrito(ln.get(chave))
     except ValueError:
         return False                    # quem acusa é `CelulasInvalidas`
-    casas = {"qtd": CASAS_QTD_H010, "vl_unit": 5}.get(chave, 2)
+    casas = 5 if chave == "vl_unit" else 2
     return round(v, casas) < 0
 
 
@@ -2727,6 +2711,53 @@ class SpedDocument:
         return {"itens": len(alvos), "filhos": filhos,
                 "registros": antes - len(self.registros)}
 
+    def _remover_0200_sem_uso(self, codigos):
+        """Tira os 0200 destes `codigos` que nenhum registro cita — sem
+        movimento no período nem inventário. Devolve quantos. Fora de
+        `lote()`: dentro dele `registros` ainda traz os removidos."""
+        if not codigos:
+            return 0
+        alvos = [r for r, cod, _d in self.itens_0200_nao_utilizados()
+                 if cod in codigos]
+        self.remover_registros(alvos)
+        return len(alvos)
+
+    def refazer_vl_inv(self, h005):
+        """VL_INV = soma do VL_ITEM dos H010. Devolve se mudou."""
+        i_inv, i_item = self._ix("H005", "VL_INV"), self._ix("H010",
+                                                             "VL_ITEM")
+        total = _fmt_val(sum(_to_num(f.valor(i_item)) for f in h005.filhos
+                             if f.reg == "H010"))
+        if h005.valor(i_inv) == total:
+            return False
+        h005.set_valor(i_inv, total)
+        return True
+
+    def remover_inventario_zerado(self):
+        """Tira do bloco H os itens de quantidade zero, que não são estoque,
+        e o 0200 deles quando nada mais no arquivo os cita. O item com
+        quantidade e sem valor fica: é mercadoria que existe. Quantidade
+        vazia ou ilegível também fica — é erro a corrigir, não zero.
+
+        Devolve `{"itens": H010 removidos, "cadastros": 0200 removidos}`."""
+        i_cod, i_qtd, i_item = (self._ix("H010", c) for c in (
+            "COD_ITEM", "QTD", "VL_ITEM"))
+        alvos = []
+        for r in self.registros:
+            if r.reg == "H010":
+                qtd = (r.valor(i_qtd) or "").strip()
+                if RE_NUM_SPED.match(qtd) and _to_num(qtd) == 0:
+                    alvos.append(r)
+        if not alvos:
+            return {"itens": 0, "cadastros": 0}
+        com_valor = {r.pai.uid: r.pai for r in alvos
+                     if r.pai is not None and _to_num(r.valor(i_item))}
+        self.remover_registros(alvos)
+        for h005 in com_valor.values():
+            self.refazer_vl_inv(h005)
+        return {"itens": len(alvos), "cadastros": self._remover_0200_sem_uso(
+            {(r.valor(i_cod) or "").strip() for r in alvos})}
+
     # -------------------------------------------------------------------
     # COD_CTA — conta contábil (obrigatória nos perfis A e B)
     # -------------------------------------------------------------------
@@ -2937,7 +2968,11 @@ class SpedDocument:
         for ln in linhas:
             cod = _texto_planilha(ln.get("cod_item"))
             if cod:
-                plan[cod] = plan.get(cod, 0.0) + num(ln.get("qtd"))
+                # item sem saldo não vai para o inventário: só conta se o
+                # arquivo o tem
+                qtd = max(num(ln.get("qtd")), 0.0)
+                if round(qtd, CASAS_QTD_H010) or cod in atual:
+                    plan[cod] = plan.get(cod, 0.0) + qtd
 
         divergentes, so_sped, so_planilha = [], [], []
         iguais = 0
@@ -3197,6 +3232,11 @@ class SpedDocument:
         é que está errado (NCM truncado, descrição velha). Só mexe nas colunas
         que foram mapeadas, e célula vazia não apaga o que está lá.
 
+        Item de quantidade zero ou negativa não entra: não é estoque. O 0200
+        dele, e o de quem só estava no inventário anterior, sai quando nada
+        mais no arquivo o cita. Valor negativo de item com saldo entra como
+        zero: o PVA não aceita sinal.
+
         Devolve um resumo do que foi criado e corrigido.
         """
         if self.layout != "ICMS":
@@ -3216,15 +3256,20 @@ class SpedDocument:
                     ruins.append((ln.get("_linha", k), chave, ln.get(chave)))
         if ruins:
             raise CelulasInvalidas(ruins)
-        negativos = [
-            (ln.get("_linha", k), _texto_planilha(ln.get("cod_item")), chave,
-             ln.get(chave))
-            for k, ln in enumerate(linhas, 1)
-            if _texto_planilha(ln.get("cod_item"))
-            for chave in ("qtd", "vl_unit", "vl_item", "vl_item_ir")
-            if negativo_no_inventario(ln, chave)]
-        if negativos:
-            raise ValoresNegativos(negativos)
+
+        com_saldo, fora = [], set()
+        for ln in linhas:
+            cod = _texto_planilha(ln.get("cod_item"))
+            if cod and round(num_planilha_estrito(ln.get("qtd")),
+                             CASAS_QTD_H010) <= 0:
+                fora.add(cod)
+            else:
+                com_saldo.append(ln)
+        linhas = com_saldo
+        fora -= {_texto_planilha(ln.get("cod_item")) for ln in linhas}
+        i_h = self._ix("H010", "COD_ITEM")
+        anteriores = {(r.valor(i_h) or "").strip() for r in self.registros
+                      if r.reg == "H010"} if substituir else set()
 
         # planilha avulsa (só código, quantidade e valor): a unidade sai do
         # 0200; item que o 0200 não tem precisa vir descrito na planilha
@@ -3263,9 +3308,12 @@ class SpedDocument:
         # em lote: fora dele cada H010 e cada 0200 renumeram o arquivo
         # inteiro, e a tela ficava minutos sem responder
         with self.lote():
-            return self._gravar_inventario(
+            res = self._gravar_inventario(
                 linhas, dt_inv, mot_inv, ind_prop_padrao, criar_0200,
                 substituir, atualizar_0200, unid_0200)
+        res["zerados"] = len(fora)
+        res["removidos_0200"] = self._remover_0200_sem_uso(fora | anteriores)
+        return res
 
     def _gravar_inventario(self, linhas, dt_inv, mot_inv, ind_prop_padrao,
                            criar_0200, substituir, atualizar_0200,
@@ -3300,9 +3348,8 @@ class SpedDocument:
         else:
             setv(h001, 1, "0")            # IND_MOV = 0 (com dados)
         if substituir:
-            for r in [x for x in self.registros if x.reg in ("H005", "H010",
-                                                             "H020")]:
-                self.remover_registro(r)
+            self.remover_registros([x for x in self.registros
+                                    if x.reg in ("H005", "H010", "H020")])
 
         h005 = self.novo_registro("H005", pai=h001, depois=h001)
         h005.campos = ["H005"] + [""] * (n_h005 - 1)
@@ -3333,8 +3380,7 @@ class SpedDocument:
         vistos = set()
         ignorados = []
 
-        # já conferido no início: aqui só converte
-        num = num_planilha_estrito
+        negativos = 0
 
         # a planilha é a fonte: corrige o cadastro que já existia, só nos
         # campos escolhidos (campo -> quantos itens; itens alterados)
@@ -3372,10 +3418,19 @@ class SpedDocument:
                 continue
             vistos.add(cod)
             unid = _texto_planilha(ln.get("unid")) or unid_0200.get(cod, "")
-            qtd = round(num(ln.get("qtd")), CASAS_QTD_H010)
-            vl_unit = num(ln.get("vl_unit"))
-            vl_item = num(ln.get("vl_item"))
-            if not vl_item and qtd and vl_unit:
+            neg = {c for c in ("vl_unit", "vl_item", "vl_item_ir")
+                   if negativo_no_inventario(ln, c)}
+            if neg:
+                negativos += 1
+
+            # já conferido no início: aqui só converte
+            def num(chave, ln=ln, neg=neg):
+                return (0.0 if chave in neg
+                        else num_planilha_estrito(ln.get(chave)))
+            qtd = round(num("qtd"), CASAS_QTD_H010)
+            vl_unit = num("vl_unit")
+            vl_item = num("vl_item")
+            if not vl_item and qtd and vl_unit and "vl_item" not in neg:
                 vl_item = qtd * vl_unit
             # arredonda **aqui**, num ponto só: é o mesmo número que vai para o
             # H010 e para o total do H005. Somar o valor bruto e arredondar no
@@ -3402,7 +3457,7 @@ class SpedDocument:
             # VL_ITEM_IR é valor: sem isto ia para o arquivo o `str()` do float
             # da planilha ("11.24", "155.7"), com ponto e sem as duas casas.
             if _texto_planilha(ln.get("vl_item_ir")):
-                setv(reg, h["VL_ITEM_IR"], _fmt_val(num(ln.get("vl_item_ir"))))
+                setv(reg, h["VL_ITEM_IR"], _fmt_val(num("vl_item_ir")))
             ancora_h = reg
             total += vl_item
             n_itens += 1
@@ -3435,7 +3490,7 @@ class SpedDocument:
         self._cad_itens = None
         return {"itens": n_itens, "vl_inv": round(total, 2),
                 "novos_0200": n_novos_0200, "novos_0190": n_novos_0190,
-                "ignorados": ignorados,
+                "ignorados": ignorados, "negativos": negativos,
                 "atualizados_0200": len(itens_0200),
                 "campos_0200": campos_0200}
 
@@ -4641,6 +4696,25 @@ class SpedDocument:
         else:
             self.registros = [x for x in self.registros
                               if x.uid not in remover]
+        self._cad_itens = None
+
+    def remover_registros(self, registros):
+        """Remove muitos de uma vez, com as subárvores. Um a um, cada
+        `remover_registro` refaz a lista de filhos do pai: 22 mil H010 do
+        mesmo H005 paravam a tela por dezenas de segundos."""
+        fora = {r.uid for r in registros}
+        if not fora:
+            return
+        with self.lote():
+            for pai in {r.pai.uid: r.pai for r in registros
+                        if r.pai is not None}.values():
+                pai.filhos = [c for c in pai.filhos if c.uid not in fora]
+            self.raizes = [c for c in self.raizes if c.uid not in fora]
+            pilha = list(registros)
+            while pilha:
+                r = pilha.pop()
+                self._lote["remover"].add(r.uid)
+                pilha.extend(r.filhos)
         self._cad_itens = None
 
     _PASSO_EM_LOTE = 1e-7

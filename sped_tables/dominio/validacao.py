@@ -276,7 +276,8 @@ def _valida_numero(v):
 def _avaliar_numero(v, casas=None):
     """`(motivo, sugestao, proposta)` do número que o PVA recusa por sinal
     ou por casas decimais de sobra (`casas` do leiaute); motivo None: não é
-    nenhum dos dois. Tirar o sinal do zero e os zeros do fim é mecânico;
+    nenhum dos dois. Negativo é valor a desconsiderar: vira zero. Tirar o
+    sinal do zero e os zeros do fim é mecânico;
     arredondar muda o valor, e fica como proposta."""
     if not RE_NUM_SPED.match(v):
         return None, None, None
@@ -284,7 +285,7 @@ def _avaliar_numero(v, casas=None):
         if not v.strip("-0,"):
             return "zero com sinal de menos", _so_casas(v[1:], casas), None
         return ("número negativo: o PVA não aceita sinal em campo numérico",
-                None, None)
+                _zero_como(v, casas), None)
     inteiro, _v, dec = v.partition(",")
     if not casas or len(dec) <= casas:
         return None, None, None
@@ -296,6 +297,12 @@ def _avaliar_numero(v, casas=None):
     return motivo, None, str(arredondado).replace(".", ",")
 
 
+def _zero_como(v, casas=None):
+    """O zero escrito como `v`: `-7,15` -> `0,00`; `-481` -> `0`."""
+    return _so_casas("0" + re.sub(r"\d", "0", "".join(v.partition(",")[1:])),
+                     casas)
+
+
 def _so_casas(v, casas):
     inteiro, _v, dec = v.partition(",")
     dec = dec[:casas] if casas else dec
@@ -304,10 +311,12 @@ def _so_casas(v, casas):
 
 def _num_sugerido(v):
     """`11.24` -> `11,24`; `1.234,56` -> `1234,56`. Só quando o resultado é
-    número válido no formato do SPED."""
-    if "." not in v:
+    número válido no formato do SPED. O negativo vira zero."""
+    if "." not in v and not v.startswith("-"):
         return None
     t = v.replace(".", ",") if "," not in v else v.replace(".", "")
+    if t.startswith("-") and RE_NUM_SPED.match(t):
+        return _zero_como(t)
     return t if _valida_numero(t) else None
 
 
@@ -678,7 +687,10 @@ def normalizar(doc, achados=None, campos_alvo=None):
     """Grava as sugestões — só as ocorrências que têm conserto mecânico.
 
     Recebe a lista já exibida ao usuário, para corrigir exatamente o que ele
-    viu. `campos_alvo` restringe a certos nomes de campo.
+    viu. `campos_alvo` restringe a certos nomes de campo. Zerar o VL_ITEM
+    negativo do H010 refaz o VL_INV do H005, que é a soma deles. Corrigido
+    algum H010, os itens de quantidade zero saem do inventário (`inventario`
+    do resultado: ver `remover_inventario_zerado`).
     """
     if achados is None:
         # os mesmos domínios do diagnóstico: normalizar pelo embutido deixava
@@ -687,6 +699,8 @@ def normalizar(doc, achados=None, campos_alvo=None):
     por_uid = {r.uid: r for r in doc.registros}
     por_campo = {}
     n = 0
+    inventarios = {}
+    mexeu_h010 = False
     for o in achados:
         if o.sugestao is None:
             continue
@@ -700,6 +714,16 @@ def normalizar(doc, achados=None, campos_alvo=None):
         r.set_valor(o.indice, o.sugestao)
         por_campo[o.campo] = por_campo.get(o.campo, 0) + 1
         n += 1
+        mexeu_h010 = mexeu_h010 or r.reg == "H010"
+        if (r.reg == "H010" and o.campo == "VL_ITEM" and r.pai is not None
+                and o.valor.startswith("-") and o.valor.strip("-0,.")):
+            inventarios[r.pai.uid] = r.pai
+    for h005 in inventarios.values():
+        if doc.refazer_vl_inv(h005):
+            por_campo["VL_INV"] = por_campo.get("VL_INV", 0) + 1
+            n += 1
     if por_campo:
         doc._cad_itens = None
-    return {"campos": n, "por_campo": por_campo}
+    return {"campos": n, "por_campo": por_campo,
+            "inventario": (doc.remover_inventario_zerado() if mexeu_h010
+                           else {"itens": 0, "cadastros": 0})}

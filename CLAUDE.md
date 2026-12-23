@@ -290,9 +290,12 @@ parte, *Limpar campos com NULL*: era a mesma detecção em dois lugares.
 (`ValidadorTipoCampo`, em `vepxml-validador-api.jar`) só deixa passar `-` no
 tipo `NS`, que nenhum campo usa, e recusa casa decimal além do
 `casasdecimais`. A validação acusa os dois (`validacao._avaliar_numero`); os
-cálculos continuam lendo o negativo (`RE_NUM_SPED`), que é número. O
-inventário recusa com `ValoresNegativos`, e a tela pergunta antes se segue sem
-os itens de saldo negativo.
+cálculos continuam lendo o negativo (`RE_NUM_SPED`), que é número. O valor
+negativo é **valor a desconsiderar** (decisão da pessoa): vira zero. E **item
+de quantidade zero não fica no inventário**: a importação não o grava, o
+`normalizar` que mexe em H010 o remove (`remover_inventario_zerado`, que refaz
+o VL_INV), e o 0200 dele sai quando nada mais o cita
+(`_remover_0200_sem_uso`). Item com quantidade e sem valor fica: é estoque.
 
 ### Validar na entrada, nunca tolerar em silêncio
 

@@ -79,12 +79,14 @@ class TestNumeroComoOPvaLe(unittest.TestCase):
         self.qtd = validacao.DominioFormato("QTD", "N", "", "3")
         self.valor = validacao.DominioFormato("VL_ITEM", "N", "", "2")
 
-    def test_negativo_e_acusado_sem_sugestao(self):
-        for dom, v in ((self.qtd, "-481"), (self.valor, "-7,15")):
+    def test_negativo_e_acusado_e_vira_zero(self):
+        for dom, v, zero in ((self.qtd, "-481", "0"),
+                             (self.qtd, "-1,23456", "0,000"),
+                             (self.valor, "-7,15", "0,00")):
             motivo, sugestao = dom.avaliar(v)
             self.assertIn("negativo", motivo)
-            self.assertIsNone(sugestao)
-            self.assertIsNone(dom.propor(v))
+            self.assertEqual(sugestao, zero)
+        self.assertEqual(validacao._num_sugerido("-7.15"), "0,00")
 
     def test_zero_com_sinal_perde_o_sinal(self):
         self.assertEqual(self.qtd.avaliar("-0")[1], "0")
