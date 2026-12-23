@@ -1728,7 +1728,8 @@ class TestJanela(unittest.TestCase):
                            if l.text().startswith("Nenhum problema")]
                     self.assertEqual(len(cab), 1, textos)
                     self.assertEqual(cab[0].property("role"), papel, textos)
-                    origem = [l for l in rotulos if l.wordWrap()]
+                    origem = [l for l in rotulos
+                              if l.wordWrap() and not l.isHidden()]
                     self.assertEqual(len(origem), 1, textos)
                     self.assertEqual(origem[0].property("role"),
                                      "info" if papel == "ok" else "aviso",
@@ -1770,7 +1771,8 @@ class TestJanela(unittest.TestCase):
                     rotulos = j._janelas["DialogoDiagnostico"].findChildren(
                         QLabel)
                     textos = [l.text() for l in rotulos]
-                    origem = [l for l in rotulos if l.wordWrap()]
+                    origem = [l for l in rotulos
+                              if l.wordWrap() and not l.isHidden()]
                     self.assertEqual(len(origem), 1, textos)
                     self.assertEqual(origem[0].property("role"), "aviso")
                     self.assertEqual([l.text() for l in rotulos

@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.0-dev.61] — 2026-12-23
+
+### Corrigido
+
+- **Número negativo passa a ser acusado no diagnóstico**, em qualquer campo
+  dos dois SPEDs: o PVA não aceita sinal em campo numérico ("Conteúdo de Campo
+  inválido"). O mesmo vale para casas decimais além das do leiaute, como o
+  QTD do H010 com mais de três. Zero com sinal (`-0`) e zeros sobrando têm
+  conserto automático; o arredondamento vem como proposta para confirmar.
+- **Inventário com quantidade negativa** não vai mais para o bloco H: a
+  importação mostra os itens e pergunta se segue sem eles. Valor negativo em
+  item com saldo é recusado, com a linha. O QTD sai com as três casas do
+  leiaute.
+- **O Diagnóstico e a Revisão abertos se atualizam depois de cada correção**
+  (COD_GEN, conta contábil, recálculos, edição na grade…). Continuavam
+  mostrando o resultado de antes.
+
 ## [1.1.0-dev.60] — 2026-12-23
 
 ### Corrigido

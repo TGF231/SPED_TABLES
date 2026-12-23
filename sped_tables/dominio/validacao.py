@@ -23,6 +23,7 @@ enxurrada de falso positivo.
 """
 
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 from sped_tables.dominio import referencias
 from sped_tables.dominio.sped_layouts import campos
@@ -263,8 +264,42 @@ def _valida_data(v):
     return 1 <= dia <= dias[mes - 1]
 
 
+# O validador de tipo dos dois PVAs só deixa passar sinal no tipo "NS", que
+# nenhum campo dos dois leiautes usa: negativo é "Conteúdo de Campo inválido".
+RE_NUM_SEM_SINAL = re.compile(r"^\d{1,18}(,\d{1,8})?$")
+
+
 def _valida_numero(v):
-    return RE_NUM_SPED.match(v) is not None
+    return RE_NUM_SEM_SINAL.match(v) is not None
+
+
+def _avaliar_numero(v, casas=None):
+    """`(motivo, sugestao, proposta)` do número que o PVA recusa por sinal
+    ou por casas decimais de sobra (`casas` do leiaute); motivo None: não é
+    nenhum dos dois. Tirar o sinal do zero e os zeros do fim é mecânico;
+    arredondar muda o valor, e fica como proposta."""
+    if not RE_NUM_SPED.match(v):
+        return None, None, None
+    if v.startswith("-"):
+        if not v.strip("-0,"):
+            return "zero com sinal de menos", _so_casas(v[1:], casas), None
+        return ("número negativo: o PVA não aceita sinal em campo numérico",
+                None, None)
+    inteiro, _v, dec = v.partition(",")
+    if not casas or len(dec) <= casas:
+        return None, None, None
+    motivo = "%d casas decimais; o leiaute aceita %d" % (len(dec), casas)
+    if not dec[casas:].strip("0"):
+        return motivo, _so_casas(v, casas), None
+    arredondado = Decimal("%s.%s" % (inteiro, dec)).quantize(
+        Decimal(1).scaleb(-casas), ROUND_HALF_UP)
+    return motivo, None, str(arredondado).replace(".", ",")
+
+
+def _so_casas(v, casas):
+    inteiro, _v, dec = v.partition(",")
+    dec = dec[:casas] if casas else dec
+    return inteiro + ("," + dec if dec else "")
 
 
 def _num_sugerido(v):
@@ -273,7 +308,7 @@ def _num_sugerido(v):
     if "." not in v:
         return None
     t = v.replace(".", ",") if "," not in v else v.replace(".", "")
-    return t if RE_NUM_SPED.match(t) else None
+    return t if _valida_numero(t) else None
 
 
 # Domínio por NOME de campo. Vale em qualquer registro que tenha o campo.
@@ -392,7 +427,8 @@ class DominioFormato(Dominio):
             return _valida_data(v)
         if self.tipo == "N":
             if self.decimais:
-                return _valida_numero(v)
+                return (_valida_numero(v)
+                        and len(v.partition(",")[2]) <= self.decimais)
             if not RE_SO_DIGITOS.match(v):
                 return False
             if self.fixo is not None:
@@ -407,11 +443,20 @@ class DominioFormato(Dominio):
             return None, None
         if v.upper() in VALORES_NULOS:
             return "texto de vazio gravado como valor (%s)" % v, ""
+        if self.tipo == "N" and self.decimais:
+            motivo, sugestao, _p = _avaliar_numero(v, self.decimais)
+            if motivo:
+                return "%s: %s" % (self.campo, motivo), sugestao
         sugestao = None
         if (self.fixo and self.tipo == "N" and RE_SO_DIGITOS.match(v)
                 and len(v) == self.fixo - 1):
             sugestao = v.zfill(self.fixo)
         return "%s: %s" % (self.campo, self.rotulo), sugestao
+
+    def propor(self, v):
+        if self.tipo == "N" and self.decimais:
+            return _avaliar_numero(v, self.decimais)[2]
+        return None
 
 
 # Campos em que o conserto é decisão fiscal, não mecânica: apontados, nunca

@@ -48,6 +48,7 @@ from sped_tables.interface.telas.assistente import PainelAssistente
 from sped_tables.interface.dialogos.verificacao import (
     DialogoDiagnostico, DialogoOcorrencias, DialogoRevisao, DialogoValidacao,
 )
+from sped_tables.interface import aviso_embutido
 from sped_tables.interface.aviso_embutido import Caixa
 
 # a mesma espera do painel do assistente
@@ -601,6 +602,36 @@ class ControladorGerais:
             if mod not in est["vistos"]:
                 est["vistos"].append(mod)
         self._atualizar_faixa()
+        self._atualizar_verificacoes()
+
+    def _atualizar_verificacoes(self):
+        """O Diagnóstico e a Revisão abertos passam a mostrar o arquivo de
+        agora. Com pergunta ou andamento na tela, espera: a correção que os
+        abriu pode ter partido de um botão deles, que seria refeito."""
+        abertas = getattr(self, "_janelas", {})
+        diag = abertas.get("DialogoDiagnostico")
+        revisao = abertas.get("DialogoRevisao")
+        est = self._estado_do_assistente()
+        if not self.doc or est["achados"] is None \
+                or (diag is None and revisao is None):
+            return
+        if aviso_embutido.esperando():
+            relogio = getattr(self, "_relogio_verificacoes", None)
+            if relogio is None:
+                relogio = self._relogio_verificacoes = QTimer(self)
+                relogio.setSingleShot(True)
+                relogio.setInterval(ESPERA_CONFERENCIA_MS)
+                relogio.timeout.connect(self._atualizar_verificacoes)
+            relogio.start()
+            return
+        try:
+            if diag is not None:
+                diag.atualizar(est["achados"], est["info"])
+            if revisao is not None:
+                revisao.atualizar(rev.revisar_por_regra(self.doc))
+        except Exception:                                   # noqa: BLE001
+            # dentro de um slot do Qt a exceção derrubaria o processo
+            falhas.log.exception("atualização do diagnóstico aberto")
 
     def _atualizar_faixa(self):
         tela = getattr(self, "tela_ferramentas", None)

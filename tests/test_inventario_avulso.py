@@ -9,7 +9,8 @@ arquivo: sem descrição e unidade o 0200 nasceria em branco, e o PVA recusa.
 import unittest
 from unittest import mock
 
-from sped_tables.dominio.sped_model import ItensSemCadastro, SpedDocument
+from sped_tables.dominio.sped_model import (ItensSemCadastro, SpedDocument,
+                                            ValoresNegativos)
 from tests.fabrica import PastaTemporaria, icms_basico
 
 
@@ -63,6 +64,47 @@ class TestInventarioAvulso(unittest.TestCase):
               "descr_item": "NOVO", "unid": "KG", "cod_ncm": "21069090"}],
             "31082026")
         self.assertEqual((res["novos_0200"], res["novos_0190"]), (1, 1))
+
+    def test_negativo_recusa_sem_mexer(self):
+        doc = _doc()
+        antes = doc.gerar_texto()
+        linhas = [{"cod_item": "P1", "qtd": "-481", "vl_unit": 0, "_linha": 2},
+                  {"cod_item": "P2", "qtd": 1, "vl_unit": "-7,15",
+                   "_linha": 3}]
+        with self.assertRaises(ValoresNegativos) as ctx:
+            doc.importar_inventario_h010(linhas, "31082026")
+        self.assertEqual(ctx.exception.itens,
+                         [(2, "P1", "qtd", "-481"),
+                          (3, "P2", "vl_unit", "-7,15")])
+        self.assertEqual(doc.gerar_texto(), antes)
+
+    def test_a_tela_pergunta_e_deixa_os_negativos_de_fora(self):
+        from tests.test_interface import _app
+        from sped_tables.interface.dialogos import inventario
+        _app()
+        d = inventario.DialogoImportarInventario(_doc(), "31082026")
+        linhas = [{"cod_item": "P1", "qtd": -1}, {"cod_item": "P2", "qtd": 1}]
+        with mock.patch.object(inventario.Caixa, "question") as pergunta:
+            pergunta.return_value = inventario.Caixa.StandardButton.Yes
+            self.assertEqual(d._sem_negativos(linhas), linhas[1:])
+            pergunta.return_value = inventario.Caixa.StandardButton.No
+            self.assertIsNone(d._sem_negativos(linhas))
+            pergunta.reset_mock()
+            self.assertEqual(d._sem_negativos(linhas[1:]), linhas[1:])
+            pergunta.assert_not_called()
+
+    def test_h010_sai_como_o_leiaute_aceita(self):
+        # QTD com três casas, e zero sem sinal
+        doc = _doc()
+        doc.importar_inventario_h010(
+            [{"cod_item": "P1", "qtd": 1.23456, "vl_unit": 2},
+             {"cod_item": "P2", "qtd": -0.0001, "vl_unit": -0.0}],
+            "31082026")
+        i = [doc._ix("H010", c) for c in ("QTD", "VL_UNIT", "VL_ITEM")]
+        self.assertEqual(
+            [[r.valor(k) for k in i] for r in doc.registros
+             if r.reg == "H010"],
+            [["1,235", "2", "2,47"], ["0", "0", "0,00"]])
 
     def test_unidades_novas_ficam_antes_dos_itens(self):
         m = icms_basico()

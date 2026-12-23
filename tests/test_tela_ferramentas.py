@@ -921,5 +921,59 @@ class TestTelaFerramentas(unittest.TestCase):
         self.assertNotIn("act_ferramentas", porid)
 
 
+@unittest.skipUnless(TEM_QT, "PyQt6 não instalado")
+class TestVerificacaoAberta(unittest.TestCase):
+    """O Diagnóstico e a Revisão abertos acompanham o arquivo."""
+
+    def test_corrigir_o_cod_gen_atualiza_as_duas_telas(self):
+        from unittest import mock
+        from sped_tables.dominio import diagnostico
+        from sped_tables.interface.controladores import icms
+        from tests.fabrica import PastaTemporaria, icms_basico
+        from tests.test_interface import _app, _esperar
+        from sped_tables.interface import janela
+        _app()
+        with PastaTemporaria() as p:
+            j = janela.JanelaPrincipal()
+            try:
+                self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
+                _esperar()
+                doc = j.doc
+                gen = doc._ix("0200", "COD_GEN")
+                item = next(r for r in doc.registros if r.reg == "0200")
+                doc.alterar_campo(item, gen, "99")
+                j._marcar_alterado()
+                j.diagnosticar()
+                diag = j._janelas["DialogoDiagnostico"]
+                j.revisar_erros()
+                revisao = j._janelas["DialogoRevisao"]
+                modulo = diagnostico.MODULOS["cod_gen"][0]
+                regra = "COD_GEN incoerente com o NCM (0200)"
+                self.assertIn(modulo, [g[0] for g in diag._grupos])
+                self.assertTrue(revisao.por_regra[regra])
+
+                class Sim(icms.Caixa):
+                    def exec(self):
+                        return 1
+
+                    def clickedButton(self):
+                        return self.defaultButton()
+
+                    def setDefaultButton(self, b):
+                        self._padrao = b
+
+                    def defaultButton(self):
+                        return self._padrao
+                with mock.patch.object(icms, "Caixa", Sim):
+                    j.preencher_cod_gen()
+                _esperar(600)
+                self.assertNotEqual(item.valor(gen), "99")
+                self.assertNotIn(modulo, [g[0] for g in diag._grupos])
+                self.assertFalse(revisao.por_regra[regra])
+            finally:
+                j.alterado = False
+                j.close()
+
+
 if __name__ == "__main__":
     unittest.main()

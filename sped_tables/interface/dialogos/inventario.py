@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.dominio import erp
+from sped_tables.dominio.sped_model import negativo_no_inventario
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.interface.comum import exportar_csv
 from sped_tables.interface import tema
@@ -707,8 +708,31 @@ class DialogoImportarInventario(QDialog):
         if n == 0:
             self.lbl.setText(self.lbl.text() + "  ✔ Tudo confere.")
 
+    def _sem_negativos(self, linhas):
+        """Saldo negativo não entra no bloco H (o PVA recusa o sinal): a
+        pessoa decide deixar os itens de fora ou parar para acertar o
+        estoque. Devolve as linhas que seguem, ou None (parar). Só o valor
+        negativo não se pergunta: o item tem saldo, e a importação recusa."""
+        fora = [ln for ln in linhas if negativo_no_inventario(ln, "qtd")]
+        if not fora:
+            return linhas
+        amostra = "\n".join("• %s: %s" % (ln["cod_item"], ln["qtd"])
+                            for ln in fora[:5])
+        resp = Caixa.question(
+            self, "Quantidade negativa",
+            "%d item(ns) estão com quantidade negativa, que o PVA recusa:"
+            "\n\n%s%s\n\nImportar o inventário sem esses itens?"
+            % (len(fora), amostra, "\n• …" if len(fora) > 5 else ""),
+            Caixa.StandardButton.Yes | Caixa.StandardButton.No)
+        if resp != Caixa.StandardButton.Yes:
+            return None
+        return [ln for ln in linhas if not negativo_no_inventario(ln, "qtd")]
+
     def _importar(self):
         linhas = self._linhas_mapeadas()
+        if linhas is None:
+            return
+        linhas = self._sem_negativos(linhas)
         if linhas is None:
             return
         linhas = self._completar(linhas)

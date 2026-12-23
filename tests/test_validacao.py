@@ -71,6 +71,38 @@ class TestDominios(unittest.TestCase):
         self.assertEqual(_achados(_com("0200", COD_NCM=""), "COD_NCM"), [])
 
 
+class TestNumeroComoOPvaLe(unittest.TestCase):
+    """O validador de tipo do PVA: só dígitos e vírgula, sem sinal, com no
+    máximo as casas decimais do leiaute."""
+
+    def setUp(self):
+        self.qtd = validacao.DominioFormato("QTD", "N", "", "3")
+        self.valor = validacao.DominioFormato("VL_ITEM", "N", "", "2")
+
+    def test_negativo_e_acusado_sem_sugestao(self):
+        for dom, v in ((self.qtd, "-481"), (self.valor, "-7,15")):
+            motivo, sugestao = dom.avaliar(v)
+            self.assertIn("negativo", motivo)
+            self.assertIsNone(sugestao)
+            self.assertIsNone(dom.propor(v))
+
+    def test_zero_com_sinal_perde_o_sinal(self):
+        self.assertEqual(self.qtd.avaliar("-0")[1], "0")
+        self.assertEqual(self.valor.avaliar("-0,00")[1], "0,00")
+
+    def test_casas_a_mais(self):
+        self.assertEqual(self.qtd.avaliar("1,234"), (None, None))
+        self.assertEqual(self.qtd.avaliar("1,23400")[1], "1,234")
+        motivo, sugestao = self.qtd.avaliar("1,2345")
+        self.assertIn("4 casas", motivo)
+        self.assertIsNone(sugestao)              # arredondar muda o valor
+        self.assertEqual(self.qtd.propor("1,2345"), "1,235")
+
+    def test_sem_leiaute_o_sinal_tambem_e_acusado(self):
+        self.assertIsNotNone(
+            validacao._dominio_do_campo("VL_ITEM").avaliar("-1,00")[0])
+
+
 class TestNormalizar(unittest.TestCase):
 
     def test_grava_so_o_que_tem_conserto(self):

@@ -56,7 +56,8 @@ def data_aaaammdd(ddmmaaaa):
 
 def _fmt_val(v):
     """Formata um número no padrão SPED (2 casas, vírgula decimal)."""
-    return ("%.2f" % round(v, 2)).replace(".", ",")
+    # `+ 0.0` tira o sinal do zero: "-0,00" o PVA recusa
+    return ("%.2f" % (round(v, 2) + 0.0)).replace(".", ",")
 
 
 def _fmt_aliq(a):
@@ -118,7 +119,7 @@ def _fmt_aliq_pct(s):
 def _fmt_qtd(v):
     """Formata quantidade no padrão SPED (vírgula decimal, sem zeros à direita)."""
     try:
-        s = ("%.5f" % float(v)).rstrip("0").rstrip(".")
+        s = ("%.5f" % (round(float(v), 5) + 0.0)).rstrip("0").rstrip(".")
         return (s or "0").replace(".", ",")
     except (TypeError, ValueError):
         return ""
@@ -311,8 +312,12 @@ class Registro:
 
 # Número no formato do SPED: vírgula decimal, sem separador de milhar. É a
 # mesma regra da validação de leiaute (`validacao` importa daqui), para que o
-# que ela acusa seja exatamente o que os cálculos recusam.
+# que os cálculos recusam ela sempre acuse. Ela acusa mais: o sinal e as casas
+# decimais de sobra, que o PVA recusa mas que os cálculos leem direito.
 RE_NUM_SPED = re.compile(r"^-?\d{1,18}(,\d{1,8})?$")
+
+# Casas decimais do QTD do H010 no leiaute; o PVA recusa a quarta.
+CASAS_QTD_H010 = 3
 PREFIXOS_NUMERICOS = ("VL_", "ALIQ_", "QTD", "PERC_", "VL")
 
 
@@ -359,6 +364,33 @@ class CadastroInvalido(EntradaInvalida):
             "CEST, 7 dígitos; o tipo do item vai de 00 a 10, ou 99."
             % (len(self.itens), ", ".join(campos), amostra,
                "\n… e mais %d." % mais if mais > 0 else ""))
+
+
+class ValoresNegativos(EntradaInvalida):
+    """Quantidade ou valor negativo no inventário: o PVA não aceita sinal em
+    número nenhum. `itens` = `[(linha, código, coluna, valor)]`."""
+
+    def __init__(self, itens):
+        self.itens = list(itens)
+        amostra = "\n".join("linha %s, %s: %s = %s" % x
+                            for x in self.itens[:5])
+        mais = len(self.itens) - 5
+        super().__init__(
+            "O inventário não foi importado: %d valor(es) negativo(s), que o "
+            "PVA recusa.\n%s%s\n\nCorrija na origem e importe de novo."
+            % (len(self.itens), amostra,
+               "\n… e mais %d." % mais if mais > 0 else ""))
+
+
+def negativo_no_inventario(ln, chave):
+    """A célula `chave` da linha do inventário sairia com sinal no arquivo?
+    Menos que as casas do leiaute é resto de conta: sai zero."""
+    try:
+        v = num_planilha_estrito(ln.get(chave))
+    except ValueError:
+        return False                    # quem acusa é `CelulasInvalidas`
+    casas = {"qtd": CASAS_QTD_H010, "vl_unit": 5}.get(chave, 2)
+    return round(v, casas) < 0
 
 
 class ApuracaoRecusada(EntradaInvalida):
@@ -3184,6 +3216,15 @@ class SpedDocument:
                     ruins.append((ln.get("_linha", k), chave, ln.get(chave)))
         if ruins:
             raise CelulasInvalidas(ruins)
+        negativos = [
+            (ln.get("_linha", k), _texto_planilha(ln.get("cod_item")), chave,
+             ln.get(chave))
+            for k, ln in enumerate(linhas, 1)
+            if _texto_planilha(ln.get("cod_item"))
+            for chave in ("qtd", "vl_unit", "vl_item", "vl_item_ir")
+            if negativo_no_inventario(ln, chave)]
+        if negativos:
+            raise ValoresNegativos(negativos)
 
         # planilha avulsa (só código, quantidade e valor): a unidade sai do
         # 0200; item que o 0200 não tem precisa vir descrito na planilha
@@ -3331,7 +3372,7 @@ class SpedDocument:
                 continue
             vistos.add(cod)
             unid = _texto_planilha(ln.get("unid")) or unid_0200.get(cod, "")
-            qtd = num(ln.get("qtd"))
+            qtd = round(num(ln.get("qtd")), CASAS_QTD_H010)
             vl_unit = num(ln.get("vl_unit"))
             vl_item = num(ln.get("vl_item"))
             if not vl_item and qtd and vl_unit:

@@ -15,7 +15,8 @@ from sped_tables.dominio import diagnostico
 from sped_tables.dominio import validacao
 from sped_tables.interface import tema
 from sped_tables.interface.comum import (abrir_janela, arquivo_alterado,
-                                         campo, cartao, informar, marcar_erro)
+                                         campo, cartao, definir_papel, informar,
+                                         marcar_erro)
 from sped_tables.interface.fluxo import LeiauteFluxo
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.aviso_embutido import Caixa
@@ -293,13 +294,68 @@ class DialogoDiagnostico(QDialog):
     def __init__(self, achados, info, acoes, ir_callback, parent=None,
                  ao_revisar=None):
         super().__init__(parent)
-        self.achados = achados
+        self._grupos = []
         self.acoes = acoes or {}
         self.ir_callback = ir_callback
         self.setWindowTitle("Diagnóstico")
         self.resize(940, 600)
         lay = QVBoxLayout(self)
 
+        self.cab = QLabel()
+        lay.addWidget(self.cab)
+        self.origem = QLabel()
+        self.origem.setWordWrap(True)
+        lay.addWidget(self.origem)
+
+        self.resumo = QTableWidget(0, len(self.COLS))
+        self.resumo.setHorizontalHeaderLabels(self.COLS)
+        self.resumo.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.resumo.verticalHeader().setVisible(False)
+        self.resumo.horizontalHeader().setStretchLastSection(True)
+        self.resumo.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows)
+        self.resumo.currentCellChanged.connect(self._grupo_mudou)
+        lay.addWidget(QLabel("<b>Correções sugeridas</b>"))
+        lay.addWidget(self.resumo, 1)
+
+        lay.addWidget(QLabel("<b>Detalhe</b> — duplo-clique leva ao registro"))
+        self.det = QTableWidget(0, len(self.DET))
+        self.det.setHorizontalHeaderLabels(self.DET)
+        self.det.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.det.verticalHeader().setVisible(False)
+        self.det.horizontalHeader().setStretchLastSection(True)
+        self.det.cellDoubleClicked.connect(self._ir)
+        lay.addWidget(self.det, 1)
+
+        self.nota = QLabel()
+        self.nota.setWordWrap(True)
+        self.nota.setProperty("role", "aviso")
+        lay.addWidget(self.nota)
+
+        rod = QHBoxLayout()
+        if ao_revisar is not None:
+            # a lista ocorrência a ocorrência, para a correção manual; era
+            # o item de menu *Revisar erros*, ao lado deste
+            b_rev = QPushButton("Revisar ocorrências…")
+            b_rev.setToolTip("Cada verificação com a lista das ocorrências "
+                             "— para corrigir à mão, na grade.")
+            b_rev.clicked.connect(lambda _=False: ao_revisar())
+            rod.addWidget(b_rev)
+        rod.addStretch(1)
+        b = QPushButton("Fechar")
+        b.clicked.connect(self.close)
+        rod.addWidget(b)
+        lay.addLayout(rod)
+        self.atualizar(achados, info)
+
+    def atualizar(self, achados, info):
+        """Mostra este resultado. Roda ao abrir e de novo depois de cada
+        alteração no arquivo, com a tela aberta: a lista de antes da
+        correção dizia que ela não tinha funcionado."""
+        linha = self.resumo.currentRow()
+        escolhido = (self._grupos[linha][0]
+                     if 0 <= linha < len(self._grupos) else None)
+        self.achados = achados
         pal = tema.atual()
         total = sum(a.quantidade for a in achados)
         # sem o leiaute do arquivo na base valeram só as regras embutidas:
@@ -316,9 +372,8 @@ class DialogoDiagnostico(QDialog):
         else:
             texto_cab, papel_cab = (
                 "Nenhum problema nas verificações automáticas.", "ok")
-        cab = QLabel(texto_cab)
-        cab.setProperty("role", papel_cab)
-        lay.addWidget(cab)
+        self.cab.setText(texto_cab)
+        definir_papel(self.cab, papel_cab)
 
         if info.get("fora_da_base") and info.get("mais_nova_que_a_base"):
             # o remédio é outro: não é arquivo velho, é base velha
@@ -347,18 +402,10 @@ class DialogoDiagnostico(QDialog):
                 "enumerações, tabelas e referências entre registros."
                 % (info.get("versao") or "?",
                    info.get("registros_descritor", "?")))
-        origem = QLabel(texto_origem)
-        origem.setWordWrap(True)
-        origem.setProperty("role", "aviso" if parcial else "info")
-        lay.addWidget(origem)
+        self.origem.setText(texto_origem)
+        definir_papel(self.origem, "aviso" if parcial else "info")
 
-        self.resumo = QTableWidget(0, len(self.COLS))
-        self.resumo.setHorizontalHeaderLabels(self.COLS)
-        self.resumo.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.resumo.verticalHeader().setVisible(False)
-        self.resumo.horizontalHeader().setStretchLastSection(True)
-        self.resumo.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows)
+        self.resumo.setRowCount(0)
         grupos = diagnostico.resumo_por_modulo(achados)
         self.resumo.setRowCount(len(grupos))
         self._grupos = grupos
@@ -381,47 +428,21 @@ class DialogoDiagnostico(QDialog):
                 self.resumo.setItem(i, 3, QTableWidgetItem(onde))
         self.resumo.resizeColumnsToContents()
         self.resumo.setColumnWidth(0, 28)
-        self.resumo.currentCellChanged.connect(self._grupo_mudou)
-        lay.addWidget(QLabel("<b>Correções sugeridas</b>"))
-        lay.addWidget(self.resumo, 1)
-
-        lay.addWidget(QLabel("<b>Detalhe</b> — duplo-clique leva ao registro"))
-        self.det = QTableWidget(0, len(self.DET))
-        self.det.setHorizontalHeaderLabels(self.DET)
-        self.det.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.det.verticalHeader().setVisible(False)
-        self.det.horizontalHeader().setStretchLastSection(True)
-        self.det.cellDoubleClicked.connect(self._ir)
-        lay.addWidget(self.det, 1)
 
         regras = info.get("regras_do_pva") or []
-        if regras:
-            nota = QLabel(
-                "⚠ O PVA aplica ainda <b>%d regra(s) compostas</b> aos "
-                "registros deste arquivo que este programa não reproduz "
-                "(condições implementadas em Java, como "
-                "<i>%s</i>). Validar no PVA continua sendo necessário."
-                % (len(regras), ", ".join(regras[:3])))
-            nota.setWordWrap(True)
-            nota.setProperty("role", "aviso")
-            lay.addWidget(nota)
+        self.nota.setText(
+            "⚠ O PVA aplica ainda <b>%d regra(s) compostas</b> aos "
+            "registros deste arquivo que este programa não reproduz "
+            "(condições implementadas em Java, como "
+            "<i>%s</i>). Validar no PVA continua sendo necessário."
+            % (len(regras), ", ".join(regras[:3])) if regras else "")
+        self.nota.setVisible(bool(regras))
 
-        rod = QHBoxLayout()
-        if ao_revisar is not None:
-            # a lista ocorrência a ocorrência, para a correção manual; era
-            # o item de menu *Revisar erros*, ao lado deste
-            b_rev = QPushButton("Revisar ocorrências…")
-            b_rev.setToolTip("Cada verificação com a lista das ocorrências "
-                             "— para corrigir à mão, na grade.")
-            b_rev.clicked.connect(lambda _=False: ao_revisar())
-            rod.addWidget(b_rev)
-        rod.addStretch(1)
-        b = QPushButton("Fechar")
-        b.clicked.connect(self.close)
-        rod.addWidget(b)
-        lay.addLayout(rod)
+        self.det.setRowCount(0)
         if grupos:
-            self.resumo.setCurrentCell(0, 1)
+            modulos = [g[0] for g in grupos]
+            self.resumo.setCurrentCell(
+                modulos.index(escolhido) if escolhido in modulos else 0, 1)
 
     def _grupo_mudou(self, linha, *_a):
         if not (0 <= linha < len(self._grupos)):
@@ -630,8 +651,9 @@ class DialogoOcorrencias(QDialog):
             self._ajustar_altura()
 
     def gravar(self):
-        """Grava os campos alterados do registro escolhido. A conferência
-        não se refaz sozinha: quem diz se ficou certo é o diagnóstico."""
+        """Grava os campos alterados do registro escolhido. A lista não se
+        refaz: quem diz se ficou certo é o Diagnóstico, que confere de novo
+        a cada alteração."""
         reg = self._registro
         if reg is None or self.doc is None:
             return
@@ -649,8 +671,7 @@ class DialogoOcorrencias(QDialog):
         linha = self.tab.currentRow()
         it = self.tab.item(linha, 2)
         if it is not None:
-            it.setText("Corrigido (%d campo(s)) — rode o diagnóstico de novo "
-                       "para conferir. Era: %s"
+            it.setText("Corrigido (%d campo(s)). Era: %s"
                        % (mudou, self.problemas[linha].descricao))
         self.lbl_status.setText(
             "%d campo(s) gravado(s) no %s. Salve o arquivo para manter."
@@ -683,22 +704,14 @@ class DialogoRevisao(QDialog):
         super().__init__(parent)
         self.doc = doc
         self.ao_alterar = ao_alterar
-        problemas = [p for _r, ps in por_regra for p in ps]
-        resumo = [(r, len(ps)) for r, ps in por_regra]
-        self.por_regra = dict(por_regra)
-        self.problemas = problemas
         self.ir_callback = ir_callback
         self.acoes = acoes or {}
         self.setWindowTitle("Revisão de erros")
         self.resize(860, 420)
         lay = QVBoxLayout(self)
 
-        pal = tema.atual()
-        total = len(problemas)
-        lbl = QLabel("<b>%d</b> ocorrência(s) em %d verificação(ões)."
-                     % (total, len(resumo)))
-        lbl.setProperty("role", "ok" if total == 0 else "erro")
-        lay.addWidget(lbl)
+        self.lbl = QLabel()
+        lay.addWidget(self.lbl)
         dica = QLabel("Cada linha mostra quantos erros a verificação achou e "
                       "qual função resolve. Sem correção automática, "
                       "\"Ver ocorrências\" abre a lista para corrigir na grade.")
@@ -706,13 +719,35 @@ class DialogoRevisao(QDialog):
         dica.setProperty("role", "dica")
         lay.addWidget(dica)
 
-        ordem = sorted(resumo, key=lambda x: -x[1])
-
-        self.tab = QTableWidget(len(ordem), len(self.COLS))
+        self.tab = QTableWidget(0, len(self.COLS))
         self.tab.setHorizontalHeaderLabels(self.COLS)
         self.tab.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tab.verticalHeader().setVisible(False)
         self.tab.horizontalHeader().setStretchLastSection(True)
+        lay.addWidget(self.tab, 1)
+
+        rod = QHBoxLayout()
+        rod.addStretch(1)
+        b_fechar = QPushButton("Fechar")
+        b_fechar.clicked.connect(self.close)
+        rod.addWidget(b_fechar)
+        lay.addLayout(rod)
+        self.atualizar(por_regra)
+
+    def atualizar(self, por_regra):
+        """Mostra estas ocorrências: ao abrir e depois de cada alteração no
+        arquivo (ver `DialogoDiagnostico.atualizar`)."""
+        self.por_regra = dict(por_regra)
+        self.problemas = [p for _r, ps in por_regra for p in ps]
+        pal = tema.atual()
+        total = len(self.problemas)
+        self.lbl.setText("<b>%d</b> ocorrência(s) em %d verificação(ões)."
+                         % (total, len(por_regra)))
+        definir_papel(self.lbl, "ok" if total == 0 else "erro")
+        ordem = sorted(((r, len(ps)) for r, ps in por_regra),
+                       key=lambda x: -x[1])
+        self.tab.setRowCount(0)
+        self.tab.setRowCount(len(ordem))
         for i, (rotulo, n) in enumerate(ordem):
             marca = QTableWidgetItem("✔" if n == 0 else "●")
             marca.setForeground(QColor(pal.ok if n == 0 else pal.bad))
@@ -728,14 +763,6 @@ class DialogoRevisao(QDialog):
             self.tab.setCellWidget(i, 3, self._acao(rotulo, n))
         self.tab.resizeColumnsToContents()
         self.tab.setColumnWidth(0, 28)
-        lay.addWidget(self.tab, 1)
-
-        rod = QHBoxLayout()
-        rod.addStretch(1)
-        b_fechar = QPushButton("Fechar")
-        b_fechar.clicked.connect(self.close)
-        rod.addWidget(b_fechar)
-        lay.addLayout(rod)
 
     def _acao(self, rotulo, n):
         """Botão da linha: a correção em massa quando existe, senão a lista."""

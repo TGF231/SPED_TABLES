@@ -286,6 +286,14 @@ Ali quem acusa é a **validação de leiaute**, em qualquer campo, inclusive nos
 texto livre, e quem corrige é o *Normalizar*. Até a 0.55.0 havia uma ação à
 parte, *Limpar campos com NULL*: era a mesma detecção em dois lugares.
 
+**Número com sinal não existe no SPED.** O validador de tipo dos dois PVAs
+(`ValidadorTipoCampo`, em `vepxml-validador-api.jar`) só deixa passar `-` no
+tipo `NS`, que nenhum campo usa, e recusa casa decimal além do
+`casasdecimais`. A validação acusa os dois (`validacao._avaliar_numero`); os
+cálculos continuam lendo o negativo (`RE_NUM_SPED`), que é número. O
+inventário recusa com `ValoresNegativos`, e a tela pergunta antes se segue sem
+os itens de saldo negativo.
+
 ### Validar na entrada, nunca tolerar em silêncio
 
 Regra da 0.56.0: o que está errado é **acusado** onde entra, e a correção é
@@ -886,6 +894,12 @@ para afirmar ficam em `DISPENSAS`, nominalmente — a primeira foi
 `C100.COD_PART`, dispensado na NFC-e: sem ela, um arquivo de supermercado
 acusava 4.377 campos obrigatórios em branco que o PVA aceita, e os 5 casos
 reais (modelo 55) sumiam no meio.
+
+**Tela de resultado aberta acompanha o arquivo.** Toda alteração passa por
+`_marcar_alterado`, que agenda `_conferir_achados`; ele chama
+`_atualizar_verificacoes`, e o Diagnóstico e a Revisão abertos se refazem pelo
+`atualizar(...)` deles. Tela nova que mostra resultado de verificação entra
+ali.
 
 ### O painel de revisão é um sumário, não uma lista
 

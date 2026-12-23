@@ -30,7 +30,8 @@ import unicodedata
 import zlib
 
 from sped_tables.dominio import xml_fiscal
-from sped_tables.dominio.sped_model import num_planilha_estrito
+from sped_tables.dominio.sped_model import (CASAS_QTD_H010,
+                                            num_planilha_estrito)
 
 # --------------------------------------------------------------- bancos
 BANCOS = {
@@ -535,9 +536,9 @@ def posicao_do_inventario(registros, dia, custo_de_hoje=False,
     p = PosicaoDoInventario(registros, dia, custo_de_hoje, sem_inativos)
     for ln in registros:
         qtd = _lido(ln.get("qtd"))
-        # cinco casas, as do H010: menos que isso é resto de conta do banco
-        if qtd is not None and round(qtd, 5) <= 0:
-            if round(qtd, 5) < 0:
+        # as casas do H010: menos que isso é resto de conta do banco
+        if qtd is not None and round(qtd, CASAS_QTD_H010) <= 0:
+            if round(qtd, CASAS_QTD_H010) < 0:
                 p.negativos += 1
             else:
                 p.zerados += 1
