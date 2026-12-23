@@ -65,6 +65,9 @@ class ControladorContribuicoes:
                % (res.get("regime", "?"),
                   linha("PIS", res.get("PIS", "—")),
                   linha("COFINS", res.get("COFINS", "—")), obs))
+        if res.get("avisos"):
+            msg += "\n\nConfira:\n" + "\n".join(
+                "• %s" % a for a in res["avisos"])
         self.statusBar().showMessage("Bloco M recalculado (regime %s)."
                                      % res.get("regime", "?"))
         informar(self, "Bloco M", msg)

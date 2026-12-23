@@ -68,6 +68,49 @@ class TestComparar(unittest.TestCase):
         self.assertIsInstance(d.origem, conferencia.Divergencia)
         self.assertIn(d, c.seguras())
 
+    def _itens_da_compra(self, item, xml, correlacoes=None):
+        doc = _doc(icms_basico(itens=[dict(item, COD_ITEM="P1")]))
+        c = _comparar(doc, nfe_xml(itens=[xml]), correlacoes=correlacoes)
+        return {d.campo: d for d in c.da_secao(cx.ITENS)}
+
+    def test_imposto_de_compra_sem_credito_nao_e_seguro(self):
+        """Uso e consumo e ST entram sem base: o ICMS do fornecedor não é
+        crédito da empresa."""
+        for cst, cfop in (("090", "1556"), ("060", "1403"), ("000", "1556")):
+            difs = self._itens_da_compra(
+                {"CST_ICMS": cst, "CFOP": cfop, "VL_BC_ICMS": "0",
+                 "ALIQ_ICMS": "0", "VL_ICMS": "0"}, {})
+            for campo in ("VL_BC_ICMS", "VL_ICMS"):
+                self.assertFalse(difs[campo].segura, (cst, campo))
+                self.assertEqual(difs[campo].lado, cx.A_CONFERIR)
+
+    def test_credito_sem_destaque_no_xml_nao_e_zerado(self):
+        difs = self._itens_da_compra({}, {"vBC": "0.00", "vICMS": "0.00"})
+        self.assertFalse(difs["VL_ICMS"].segura)
+
+    def test_cfop_de_entrada_nunca_e_seguro(self):
+        difs = self._itens_da_compra(
+            {"CFOP": "1407"}, {"CFOP": "5405"}, {"5405": ["1403"]})
+        self.assertEqual(difs["CFOP"].sugestao, "1403")
+        self.assertFalse(difs["CFOP"].segura)
+
+    def test_pis_cofins_da_compra_fica_no_regime_da_empresa(self):
+        """Fornecedor do presumido (0,65/3) e comprador do real (1,65/7,6):
+        o botão trocava o crédito certo pela alíquota do fornecedor."""
+        m = contrib_basico()
+        m.alterar("C100", 0, NUM_DOC="123")
+        doc = _doc(m)
+        antes = doc.gerar_texto()
+        nfes = _nfes(nfe_xml(itens=[{
+            "vProd": "100.00", "pis": ("01", "100.00", "0.65", "0.65"),
+            "cofins": ("01", "100.00", "3.00", "3.00")}]))
+        emp = empresas.empresa_do_arquivo(doc)
+        campos = {d.campo for d in cx.comparar(doc, nfes, emp)
+                  .da_secao(cx.ITENS)}
+        self.assertIn("ALIQ_PIS", campos)
+        cx.corrigir_seguras(doc, nfes, emp)
+        self.assertEqual(doc.gerar_texto(), antes)
+
     def test_cst_divergente_precisa_de_decisao(self):
         c = _comparar(_doc(icms_basico()),
                       nfe_xml(itens=[{"CST": "20"}, {}, {}]))
@@ -330,7 +373,7 @@ class TestNfce(unittest.TestCase):
         from tests.test_conferencia import _contrib_nfce
         doc = _doc(_contrib_nfce())
         res = cx.refazer_resumo_nfce(doc, _nfes(_xml_nfce_pis()),
-                                     notas={("65", "1", "999")})
+                                     notas={("65", "1", "999", "")})
         self.assertEqual(res["documentos"], 0)
 
 

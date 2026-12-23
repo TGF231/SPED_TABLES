@@ -35,7 +35,7 @@ interface ──► aplicacao ──► dominio ◄── infra
 
 | Camada | Pode importar | Módulos |
 |---|---|---|
-| `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), `modos` (Quick Support, Companion e Full System), `fontes_xml` (onde ficam os XMLs da empresa), `organizacao_xml`, `painel_acervo` (a lista de SPEDs do Full), **`referencias` (a porta)** |
+| `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `vinculo_xml` (de qual XML é cada C100), `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), `modos` (Quick Support, Companion e Full System), `fontes_xml` (onde ficam os XMLs da empresa), `organizacao_xml`, `painel_acervo` (a lista de SPEDs do Full), **`referencias` (a porta)** |
 | `sped_tables/infra/` | domínio | `config` (**ponto único de configuração**), `dados` (pasta de dados, gravação atômica, recursos), `base_referencia` (compilar, ler, escolher e importar a base), `referencias_base` (**o adaptador**), `tabelas_oficiais` (as tabelas oficiais, lidas de texto), `tabelas_ncm` (NCM → `ClassificadorNCM`), `cadastro` (empresas e correlações em JSON), `arquivos` (acervo: fachada das versões), `versoes` (versões do arquivo por período), `exportacao` (CSV), `pva` (automação Win32), `falhas` (registro e ganchos), `memoria` (memória de cada empresa em JSON), `paralelo` (trabalho repartido entre processos), `bancos` (adaptadores dos bancos de ERP), `dbf`, `segredos` (DPAPI), `sistemas_erp`, `indice_xml` (de quem é cada XML, em SQLite), `consulta_cnpj` (BrasilAPI, Minha Receita de reserva) |
 | `sped_tables/aplicacao/` | domínio, infra | `sessao` (arquivo aberto: abrir/salvar/fechar + acervo), `envio_pva` (pré-checagem, envio, desfecho), `geracao_xml` (gerar pelos XMLs: aprender, gerar, decidir, salvar), `leitura_xml` (toda leitura de pasta de XMLs, em paralelo), `erp` (casos de uso do banco do ERP), `montagem` (**raiz de composição**) |
 | `sped_tables/interface/` | todos | `app` (`main`), `janela`, **`acoes` (tabela única de ações)**, `controladores/` (mixins da janela por área do menu), `grade`, `telas/`, `dialogos/`, `formulario_empresa`, `comum`, `tema`, `icones`, `barra_titulo`, `janela_custom`, `estilo` (o que o QSS não alcança), `autoteste` (`--autoteste`: o roteiro 2.2 de dentro do executável) |
@@ -486,7 +486,14 @@ separada** — nem para avisar ou confirmar —, tudo dentro da janela, como
 num aplicativo web, e nada cortado em tela pequena ou com escala alta.
 Nada de `exec()`/`show()` direto num diálogo, nem `QMessageBox`,
 `QProgressDialog` ou `QInputDialog` na interface
-(`tests/test_aviso_embutido.py` reprova). As peças:
+(`tests/test_aviso_embutido.py` reprova).
+
+**O diálogo acha a janela por `comum.janela_de(self)`, nunca por
+`self.parent()`:** embutido, o pai dele é o painel que o mostra. Quem grava
+no documento termina em `comum.arquivo_alterado(self)`. Com `parent()` o
+inventário e outras oito correções gravavam sem marcar o arquivo como
+alterado, e fechá-lo perdia tudo sem perguntar
+(`tests/test_tela_ferramentas.py` reprova). As peças:
 
 - **`comum.abrir_janela(pai, dlg, ao_aceitar=None, chave=None)`** põe a
   ferramenta **dentro da tela das ferramentas** (`telas/ferramentas.py`,
@@ -533,8 +540,12 @@ XMLs. Ela **traduz, não confere**: chama as conferências que já existem
 (`conferir_itens_xml` nas entradas e saídas, `conferir_c190_com_xml`,
 `datas_pelo_xml`, `reducao_c190_pelo_xml`, a rotina do CSOSN) e põe cada
 achado numa seção, com o lado do erro e se a correção é **segura** — o
-XML decide sozinho (valores, datas, redução). CST e CFOP de entrada nunca
-são seguros. *Corrigir o que é seguro* segue `ORDEM_SEGURA` (datas →
+XML decide sozinho (datas, redução, os valores da saída própria e, na
+compra, `VL_ITEM` e `VL_DESC`). **O imposto da compra é do comprador**: ICMS,
+ST e IPI só são seguros quando o item já se credita deles no arquivo e o XML
+os destaca (`_imposto_da_compra_seguro`), e PIS/COFINS de compra nunca é — o
+botão trocava o crédito de 1,65/7,6 pela alíquota do fornecedor do presumido.
+CST e CFOP de entrada nunca são seguros, nem com correlação única. *Corrigir o que é seguro* segue `ORDEM_SEGURA` (datas →
 itens → redução), comparando de novo entre uma seção e outra, e para na
 primeira recusa (`EntradaInvalida`). A NFC-e tem seção própria (*Resumo
 da NFC-e*), e a seção do C190 deixa de fora a NFC-e e o C100 sem C170 (nota
@@ -542,6 +553,13 @@ sem item não tem de onde o resumo pelo XML sair). Conferência nova pelo XML en
 seção aqui, não como ferramenta à parte. A extemporaneidade só vale para a
 **saída**: compra emitida no mês anterior e recebida no período é regular
 (COD_SIT 00) — a data de entrada é do comprador e não sai do XML.
+
+**Qual XML é de qual C100 quem diz é `vinculo_xml.casar`** — conferência,
+C190, resumo da NFC-e e comparação usam o mesmo. Vale a chave de acesso; sem
+ela num dos lados, modelo, série e número **com o emitente** (o próprio CNPJ,
+ou o do participante no 0150). Só o número não identifica: a 1/123 de um
+fornecedor "corrigia" a 1/123 de outro, e até a venda própria. Mais de um
+candidato, a nota fica sem XML.
 
 Nos testes, a ferramenta embutida é aceita por
 `j._janelas["NomeDaClasse"].accept()`, quem quer ver o aviso de resultado
@@ -796,6 +814,15 @@ Quatro decisões que a implementação carrega:
   dos documentos), ajustes de crédito (M110/M115/M510/M515, que são filhos do
   M100 e não há como reatribuir), crédito fora do bloco C (D101, F100…) ou
   tabela da base ausente.
+- **O crédito de períodos anteriores entra na conta.** O campo 4 do M200/M600
+  (`VL_TOT_CRED_DESC_ANT`) é do contribuinte e não muda, mas é descontado
+  antes do crédito do período; a soma dos dois não passa da contribuição.
+- **A contribuição que não sai do C100 é recusada, não parcial**
+  (`motivo_para_nao_apurar_m` → `ApuracaoRecusada`, sem alterar nada):
+  regime misto (COD_INC_TRIB 3), receita tributada em outro bloco (A170,
+  D201, F100, C181…; A170 e F100 de compra não contam) e ajustes no
+  M210/M610 (M211 a M230 ou os campos deles). Quem chama o recálculo trata a
+  recusa: `comum.calcular` na tela, apontamento na geração.
 
 Ao criar os registros, `depois=` empilha meios (x+0,5; x+1,0; x+1,5…) e, com
 grupos demais, a ordem inventada alcança a do registro seguinte — o M500
@@ -1123,6 +1150,10 @@ de entrada conforme o produto: não há regra geral, a decisão é por produto.
   (`classificar(..., incluir=)`, `Resultado.extemporaneos`): COD_SIT 01/07,
   data do XML no ICMS/IPI (primeiro dia no Contribuições) e ICMS da saída no
   `DEB_ESP` + E116, igual ao `recalcular_e110`.
+- **Nota emitida pela empresa com `tpNF` 0 é entrada** (devolução do
+  cliente, compra de produtor): IND_OPER 0, IND_EMIT 0, participante do
+  `dest`, código, CFOP e CST da própria nota. No Contribuições vai em C170 e
+  é apontada para conferência; CST que não é de entrada bloqueia.
 - CT-e sai pelo CNPJ: emitente = frete prestado, tomador = D100 de entrada.
   **Ainda sem mês real com CT-e** — só testes sintéticos.
 

@@ -6,8 +6,12 @@ import unittest
 
 from sped_tables.dominio import conferencia, ncm, xml_fiscal
 from sped_tables.dominio.sped_model import SpedDocument
-from tests.fabrica import (PastaTemporaria, contrib_basico, icms_basico,
-                           nfe_xml)
+from tests.fabrica import (CNPJ_TESTE, PastaTemporaria, contrib_basico,
+                           icms_basico, nfe_xml)
+
+CHAVE_999 = "31260811444777000161550010000009991000009990"
+# quem emite a NFC-e é a própria empresa
+PROPRIA = (CNPJ_TESTE, "EMPRESA TESTE LTDA")
 
 
 def _doc(m):
@@ -77,7 +81,8 @@ class TestConferirEntradas(unittest.TestCase):
 
     def test_nota_sem_c100_e_c100_sem_nota(self):
         r = conferencia.conferir_entradas_55(_doc(icms_basico()),
-                                             _nfes(nfe_xml(nnf="999")))
+                                             _nfes(nfe_xml(
+                                                 nnf="999", chave=CHAVE_999)))
         self.assertEqual(r["resumo"]["docs_sem_c100"], 1)
         self.assertEqual(r["resumo"]["docs_sem_xml"], 1)
 
@@ -167,6 +172,49 @@ class TestConferirEntradas(unittest.TestCase):
             doc, _nfes(xml), correlacoes_cfop={"5405": ["1403"]})
         self.assertEqual(sorted({d.campo for d in r["divergencias"]
                                  if d.escopo == "item"}), ["CST_ICMS"])
+
+    def test_mesmo_numero_de_dois_fornecedores_nao_se_mistura(self):
+        """A nota 1/123 de outro fornecedor não é a do arquivo — nem quando
+        o arquivo não traz a chave."""
+        outra = nfe_xml(
+            itens=[{"vProd": "500.00"}] * 3,
+            emit=("99888777000166", "OUTRO FORNECEDOR"),
+            chave="31260899888777000166550010000001231000001230")
+        for chave in (None, ""):
+            m = icms_basico()
+            if chave is not None:
+                m.alterar("C100", CHV_NFE=chave)
+            doc = _doc(m)
+            nfes = _nfes(outra) + _nfes(nfe_xml())
+            r = conferencia.conferir_entradas_55(doc, nfes)
+            self.assertEqual(r["divergencias"], [])
+            self.assertEqual(r["resumo"]["docs_casados"], 1)
+            self.assertEqual([n.emit.cnpj for n in r["docs_sem_c100"]],
+                             ["99888777000166"])
+            r = conferencia.conferir_c190_com_xml(doc, nfes)
+            self.assertEqual(r["divergencias"], [])
+            # só o XML do outro no lote: a nota fica sem XML
+            r = conferencia.conferir_entradas_55(doc, _nfes(outra))
+            self.assertEqual(r["resumo"]["docs_casados"], 0)
+
+    def test_compra_nao_corrige_a_venda_de_mesmo_numero(self):
+        m = contrib_basico()
+        for n in (0, 1):
+            m.alterar("C100", n, NUM_DOC="123")
+        doc = _doc(m)
+        compra = _nfes(nfe_xml(itens=[{"vProd": "50.00"}]))
+        r = conferencia.conferir_itens_xml(doc, compra, movimento="saida",
+                                           tributo="PIS_COFINS")
+        self.assertEqual(r["resumo"]["docs_casados"], 0)
+
+    def test_sem_chave_e_ambiguo_nao_casa(self):
+        m = icms_basico()
+        m.alterar("C100", CHV_NFE="", COD_PART="")
+        nfes = _nfes(nfe_xml()) + _nfes(nfe_xml(
+            emit=("99888777000166", "OUTRO FORNECEDOR"),
+            chave="31260899888777000166550010000001231000001230"))
+        r = conferencia.conferir_entradas_55(_doc(m), nfes)
+        self.assertEqual(r["resumo"]["docs_casados"], 0)
 
     def test_linhas_do_csv(self):
         xml = nfe_xml(itens=[{}, {"vICMS": "2.00"}, {}])
@@ -258,7 +306,7 @@ class TestNfce65(unittest.TestCase):
     def test_ficticios_somem_e_a_estrutura_volta(self):
         doc = _doc(_contrib_nfce())
         antes = len(doc.registros)
-        nfes = _nfes(nfe_xml(mod="65"))
+        nfes = _nfes(nfe_xml(mod="65", emit=PROPRIA))
         doc.gerar_c170_ficticios_65(nfes)
         c100 = next(r for r in doc.registros if r.reg == "C100")
         self.assertEqual(len([f for f in c100.filhos if f.reg == "C170"]), 3)
@@ -271,7 +319,7 @@ class TestNfce65(unittest.TestCase):
 
     def test_frete_do_documento_entra_no_c175_rateado(self):
         doc = _doc(_contrib_nfce(frete="1,00"))
-        doc.gerar_c170_ficticios_65(_nfes(nfe_xml(mod="65")))
+        doc.gerar_c170_ficticios_65(_nfes(nfe_xml(mod="65", emit=PROPRIA)))
         # conferência e geração usam o mesmo rateio: as duas dizem 31,00
         (d,) = doc.discrepancias_c175_65()
         self.assertEqual(d["xml"], "31,00")
@@ -300,7 +348,8 @@ def xml_nfce_st():
     de PIS de R$ 8,00 cada."""
     item = {"CST": "70", "vBC": "0.00", "pICMS": "0.00", "vICMS": "0.00",
             "CFOP": "5405", "pis": ("01", "8.00", "1.65", "0.13")}
-    return nfe_xml(mod="65", itens=[dict(item) for _ in range(3)], dest=None)
+    return nfe_xml(mod="65", itens=[dict(item) for _ in range(3)], dest=None,
+                   emit=PROPRIA)
 
 
 class TestNfce65Icms(unittest.TestCase):
@@ -330,7 +379,7 @@ class TestNfce65Icms(unittest.TestCase):
     def test_csosn_do_simples_e_contado(self):
         doc = _doc(icms_nfce())
         res = doc.gerar_c170_ficticios_65(_nfes(nfe_xml(
-            mod="65", dest=None, itens=[{"CSOSN": "102"}])))
+            mod="65", dest=None, emit=PROPRIA, itens=[{"CSOSN": "102"}])))
         self.assertEqual(res["csosn"], 1)
 
 

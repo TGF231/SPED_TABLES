@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.1.0-dev.54] — 2026-12-23
+
+### Corrigido
+
+- **Correções feitas dentro da tela das ferramentas não marcavam o arquivo
+  como alterado.** Importar inventário, recalcular o ICMS, normalizar
+  campos, corrigir entradas sem direito a crédito e outras gravavam no
+  documento, mas o título não mostrava o asterisco e fechar o arquivo
+  descartava tudo sem perguntar. Valia para os três modos.
+- **XML de uma nota corrigindo outra.** A comparação com os XMLs, o C190 pelo
+  XML e o resumo da NFC-e casavam a nota só por modelo, série e número, que
+  se repetem entre fornecedores e com as vendas próprias. Agora vale a chave
+  de acesso; sem ela, o emitente também tem de conferir, e na dúvida a nota
+  fica como "sem XML".
+- **"Corrigir o que é seguro" gravava o imposto do fornecedor na compra.** O
+  PIS/COFINS do XML, o ICMS de item sem crédito (uso e consumo, ST) e o CFOP
+  da correlação deixaram de ser correção automática: aparecem para a pessoa
+  decidir. Continuam automáticos o valor e o desconto do item, e o ICMS, a ST
+  e o IPI de que o item já se credita.
+- **Recalcular o bloco M:** o crédito de períodos anteriores
+  (`VL_TOT_CRED_DESC_ANT`) não era descontado da contribuição; e, sem
+  nenhuma entrada com crédito, o M100/M105 antigo continuava no arquivo.
+- **Recalcular o bloco M gravava apuração parcial** com regime misto
+  (COD_INC_TRIB 3), receita tributada fora do C100 (A170, D201, F100…) ou
+  ajustes no M210/M610 (M215, M220…, que sumiam). Agora recusa com o motivo e
+  não altera nada. A geração pelos XMLs aponta o caso em vez de gravar.
+- **Gerar o SPED pelos XMLs punha como venda a nota de entrada emitida pela
+  própria empresa** (`tpNF` 0: devolução do cliente, compra de produtor). Ela
+  entra agora como entrada, com o ICMS no crédito.
+
 ## [1.1.0-dev.53] — 2026-12-22
 
 ### Adicionado

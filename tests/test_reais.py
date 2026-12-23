@@ -31,7 +31,7 @@ import unittest
 from sped_tables.dominio import diagnostico
 from sped_tables.dominio import revisao
 from sped_tables.dominio import validacao
-from sped_tables.dominio.sped_model import SpedDocument
+from sped_tables.dominio.sped_model import ApuracaoRecusada, SpedDocument
 from tests.fabrica import PastaTemporaria
 
 VARIAVEL = "SPED_TABLES_ARQUIVOS_REAIS"
@@ -95,7 +95,14 @@ class TestArquivosReais(unittest.TestCase):
             if doc.layout != "CONTRIB":
                 continue
             with self.subTest(arquivo=_chave(caminho)):
-                doc.recalcular_bloco_m()
+                antes = doc.gerar_texto()
+                try:
+                    doc.recalcular_bloco_m()
+                except ApuracaoRecusada:
+                    # regime misto, ajuste ou receita fora do C100: recusa
+                    # sem mexer em nada
+                    self.assertEqual(doc.gerar_texto(), antes)
+                    continue
                 uma = doc.gerar_texto()
                 doc.recalcular_bloco_m()
                 self.assertEqual(doc.gerar_texto(), uma)
@@ -125,7 +132,10 @@ class TestArquivosReais(unittest.TestCase):
                     if doc.layout == "ICMS":
                         doc.consolidar_c190_em_massa()
                     else:
-                        doc.recalcular_bloco_m()
+                        try:
+                            doc.recalcular_bloco_m()
+                        except ApuracaoRecusada:
+                            pass
 
                 corrigir()
                 uma = doc.gerar_texto()

@@ -19,15 +19,19 @@ O lado e a segurança saem das tabelas deste módulo, não de adivinhação:
 * **sem XML** — nota do arquivo sem XML no lote (pode ser o lote
   incompleto, não erro).
 
-"Segura" é exatamente o que a correção de hoje aplica sem pedir decisão:
-valores, bases, alíquotas e impostos do item, o CFOP quando a correlação
-aponta um só, as datas e a redução de base. CST nunca.
+"Segura" é o que o XML decide sozinho: as datas, a redução de base, os
+valores da nota que a própria empresa emitiu e, na compra, a mercadoria
+(valor e desconto do item). O imposto da compra é do **comprador**: o ICMS, a
+ST e o IPI do XML só são seguros quando o item já se credita deles
+(`_imposto_da_compra_seguro`), e o PIS/COFINS nunca é — a alíquota do crédito
+é a do regime da empresa, não a do fornecedor. CST e CFOP nunca.
 """
 
 from dataclasses import dataclass, field
 
 from sped_tables.dominio import conferencia
 from sped_tables.dominio import rotinas
+from sped_tables.dominio import vinculo_xml
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.dominio.sped_model import (EntradaInvalida, SpedDocument,
                                            _fmt_aliq, _fmt_val, _to_num)
@@ -152,6 +156,32 @@ def _no_periodo(doc, nfe):
     return ini <= emissao <= fim
 
 
+# o valor da mercadoria é o mesmo nos dois lados da nota
+_MERCADORIA = ("VL_ITEM", "VL_DESC")
+# os impostos da compra que o XML pode acertar, por grupo que anda junto
+_IMPOSTOS_DA_COMPRA = (("VL_BC_ICMS", "VL_ICMS"),
+                       ("VL_BC_ICMS_ST", "VL_ICMS_ST"),
+                       ("VL_IPI",))
+_NO_XML = {"VL_BC_ICMS": "icms_vbc", "VL_ICMS": "icms_vicms",
+           "VL_BC_ICMS_ST": "icms_vbcst", "VL_ICMS_ST": "icms_vicmsst",
+           "VL_IPI": "vipi"}
+
+
+def _imposto_da_compra_seguro(doc, c170, item, campo):
+    """O XML do fornecedor decide este imposto na compra? Só quando o item
+    **já se credita** dele no arquivo e o XML o destaca: zero no arquivo é
+    entrada sem crédito (uso e consumo, ST), e zero no XML com crédito no
+    arquivo é decisão de quem escritura (fornecedor do Simples)."""
+    grupo = next((g for g in _IMPOSTOS_DA_COMPRA if campo in g), None)
+    if grupo is None or c170 is None or item is None:
+        return False
+    if "VL_ICMS" in grupo and doc.situacao_icms(
+            c170.valor(doc._ix("C170", "CST_ICMS"))) == "sem_debito":
+        return False
+    return all(_to_num(c170.valor(doc._ix("C170", c))) > 0
+               and (getattr(item, _NO_XML[c]) or 0) > 0 for c in grupo)
+
+
 def _itens(doc, nfes, correlacoes):
     """Notas e itens: a conferência de itens nas entradas e nas saídas, no
     tributo do leiaute aberto. Devolve `(notas, itens)`."""
@@ -160,10 +190,7 @@ def _itens(doc, nfes, correlacoes):
                  conferencia.COMPARACOES_POR_TRIBUTO[tributo]}
     notas, itens = [], []
     vistos_c100 = set()
-    # a divergência de documento não traz o C100: casa pelo número
-    ix = [doc._ix("C100", c) for c in ("COD_MOD", "SER", "NUM_DOC")]
-    c100_por_num = {tuple(xf.norm(r.valor(i)) for i in ix): r
-                    for r in doc.registros if r.reg == "C100"}
+    c170_por_uid = {r.uid: r for r in doc.registros if r.reg == "C170"}
     # o XML sem nota é o que nenhuma das duas conferências casou: cada uma
     # só procura no seu movimento, e a compra é "sem C100" nas saídas
     sem_c100 = None
@@ -171,25 +198,35 @@ def _itens(doc, nfes, correlacoes):
         r = conferencia.conferir_itens_xml(
             doc, nfes, movimento=mov, tributo=tributo,
             correlacoes_cfop=correlacoes, avisar_cfop_sem_regra=False)
+        c100_da_nfe = {id(n): c for n, c in r["pares"]}
+        item_do_xml = {(c.uid, xf.norm(it.nitem)): it
+                       for n, c in r["pares"] for it in n.itens}
         for d in r["divergencias"]:
             nota = _nota(d.mod, d.serie, d.nnf)
             if d.escopo != "item":
-                c100 = c100_por_num.get(tuple(xf.norm(x) for x in
-                                              (d.mod, d.serie, d.nnf)))
                 notas.append(Diferenca(
                     NOTAS, nota, "", d.campo, _txt(d.valor_xml),
                     _txt(d.valor_sped), NO_ARQUIVO,
                     d.obs or "O total da nota no arquivo não é o do XML.",
-                    "", False, d.uid if d.uid is not None else
-                    (c100.uid if c100 is not None else None), d))
+                    "", False, d.uid, d))
                 continue
             sugestao = _sugestao_item(d)
-            if d.campo in numericos and sugestao:
+            c170 = c170_por_uid.get(d.uid)
+            if d.campo in numericos and sugestao and (
+                    mov == "saida" or d.campo in _MERCADORIA
+                    or _imposto_da_compra_seguro(
+                        doc, c170, item_do_xml.get(
+                            (c170.pai.uid, xf.norm(d.nitem))), d.campo)):
                 lado, segura = NO_ARQUIVO, True
                 expl = "O valor do arquivo não é o do XML."
+            elif d.campo in numericos and sugestao:
+                lado, segura = A_CONFERIR, False
+                expl = ("O imposto do XML é o do fornecedor; o da entrada "
+                        "depende do crédito da sua empresa: confira.")
             elif d.campo == "CFOP" and sugestao:
-                lado, segura = A_CONFERIR, True
-                expl = "A correlação de CFOP aponta um só CFOP de entrada."
+                lado, segura = A_CONFERIR, False
+                expl = ("A correlação de CFOP aponta um só CFOP de entrada; "
+                        "confira se é o desta compra.")
             else:
                 lado, segura = A_CONFERIR, False
                 expl = ("CST e CFOP de entrada são escolha de quem "
@@ -202,8 +239,7 @@ def _itens(doc, nfes, correlacoes):
                 _txt(d.valor_sped), lado, expl, sugestao, segura, d.uid, d))
         for nfe, it in r["sem_c170"]:
             if mov == "saida" and doc.layout == "ICMS":
-                c100 = c100_por_num.get(tuple(xf.norm(x) for x in
-                                              (nfe.mod, nfe.serie, nfe.nnf)))
+                c100 = c100_da_nfe.get(id(nfe))
                 if c100 is not None and not any(
                         f.reg == "C170" for f in c100.filhos):
                     continue    # NF-e própria vai sem C170 no ICMS/IPI
@@ -283,8 +319,26 @@ _RESUMO_NFCE = {
 
 
 def _numero_c100(doc, c100):
+    """(modelo, série, número, chave): o número repete entre
+    estabelecimentos, a chave não."""
     return tuple(xf.norm(c100.valor(doc._ix("C100", c)))
-                 for c in ("COD_MOD", "SER", "NUM_DOC"))
+                 for c in ("COD_MOD", "SER", "NUM_DOC")) + (
+        (c100.valor(doc._ix("C100", "CHV_NFE")) or "").strip(),)
+
+
+def _das_notas(nfes, notas):
+    """Os XMLs que são de uma das `notas` (`_numero_c100`). A chave só decide
+    quando os dois lados a têm."""
+    chaves = {}
+    for *numero, chave in notas:
+        chaves.setdefault(tuple(numero), set()).add(chave)
+    fica = []
+    for n in nfes:
+        tem = chaves.get(xf.chave_doc(n))
+        chave = (n.chave or "").strip()
+        if tem and (not chave or "" in tem or chave in tem):
+            fica.append(n)
+    return fica
 
 
 def refazer_resumo_nfce(doc, nfes, notas=None):
@@ -292,10 +346,10 @@ def refazer_resumo_nfce(doc, nfes, notas=None):
     pelos itens dos XMLs: cria os itens provisórios, refaz o resumo com o
     mesmo cálculo dos botões e tira os provisórios — **também quando
     falha**, porque NFC-e com C170 é estrutura inválida. `notas` limita a
-    `{(modelo, série, número)}`. Devolve `{"documentos", "notas"}`."""
-    nfce = [n for n in nfes if xf.norm(n.mod) == "65" and (
-        notas is None or (xf.norm(n.mod), xf.norm(n.serie), xf.norm(n.nnf))
-        in notas)]
+    `{(modelo, série, número, chave)}`. Devolve `{"documentos", "notas"}`."""
+    nfce = [n for n in nfes if xf.norm(n.mod) == "65"]
+    if notas is not None:
+        nfce = _das_notas(nfce, notas)
     if not nfce or doc.layout not in _RESUMO_NFCE:
         return {"documentos": 0, "notas": []}
     try:
@@ -431,12 +485,8 @@ def comparar(doc, nfes, empresa, correlacoes=None, classificador=None):
     regime, avisos = _regime(doc, empresa, classificador)
     # o XML de outro mês que nenhuma nota do arquivo usa não conta: a pasta
     # da empresa costuma trazer o ano inteiro
-    ix = [doc._ix("C100", c) for c in ("COD_MOD", "SER", "NUM_DOC")]
-    numeros = {tuple(xf.norm(r.valor(i)) for i in ix)
-               for r in doc.registros if r.reg == "C100"}
-    fora = [n for n in nfes if not _no_periodo(doc, n) and
-            (xf.norm(n.mod), xf.norm(n.serie), xf.norm(n.nnf))
-            not in numeros]
+    fora = [n for n in vinculo_xml.sem_nota(nfes, vinculo_xml.casar(doc, nfes))
+            if not _no_periodo(doc, n)]
     if fora:
         avisos = list(avisos) + [
             "%d XML(s) emitido(s) fora do período e sem nota no arquivo "

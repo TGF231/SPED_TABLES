@@ -16,8 +16,8 @@ from sped_tables.dominio import empresas as emp_mod
 from sped_tables.dominio import referencias
 from sped_tables.dominio import rotinas
 from sped_tables.interface import tema
-from sped_tables.interface.comum import (calcular, definir_papel,
-                                         informar)
+from sped_tables.interface.comum import (arquivo_alterado, calcular,
+                                         definir_papel, informar, janela_de)
 from sped_tables.interface.aviso_embutido import Caixa
 
 
@@ -144,12 +144,7 @@ class DialogoItensNaoUsados(QDialog):
             return
 
         res = self.doc.remover_itens_0200([r for r, _c, _d in self.nao_usados])
-        jan = self.parent()
-        if jan is not None:
-            if hasattr(jan, "_marcar_alterado"):
-                jan._marcar_alterado()
-            if hasattr(jan, "_montar_abas"):
-                jan._montar_abas()
+        arquivo_alterado(self)
         informar(
             self, "Remover itens sem referência",
             "%d item(ns) removido(s) do 0200 — %d registro(s) ao todo, "
@@ -321,12 +316,7 @@ class DialogoCodCta(QDialog):
         if res.get("erro"):
             Caixa.critical(self, "Conta contábil", res["erro"])
             return
-        jan = self.parent()
-        if jan is not None:
-            if hasattr(jan, "_marcar_alterado"):
-                jan._marcar_alterado()
-            if hasattr(jan, "_montar_abas"):
-                jan._montar_abas()
+        arquivo_alterado(self)
         informar(
             self, "Conta contábil",
             "%d registro(s) %s preenchidos com a conta %s.%s"
@@ -608,8 +598,8 @@ class DialogoEmpresa(QDialog):
                          self.empresa, self._ocorrencias)
         if not ok:
             return
-        janela = self.parent()
-        if janela is not None and hasattr(janela, "_marcar_alterado"):
+        janela = janela_de(self)
+        if janela is not None:
             janela._marcar_alterado()
         informar(
             self, r.nome,
@@ -619,8 +609,8 @@ class DialogoEmpresa(QDialog):
 
     def _ir(self, row, _col):
         if 0 <= row < len(self._ocorrencias):
-            janela = self.parent()
-            if janela is not None and hasattr(janela, "ir_para_registro"):
+            janela = janela_de(self)
+            if janela is not None:
                 janela.ir_para_registro(self._ocorrencias[row].uid)
 
     def _exportar(self):

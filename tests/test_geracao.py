@@ -127,6 +127,36 @@ class TestEntrada(Base):
         self.assertFalse(any(r.reg == "C100" for r in res.doc.registros))
 
 
+class TestEntradaPropria(Base):
+    """A devolução do cliente com NF-e da própria empresa (`tpNF` 0) é
+    entrada: saía como venda, com o ICMS no débito."""
+
+    def test_vai_para_entradas_com_credito(self):
+        _grava(self.xmls, "devolucao.xml", nfe_xml(
+            itens=[{"cProd": "P1", "CFOP": "1202"}], nnf="77", tpnf="0",
+            emit=(CNPJ_TESTE, "EMPRESA TESTE LTDA"),
+            dest=("44555666000181", "CLIENTE TESTE"),
+            chave="31260811222333000181550010000000771000000770"))
+        res = self.gerar()
+        self.assertEqual(res.contagem["entradas"], 2)
+        self.assertEqual(res.contagem["saidas"], 0)
+        doc = self.reler(res)
+
+        def v(r, campo):
+            return r.valor(doc._ix(r.reg, campo))
+        c100 = next(r for r in doc.registros
+                    if r.reg == "C100" and v(r, "NUM_DOC") == "77")
+        self.assertEqual((v(c100, "IND_OPER"), v(c100, "IND_EMIT")),
+                         ("0", "0"))
+        part = {v(r, "COD_PART"): v(r, "CNPJ") for r in doc.registros
+                if r.reg == "0150"}
+        self.assertEqual(part[v(c100, "COD_PART")], "44555666000181")
+        self.assertEqual({f.reg for f in c100.filhos}, {"C190"})
+        e110 = next(r for r in doc.registros if r.reg == "E110")
+        self.assertEqual(_to_num(v(e110, "VL_TOT_DEBITOS")), 0)
+        self.assertAlmostEqual(_to_num(v(e110, "VL_TOT_CREDITOS")), 7.20)
+
+
 class TestLeiauteDoPeriodo(Base):
     """Período que nenhuma versão da base cobre: a geração segue na versão
     mais recente e **diz** isso, sem bloquear a gravação."""

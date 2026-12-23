@@ -22,7 +22,8 @@ import calendar
 from sped_tables.dominio import diagnostico, referencias
 from sped_tables.dominio import memoria_itens as mi
 from sped_tables.dominio.sped_layouts import CAMPOS_CONTRIB, CAMPOS_ICMS
-from sped_tables.dominio.sped_model import (SpedDocument, _fmt_aliq_pct,
+from sped_tables.dominio.sped_model import (EntradaInvalida, SpedDocument,
+                                            _fmt_aliq_pct,
                                             _fmt_qtd, _fmt_val, _to_num,
                                             so_digitos)
 
@@ -156,7 +157,10 @@ def classificar(lote, cnpj, periodo, res, regra_data=None, excluir=(),
         emit = so_digitos(n.emit.documento) if n.emit else ""
         dest = so_digitos(n.dest.documento) if n.dest else ""
         if emit == cnpj:
-            grupo, data = "saidas", _data(n.dhemi)
+            # tpNF 0: a empresa emitiu a nota da própria entrada (devolução
+            # do cliente, compra de produtor)
+            grupo = "entradas" if n.tpnf == "0" else "saidas"
+            data = _data(n.dhemi)
         elif dest == cnpj:
             grupo = "entradas"
             data = (_data(n.dhemi) if data_entrada == "emissao"
@@ -195,6 +199,12 @@ def classificar(lote, cnpj, periodo, res, regra_data=None, excluir=(),
             res.extemporaneos.add(c.chave)
         grupos[grupo].append(c)
     return grupos
+
+
+def _propria(nfe, cnpj):
+    """A nota foi emitida pela empresa? Vale também para a de entrada."""
+    return bool(nfe.emit) and so_digitos(nfe.emit.documento) == \
+        so_digitos(cnpj)
 
 
 def _cod_sit(doc, extemporaneos=()):
@@ -330,6 +340,40 @@ class _Itens:
                 ALIQ_ICMS=_fmt_aliq_pct(item.icms_aliq) or "0",
                 VL_ICMS=_fmt_val(item.icms_vicms or 0))
             campos.update(self._pis_cofins(esc, item, onde))
+        return campos
+
+    def entrada_propria(self, nfe, item):
+        """C170 (EFD Contribuições) da entrada que a própria empresa emitiu
+        — a devolução do cliente. O código, o CFOP e o CST da nota já são os
+        dela; o crédito é o que a nota diz, e a pessoa confere."""
+        onde = "NF própria %s/%s" % (nfe.serie, nfe.nnf)
+        self._atual = {}
+        self.saida(item)
+        campos = _item_proprio(item)
+        for trib, cst, vbc, aliq, valor in (
+                ("PIS", item.pis_cst, item.pis_vbc, item.pis_aliq,
+                 item.pis_vpis),
+                ("COFINS", item.cofins_cst, item.cofins_vbc,
+                 item.cofins_aliq, item.cofins_vcofins)):
+            cst = (cst or "").strip()
+            if not "50" <= cst <= "99":
+                self._apontar(
+                    "CST de %s que não é de entrada" % trib, onde,
+                    item.nitem,
+                    "%s: a nota de entrada emitida pela empresa traz o CST "
+                    "%s. Desmarque a nota e escriture-a à parte"
+                    % (item.xprod, cst or "em branco"), bloqueia=True)
+                cst = ""
+            credita = cst in CST_COM_CREDITO
+            campos.update({
+                "CST_" + trib: cst,
+                "VL_BC_" + trib: _fmt_val(vbc if credita else 0),
+                "ALIQ_" + trib: (_fmt_aliq_pct(aliq) or "0")
+                if credita else "0",
+                "VL_" + trib: _fmt_val(valor if credita else 0)})
+        self._apontar("entrada emitida pela empresa", onde, item.nitem,
+                      "%s (CFOP %s): CST e crédito de PIS/COFINS são os da "
+                      "nota — confira" % (item.xprod, item.cfop))
         return campos
 
     def _pis_cofins(self, esc, item, onde):
@@ -497,7 +541,8 @@ def gerar_icms(memoria, lote, periodo, saldo_credor_anterior=None,
         entrada = n in grupos["entradas"]
         oper = "0" if entrada else "1"
         sit = _cod_sit(n, res.extemporaneos)
-        base = dict(IND_OPER=oper, IND_EMIT="1" if entrada else "0",
+        propria = _propria(n, memoria["cnpj"])
+        base = dict(IND_OPER=oper, IND_EMIT="0" if propria else "1",
                     COD_MOD=n.mod, COD_SIT=sit, SER=n.serie or "",
                     NUM_DOC=n.nnf, CHV_NFE=n.chave)
         if sit in ("02", "04"):
@@ -515,7 +560,7 @@ def gerar_icms(memoria, lote, periodo, saldo_credor_anterior=None,
                        else data_doc)
             frete = n.vfrete
         c.reg("C100", **base,
-              COD_PART=part.codigo(n.emit) if entrada else (
+              COD_PART=part.codigo(n.emit) if not propria else (
                   part.codigo(n.dest) if n.dest and n.mod == "55" else ""),
               DT_DOC=data_doc,
               DT_E_S=data_es,
@@ -526,7 +571,7 @@ def gerar_icms(memoria, lote, periodo, saldo_credor_anterior=None,
               VL_OUT_DA=_fmt_val(n.voutro), VL_BC_ICMS="0", VL_ICMS="0",
               VL_BC_ICMS_ST="0", VL_ICMS_ST="0", VL_IPI="0")
         for k, it in enumerate(n.itens, 1):
-            if entrada:
+            if not propria:
                 campos = itens.entrada(n, it)
             else:
                 campos = _item_proprio(it)
@@ -890,7 +935,8 @@ def gerar_contrib(memoria, lote, periodo, correlacoes=None, excluir=(),
         entrada = n in grupos["entradas"]
         oper = "0" if entrada else "1"
         sit = _cod_sit(n, res.extemporaneos)
-        base = dict(IND_OPER=oper, IND_EMIT="1" if entrada else "0",
+        propria = _propria(n, memoria["cnpj"])
+        base = dict(IND_OPER=oper, IND_EMIT="0" if propria else "1",
                     COD_MOD=n.mod, COD_SIT=sit, SER=n.serie or "",
                     NUM_DOC=n.nnf, CHV_NFE=n.chave)
         if sit in ("02", "04"):
@@ -914,7 +960,8 @@ def gerar_contrib(memoria, lote, periodo, correlacoes=None, excluir=(),
             "VL_ABAT_NT", "VL_BC_ICMS_ST", "VL_ICMS_ST", "VL_IPI",
             "VL_PIS_ST", "VL_COFINS_ST")}
         c.reg("C100", **base, **zeros,
-              COD_PART=part.codigo(n.emit) if entrada else "",
+              COD_PART=(part.codigo(n.emit) if not propria else
+                        part.codigo(n.dest) if entrada and n.dest else ""),
               DT_DOC=data_doc, DT_E_S=data_es, VL_DOC=_fmt_val(n.vnf),
               IND_PGTO=pad.get("IND_PGTO", "2"), VL_DESC=_fmt_val(n.vdesc),
               VL_MERC=_fmt_val(n.vprod), IND_FRT=pad.get("IND_FRT", "9"),
@@ -925,7 +972,8 @@ def gerar_contrib(memoria, lote, periodo, correlacoes=None, excluir=(),
         if entrada:
             for k, it in enumerate(n.itens, 1):
                 c.reg("C170", NUM_ITEM=str(it.nitem or k),
-                      **itens.entrada(n, it))
+                      **(itens.entrada_propria(n, it) if propria
+                         else itens.entrada(n, it)))
         else:
             xml_nfce[n.chave] = n
             for it in n.itens:
@@ -988,7 +1036,11 @@ def gerar_contrib(memoria, lote, periodo, correlacoes=None, excluir=(),
         if nfe is not None:
             doc.consolidar_c175_de_itens(c100, nfe.itens)
     _aliquota_do_regime(doc, memoria, res)
-    doc.recalcular_bloco_m()
+    try:
+        doc.recalcular_bloco_m()
+    except EntradaInvalida as exc:
+        res.apontar("bloco M não apurado", "M200", "",
+                    "%s O arquivo sai com o M200 e o M600 zerados." % exc)
     _codigos_de_receita(doc, modelos)
     _receitas_sem_contribuicao(doc, list(xml_nfce.values()), memoria, res)
     res.doc = SpedDocument.de_texto(doc.gerar_texto())

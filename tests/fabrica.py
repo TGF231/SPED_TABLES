@@ -269,7 +269,7 @@ def nfe_xml(itens=None, nnf="123", serie="1", mod="55", cfop="5102",
             chave="31260811444777000161550010000001231000001238",
             emit=("11444777000161", "FORNECEDOR TESTE"),
             dest=(CNPJ_TESTE, "EMPRESA TESTE LTDA"),
-            dhemi="2026-08-05T10:00:00-03:00"):
+            dhemi="2026-08-05T10:00:00-03:00", tpnf="1"):
     """XML mínimo de uma NF-e, casando com a nota de `icms_basico`.
 
     Só os grupos que o parser (`xml_fiscal.ler_nfe`) lê. `itens` é uma lista
@@ -312,9 +312,9 @@ def nfe_xml(itens=None, nnf="123", serie="1", mod="55", cfop="5102",
         '<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe>'
         '<infNFe Id="NFe%s">'
         "<ide><mod>%s</mod><serie>%s</serie><nNF>%s</nNF>"
-        "<dhEmi>%s</dhEmi><tpNF>1</tpNF></ide>%s%s%s"
+        "<dhEmi>%s</dhEmi><tpNF>%s</tpNF></ide>%s%s%s"
         "<total><ICMSTot><vProd>%.2f</vProd><vNF>%.2f</vNF></ICMSTot>"
         "</total></infNFe></NFe></nfeProc>"
-        % (chave, mod, serie, nnf, dhemi, _parte_xml("emit", *emit),
+        % (chave, mod, serie, nnf, dhemi, tpnf, _parte_xml("emit", *emit),
            _parte_xml("dest", *dest) if dest else "", "".join(dets), total,
            total))

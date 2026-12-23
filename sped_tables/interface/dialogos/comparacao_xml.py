@@ -264,7 +264,8 @@ class DialogoComparacaoXml(QDialog):
         if Caixa.question(
                 self, TITULO,
                 "Corrigir de uma vez o que tem uma resposta só:\n\n%s\n\n"
-                "CST e CFOP sem correlação única ficam para você decidir."
+                "CST, CFOP e o imposto das compras que depende do crédito da "
+                "sua empresa ficam para você decidir."
                 % contagem) != Caixa.StandardButton.Yes:
             return
         mexeu = any(d.campo == "COD_SIT" for d in seguras)

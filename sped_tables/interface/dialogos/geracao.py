@@ -624,14 +624,7 @@ class DialogoGerarDeXml(QDialog):
         caixa.addButton("Continuar aqui", Caixa.ButtonRole.RejectRole)
         caixa.exec()
         if caixa.clickedButton() is abrir:
-            # abre já, na janela principal: esta continua aberta ao lado
-            # para gerar o outro leiaute (até a 1.1.0-dev.11 o arquivo só
-            # abria depois de fechar a geração)
-            jan = self.parent()
-            if jan is not None and hasattr(jan, "abrir_caminho"):
-                jan.abrir_caminho(caminho)
-                jan.raise_()
-                jan.activateWindow()
-            else:
-                self.abrir_depois = caminho
+            # quem abre é a janela, no `accepted`: abrir daqui fecharia esta
+            # ferramenta no meio do próprio clique
+            self.abrir_depois = caminho
             self.accept()

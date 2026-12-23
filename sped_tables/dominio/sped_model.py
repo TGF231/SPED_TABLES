@@ -340,6 +340,11 @@ class ItensSemCadastro(EntradaInvalida):
                "\n… e mais %d." % mais if mais > 0 else ""))
 
 
+class ApuracaoRecusada(EntradaInvalida):
+    """A apuração não sai só dos documentos que o programa soma: refazê-la
+    gravaria um valor parcial com cara de certo. Nada foi alterado."""
+
+
 # Número numa célula de planilha, como texto: brasileiro (1.234,56 / 12,5)
 # ou com ponto decimal (12.5). Número nativo do Excel dispensa a regra.
 RE_NUM_PLANILHA = re.compile(
@@ -2244,7 +2249,7 @@ class SpedDocument:
     # NFC-e (modelo 65): C170 "fictício" para validar/corrigir o C175 por item
     # -------------------------------------------------------------------
     def gerar_c170_ficticios_65(self, nfes):
-        """Para cada C100 modelo 65 casado com um XML (por série + número),
+        """Para cada C100 modelo 65 casado com um XML (`vinculo_xml`),
         cria registros **C170 fictícios** — um por item do XML — com COD_ITEM,
         valor, CFOP, ICMS e PIS/COFINS. O modelo 65 é escriturado consolidado
         (sem C170), e esses C170 são um andaime para corrigir por item:
@@ -2264,7 +2269,8 @@ class SpedDocument:
         quantos itens vieram com CSOSN (emitente do Simples) no lugar do CST.
         """
         from sped_tables.dominio import xml_fiscal as xf
-        idx_xml = xf.indexar(nfes, xf.chave_doc)
+        from sped_tables.dominio import vinculo_xml
+        casados = vinculo_xml.casar(self, nfes)
         i_mod = self._ix("C100", "COD_MOD")
         i_ser = self._ix("C100", "SER")
         i_num = self._ix("C100", "NUM_DOC")
@@ -2292,11 +2298,11 @@ class SpedDocument:
                 continue
             chave = (xf.norm(c100.valor(i_mod)), xf.norm(c100.valor(i_ser)),
                      xf.norm(c100.valor(i_num)))
-            achados = idx_xml.get(chave)
-            if not achados:
+            nfe = casados.get(id(c100))
+            if nfe is None:
                 sem_xml.append(chave)
                 continue
-            alvos.append((c100, achados[0]))
+            alvos.append((c100, nfe))
         with self.lote():
             for c100, nfe in alvos:
                 itens_doc, csosn_doc = self._ficticios_do_documento(
@@ -3787,9 +3793,15 @@ class SpedDocument:
     # Registros que também carregam receita, fora dos documentos do bloco C.
     # A conferência do bloco M não os soma; quando existem, ela se declara
     # PARCIAL em vez de acusar diferença que o arquivo não tem.
-    RECEITA_FORA_DO_BLOCO_C = ("A170", "D201", "D205", "D300", "D350", "D601",
-                               "F100", "F200", "F500", "F510", "F525", "F550",
-                               "F560")
+    RECEITA_FORA_DO_BLOCO_C = ("A170", "C181", "C185", "C381", "C385", "C481",
+                               "C485", "C491", "C495", "C601", "C605", "C870",
+                               "C880", "D201", "D205", "D300", "D350", "D601",
+                               "D605", "F100", "F200", "F500", "F510", "F525",
+                               "F550", "F560", "I100")
+    # O que o contribuinte lança no M210/M610 e não está em documento nenhum:
+    # os filhos e os campos de ajuste e de diferimento.
+    AJUSTES_DA_CONTRIBUICAO = ("M211", "M215", "M220", "M225", "M230",
+                               "M611", "M615", "M620", "M625", "M630")
 
     def saidas_c100(self):
         """Documentos do C100 de saída (IND_OPER = 1)."""
@@ -3848,6 +3860,57 @@ class SpedDocument:
         """
         tipos = {r.reg for r in self.registros}
         return sorted(t for t in self.RECEITA_FORA_DO_BLOCO_C if t in tipos)
+
+    def _receita_tributada_fora_do_c100(self):
+        """Os registros de receita **tributada** que o recálculo do M210/M610
+        não soma. O A170 e o F100 de compra são crédito, não receita, e a
+        receita sem contribuição não entra no M210."""
+        fora = set()
+        for r in self.registros:
+            if r.reg not in self.RECEITA_FORA_DO_BLOCO_C:
+                continue
+            dono = r.pai if r.reg == "A170" else r
+            if r.reg in ("A170", "F100") and dono is not None:
+                i = self._ix(dono.reg, "IND_OPER")
+                if i is not None and (dono.valor(i) or "").strip() == "0":
+                    continue
+            ix = [i for i in (self._ix(r.reg, c) for c in (
+                "VL_BC_PIS", "VL_PIS", "VL_BC_COFINS", "VL_COFINS"))
+                if i is not None]
+            if not ix or any(_to_num(r.valor(i)) for i in ix):
+                fora.add(r.reg)
+        return sorted(fora)
+
+    def motivo_para_nao_apurar_m(self):
+        """Por que refazer o M200/M600 gravaria uma apuração errada, ou ""
+        quando os documentos do bloco C bastam."""
+        i = self._ix("0110", "COD_INC_TRIB")
+        if any(r.reg == "0110" and (r.valor(i) or "").strip() == "3"
+               for r in self.registros):
+            return ("a empresa apura nos dois regimes (COD_INC_TRIB 3 no "
+                    "0110), e a divisão da receita entre o cumulativo e o "
+                    "não-cumulativo é do contribuinte")
+        fora = self._receita_tributada_fora_do_c100()
+        if fora:
+            return ("há receita tributada fora das notas do C100 (%s), que "
+                    "este cálculo não soma" % ", ".join(fora))
+        ajustes = {r.reg for r in self.registros
+                   if r.reg in self.AJUSTES_DA_CONTRIBUICAO}
+        for r in self.registros:
+            if r.reg not in ("M210", "M610"):
+                continue
+            trib = "PIS" if r.reg == "M210" else "COFINS"
+            for campo in ("VL_AJUS_ACRES_BC_" + trib,
+                          "VL_AJUS_REDUC_BC_" + trib, "VL_AJUS_ACRES",
+                          "VL_AJUS_REDUC", "VL_CONT_DIFER",
+                          "VL_CONT_DIFER_ANT"):
+                i = self._ix(r.reg, campo)
+                if i is not None and _to_num(r.valor(i)):
+                    ajustes.add("%s de %s" % (campo, r.reg))
+        if ajustes:
+            return ("a contribuição tem ajustes lançados pelo contribuinte "
+                    "(%s), que se perderiam" % ", ".join(sorted(ajustes)))
+        return ""
 
     # Alíquota básica do regime não-cumulativo, por tributo. Só ela é
     # "alíquota básica" (tipo de crédito 01); qualquer outra é diferenciada.
@@ -3972,6 +4035,11 @@ class SpedDocument:
                      if r.reg == ("M200" if tributo == "PIS" else "M600")),
                     None)
         if m001 is None or not grupos:
+            if not grupos:
+                # nenhuma entrada dá mais crédito: o M100/M105 antigo é
+                # registro que "não deverá existir"
+                for r in antigos:
+                    self.remover_registro(r)
             return {"descontado": 0.0, "disponivel": 0.0, "grupos": 0,
                     "ignorados": ignorados, "sem_credito": not grupos}
         # A âncora é o registro que **precede** o primeiro M100/M500 — não o
@@ -4195,9 +4263,15 @@ class SpedDocument:
         O REGIME (registro 0110, COD_INC_TRIB) é respeitado:
           * cumulativo (2)  -> a contribuição vai para os campos CUM e os
             registros de crédito M100/M105/M500/M505 NÃO são usados nem criados;
-          * não-cumulativo (1) ou ambos (3) -> contribuição nos campos NC; os
-            créditos já existentes (M100/M500) são preservados e apenas
-            descontados no M200/M600 (este método não recalcula créditos).
+          * não-cumulativo (1) -> contribuição nos campos NC, com o crédito
+            do período refeito das entradas; quando não dá para refazê-lo, o
+            que existe é preservado e apenas descontado. O crédito de
+            períodos anteriores (VL_TOT_CRED_DESC_ANT) é do contribuinte:
+            não muda, e é descontado antes do crédito do período.
+
+        Regime misto, receita tributada fora do C100 e ajustes no M210/M610
+        não saem das notas: levanta `ApuracaoRecusada` **sem alterar nada**
+        (`motivo_para_nao_apurar_m`).
 
         `naturezas` ({CFOP: NAT_BC_CRED}) é a tabela 4.3.7 do PVA. Sem ela,
         é pedida à porta `referencias`; os testes a passam pronta.
@@ -4210,6 +4284,11 @@ class SpedDocument:
         # reescreve o M: todos precisam de números de verdade
         self._exigir_numeros([r for r in self.registros
                               if r.bloco in ("A", "C", "D", "F", "M")])
+        recusa = self.motivo_para_nao_apurar_m()
+        if recusa:
+            raise ApuracaoRecusada(
+                "O bloco M não foi recalculado: %s. Nada foi alterado; faça "
+                "a apuração no sistema de origem ou no próprio PVA." % recusa)
         r0110 = [r for r in self.registros if r.reg == "0110"]
         cod_inc = "1"
         if r0110:
@@ -4284,8 +4363,12 @@ class SpedDocument:
             # o crédito é refeito antes da consolidação: o desconto do M200
             # é limitado pelo débito do período, que só agora se conhece
             cred = _to_num(cons.valor(2))           # VL_TOT_CRED_DESC (mantido)
+            # o crédito de períodos anteriores (detalhado no 1100/1500) sai
+            # primeiro: os dois somados não passam da contribuição do período
+            cred_ant = 0.0 if cumulativo else _to_num(cons.valor(3))
             if naturezas:
-                info = self._refazer_creditos(tributo, total_apur, naturezas)
+                info = self._refazer_creditos(
+                    tributo, max(total_apur - cred_ant, 0.0), naturezas)
                 cred = info["descontado"]
                 resumo.setdefault("creditos", {})[tributo] = info
             ret_nc = _to_num(cons.valor(5))
@@ -4299,7 +4382,13 @@ class SpedDocument:
             else:
                 nc_per = total_apur
                 cum_per = 0.0
-            nc_dev = max(nc_per - cred, 0.0)
+            nc_dev = max(nc_per - cred - cred_ant, 0.0)
+            if cred + cred_ant - nc_per > 0.005:
+                resumo.setdefault("avisos", []).append(
+                    "%s: o crédito descontado no %s (%s) passa da "
+                    "contribuição do período (%s) — ajuste o desconto"
+                    % (tributo, reg_cons, _fmt_val(cred + cred_ant),
+                       _fmt_val(nc_per)))
             nc_rec = max(nc_dev - ret_nc - ded_nc, 0.0)
             cum_rec = max(cum_per - ret_cum - ded_cum, 0.0)
             def z(v):
@@ -4327,9 +4416,7 @@ class SpedDocument:
         if motivo:
             resumo["creditos_motivo"] = motivo
         self.atualizar_bloco9_inplace()
-        resumo["regime"] = ("cumulativo" if cumulativo
-                            else "não-cumulativo" if cod_inc == "1"
-                            else "ambos")
+        resumo["regime"] = "cumulativo" if cumulativo else "não-cumulativo"
         return resumo
 
     def _acompanhar_codigos_receita(self, reg, a_recolher, resumo, tributo):

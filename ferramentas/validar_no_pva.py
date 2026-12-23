@@ -41,7 +41,8 @@ from sped_tables.dominio import empresas as emp_mod  # noqa: E402
 from sped_tables.dominio import diagnostico, rotinas, validacao  # noqa: E402
 from sped_tables.dominio import referencias  # noqa: E402
 from sped_tables.dominio.sped_model import (  # noqa: E402
-    TIPOS_ITEM_0200, SpedDocument, _fmt_aliq, _fmt_val, _to_num)
+    TIPOS_ITEM_0200, EntradaInvalida, SpedDocument, _fmt_aliq, _fmt_val,
+    _to_num)
 from sped_tables.infra import config, pva  # noqa: E402
 
 if sys.platform == "win32":
@@ -98,6 +99,16 @@ def _empresa_do_arquivo(doc):
     return emp
 
 
+def _apurar(doc):
+    """O bloco M, quando dá para refazê-lo; a recusa (regime misto, ajuste,
+    receita fora do C100) deixa a apuração do arquivo como está."""
+    try:
+        return doc.recalcular_bloco_m()
+    except EntradaInvalida as exc:
+        print("   bloco M não refeito: %s" % exc)
+        return None
+
+
 def _rotinas(doc):
     emp = _empresa_do_arquivo(doc)
     n = 0
@@ -107,7 +118,7 @@ def _rotinas(doc):
         ocs, _erro = rotinas.executar(doc, emp, rot)
         if ocs:
             n += rot.corrigir(doc, emp, ocs)
-    doc.recalcular_bloco_m()
+    _apurar(doc)
     return n
 
 
@@ -117,7 +128,7 @@ def _cst_ncm(doc):
     ocs = rotinas.verificar_cst_ncm(doc, emp, classificador=clf,
                                     data_ref=doc.data_final())
     n = rotinas.corrigir_cst_ncm(doc, emp, ocs) if ocs else 0
-    doc.recalcular_bloco_m()
+    _apurar(doc)
     return n
 
 
@@ -130,7 +141,7 @@ def _aliquotas(doc):
         return 0
     r = doc.trocar_aliquotas_pis_cofins(aliq_pis=pis, aliq_cofins=cof,
                                         de_pis=pis, de_cofins=cof)
-    doc.recalcular_bloco_m()
+    _apurar(doc)
     return r.get("itens", 0)
 
 
@@ -231,7 +242,7 @@ FLUXOS = [
     ("icms_itens", lambda d: d.recalcular_icms_itens(
         refazer_c190=True)["alterados"], ("ICMS",)),
     ("inventario", _inventario, ("ICMS",)),
-    ("bloco_m", lambda d: bool(d.recalcular_bloco_m()), ("CONTRIB",)),
+    ("bloco_m", lambda d: bool(_apurar(d)), ("CONTRIB",)),
     ("aliquotas", _aliquotas, ("CONTRIB",)),
     ("rotinas", _rotinas, ("CONTRIB",)),
     ("cst_ncm", _cst_ncm, ("CONTRIB",)),
@@ -309,7 +320,7 @@ def _injetar_credito_indevido(doc):
                                                          2)))
         n += 1
     if n:
-        doc.recalcular_bloco_m()
+        _apurar(doc)
     return n
 
 

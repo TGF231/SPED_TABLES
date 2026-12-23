@@ -13,7 +13,8 @@ from sped_tables.interface.comum import exportar_csv
 from sped_tables.interface import tema
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import _br, calcular
-from sped_tables.interface.comum import abrir_janela, informar
+from sped_tables.interface.comum import (abrir_janela, arquivo_alterado,
+                                         informar, janela_de)
 from sped_tables.interface.aviso_embutido import Caixa
 
 
@@ -509,7 +510,7 @@ class DialogoImportarInventario(QDialog):
         from sped_tables.aplicacao import erp as caso
         from sped_tables.interface.dialogos.erp import (escolher_conexao,
                                                         no_banco)
-        modo = getattr(self.parent(), "modo", None)
+        modo = getattr(janela_de(self), "modo", None)
         if modo is not None and not modo.tem_erp:
             return linhas           # o Quick Support não fala com o ERP
         codigos = self.doc.codigos_0200()
@@ -638,12 +639,7 @@ class DialogoImportarInventario(QDialog):
         if res.get("erro"):
             Caixa.critical(self, "Importar inventário", res["erro"])
             return
-        jan = self.parent()
-        if jan is not None:
-            if hasattr(jan, "_marcar_alterado"):
-                jan._marcar_alterado()
-            if hasattr(jan, "_montar_abas"):
-                jan._montar_abas()
+        arquivo_alterado(self)
         extra = ""
         if res.get("atualizados_0200"):
             por_campo = ", ".join(

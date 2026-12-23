@@ -105,8 +105,9 @@ trocar de pasta, *Trocar XMLs…* na tela da comparação com os XMLs.
 período uma vez e mostra, em seções (Notas, Itens, Resumo de ICMS, Datas, Redução de base, Regime da empresa), tudo o
 que o arquivo tem de diferente deles: de que lado está o erro e o que fazer.
 *Corrigir o que é seguro* aplica, nesta ordem, datas, valores dos itens e
-redução de base — o que o XML decide sozinho; CST e CFOP de entrada, que
-são escolha de quem escritura, ficam para *Corrigir selecionadas*, e
+redução de base — o que o XML decide sozinho. CST e CFOP de entrada, o
+PIS/COFINS das compras e o ICMS de compra sem crédito dependem de quem
+escritura e ficam para *Corrigir selecionadas*, e
 *Refazer pelo XML* refaz as notas de compra escolhidas. Ela substitui as
 seis ferramentas de XML anteriores; as seções abaixo descrevem o que cada
 parte confere. No Quick não há ERP: os XMLs vêm só de pasta.
@@ -900,6 +901,14 @@ Quando a divisão do crédito não sai dos documentos, ele **não mexe** e diz o
 motivo: incidência não exclusivamente não-cumulativa, ajustes de crédito
 (M110/M115/M510/M515), crédito fora do bloco C (D101, F100…) ou tabela da base
 ausente.
+
+O crédito de **períodos anteriores** que o arquivo já desconta é mantido e
+entra na conta antes do crédito do período.
+
+O recálculo é **recusado, sem alterar nada**, quando a contribuição não sai só
+das notas do C100: empresa nos dois regimes (COD_INC_TRIB 3), receita
+tributada em outros registros (serviços no A170, transporte no D201, F100…)
+ou ajustes no M210/M610. A mensagem diz qual foi o motivo.
 
 O **regime** vem do **0110 (COD_INC_TRIB)**: no **cumulativo** a contribuição
 vai para os campos *CUM* (COD_CONT 51) e não há crédito — M100/M105/M500/M505

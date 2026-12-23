@@ -218,6 +218,47 @@ class TestTelaFerramentas(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def test_ferramenta_embutida_marca_o_arquivo_como_alterado(self):
+        """Embutida, a ferramenta é filha do painel, não da janela: quem
+        procurava a janela em `parent()` gravava sem marcar a alteração, e
+        fechar o arquivo perdia tudo sem perguntar."""
+        from PyQt6.QtWidgets import QDialog, QVBoxLayout
+        from sped_tables.interface.comum import (abrir_janela,
+                                                 arquivo_alterado, janela_de)
+        for modo in ("quick", "companion", "full"):
+            with self.subTest(modo=modo), PastaTemporaria() as p:
+                j = self._com_arquivo(modo, p, icms_basico)
+                t = j.tela_ferramentas
+                t.fechar_paineis()
+                dlg = QDialog(j)
+                QVBoxLayout(dlg)
+                abrir_janela(j, dlg)
+                _esperar()
+                self.assertIsNot(dlg.parent(), j)
+                self.assertIs(janela_de(dlg), j)
+                self.assertFalse(j.alterado)
+                arquivo_alterado(dlg)
+                _esperar()
+                self.assertTrue(j.alterado)
+                # refazer as abas não tira a pessoa da ferramenta
+                self.assertEqual(t.area_painel.count(), 1)
+                self.assertIs(t.paginas.currentWidget(), t.pag_ferramenta)
+                j.sessao.alterado = False
+                j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_nenhum_dialogo_procura_a_janela_no_parent(self):
+        import glob
+        from sped_tables.interface import dialogos
+        pasta = os.path.dirname(dialogos.__file__)
+        achados = []
+        for cam in glob.glob(os.path.join(pasta, "*.py")):
+            with open(cam, encoding="utf-8") as fh:
+                achados += ["%s:%d" % (os.path.basename(cam), n)
+                            for n, linha in enumerate(fh, 1)
+                            if "self.parent()" in linha]
+        self.assertEqual(achados, [], "use comum.janela_de(self)")
+
     def test_assistente_aparece_pelo_banner_e_pela_acao(self):
         from sped_tables.interface.telas.assistente import PainelAssistente
         with PastaTemporaria() as p:

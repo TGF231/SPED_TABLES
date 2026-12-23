@@ -14,8 +14,8 @@ from PyQt6.QtWidgets import (
 from sped_tables.dominio import diagnostico
 from sped_tables.dominio import validacao
 from sped_tables.interface import tema
-from sped_tables.interface.comum import (abrir_janela, campo, cartao,
-                                         informar, marcar_erro)
+from sped_tables.interface.comum import (abrir_janela, arquivo_alterado,
+                                         campo, cartao, informar, marcar_erro)
 from sped_tables.interface.fluxo import LeiauteFluxo
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.aviso_embutido import Caixa
@@ -248,12 +248,7 @@ class DialogoValidacao(QDialog):
         self._depois_de_gravar("Corrigir campos", res)
 
     def _depois_de_gravar(self, titulo, res):
-        jan = self.parent()
-        if jan is not None:
-            if hasattr(jan, "_marcar_alterado"):
-                jan._marcar_alterado()
-            if hasattr(jan, "_montar_abas"):
-                jan._montar_abas()
+        arquivo_alterado(self)
         # revalida: o que sobrou é o que precisa de decisão humana — e o
         # valor digitado que ainda não serve volta para a lista
         dom, _i = validacao.dominios_do_documento(self.doc)

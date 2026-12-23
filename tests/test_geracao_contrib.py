@@ -209,6 +209,46 @@ class TestContribuicoes(unittest.TestCase):
         self.assertAlmostEqual(_to_num(self.val(doc, "M605",
                                                 "VL_DEBITO")), 4.92)
 
+    def test_regime_misto_gera_e_aponta_o_bloco_m(self):
+        """O recálculo recusa o regime misto; a geração não pode cair."""
+        campos = self.memoria["modelos"]["CONTRIB"]["0110"]
+        reg = campos[0] if isinstance(campos[0], list) else campos
+        reg[1] = "3"
+        res, doc = self.gerar()
+        self.assertEqual(self.val(doc, "0110", "COD_INC_TRIB"), "3")
+        (a,) = [r for r in res.revisar if r["tipo"] == "bloco M não apurado"]
+        self.assertIn("dois regimes", a["detalhe"])
+        self.assertFalse(a["bloqueia"])
+        self.assertFalse(any(r.reg == "M210" for r in doc.registros))
+
+    def test_entrada_propria_fica_com_o_cst_da_nota(self):
+        """NF-e de entrada emitida pela empresa (`tpNF` 0): C170 de entrada,
+        nunca C175 de venda. CST de saída na nota bloqueia."""
+        def nota(cst):
+            return nfe_xml(
+                itens=[{"cProd": "P1", "CFOP": "1202",
+                        "pis": (cst, "10.00", "1.65", "0.17"),
+                        "cofins": (cst, "10.00", "7.60", "0.76")}],
+                nnf="77", tpnf="0", emit=(CNPJ_TESTE, "EMPRESA TESTE LTDA"),
+                dest=("44555666000181", "CLIENTE TESTE"),
+                chave="31260811222333000181550010000000771000000770")
+        self._grava("devolucao.xml", nota("50"))
+        res, doc = self.gerar()
+        self.assertEqual(res.bloqueios, [])
+        c100 = next(r for r in doc.registros if r.reg == "C100"
+                    and self.val(doc, "C100", "NUM_DOC", r) == "77")
+        self.assertEqual((self.val(doc, "C100", "IND_OPER", c100),
+                          self.val(doc, "C100", "IND_EMIT", c100)),
+                         ("0", "0"))
+        self.assertEqual([f.reg for f in c100.filhos], ["C170"])
+        self.assertEqual(self.val(doc, "C170", "CST_PIS", c100.filhos[0]),
+                         "50")
+        self.assertIn("entrada emitida pela empresa",
+                      {r["tipo"] for r in res.revisar})
+        self._grava("devolucao.xml", nota("01"))
+        res, _doc = self.gerar()
+        self.assertEqual(len(res.bloqueios), 2)
+
     def test_entrada_pela_memoria_e_largura_do_entregue(self):
         _res, doc = self.gerar()
         c170 = next(r for r in doc.registros if r.reg == "C170")

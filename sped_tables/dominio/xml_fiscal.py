@@ -635,13 +635,9 @@ def ler_pasta(pasta, ler=ler_arquivos):
 
 # --------------------------------------------------- chaves e vínculo genérico
 def chave_doc(nfe):
-    """Chave de vínculo no nível do documento: (mod, série, nNF)."""
+    """O número do documento: (mod, série, nNF). Sozinho **não** identifica
+    a nota — repete entre emitentes; quem casa é `vinculo_xml.casar`."""
     return (norm(nfe.mod), norm(nfe.serie), norm(nfe.nnf))
-
-
-def chave_item(nfe, item):
-    """Chave de vínculo no nível do item: (mod, série, nNF, nItem)."""
-    return (norm(nfe.mod), norm(nfe.serie), norm(nfe.nnf), norm(item.nitem))
 
 
 def indexar(itens, fn_chave):

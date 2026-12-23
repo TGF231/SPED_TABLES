@@ -6,7 +6,8 @@ Conferência de **entradas modelo 55** (NF-e de compra): compara cada item do
 XML do fornecedor com o registro **C170** correspondente do SPED.
 
 O vínculo usa o motor genérico `xml_fiscal.vincular`, casando **item XML ↔ C170**
-pela chave **(mod, série, nNF, nItem)**. A ordem do item (nItem) é a chave porque
+pela **nota** (`vinculo_xml`: a chave de acesso ou, sem ela, o número com o
+emitente) e, dentro dela, pelo **nItem**. A ordem do item (nItem) é a chave porque
 o **código do produto muda** entre a saída do fornecedor e a entrada do
 comprador (cProd ≠ COD_ITEM) e o **CFOP também muda** (saída 5xxx → entrada
 1xxx/2xxx). Por isso esses campos não servem de chave.
@@ -22,6 +23,7 @@ campo por layout); não depende de PyQt.
 
 from sped_tables.dominio.sped_model import (_fmt_aliq, _fmt_val, _to_num,
                                             data_aaaammdd, so_digitos)
+from sped_tables.dominio import vinculo_xml
 from sped_tables.dominio import xml_fiscal as xf
 
 
@@ -400,8 +402,6 @@ def conferir_itens_xml(doc, nfes, movimento="entrada", tributo="ICMS",
         comparacoes = COMPARACOES_POR_TRIBUTO.get(tributo, COMPARACOES_ICMS)
 
     iC_mod = doc._ix("C100", "COD_MOD")
-    iC_ser = doc._ix("C100", "SER")
-    iC_num = doc._ix("C100", "NUM_DOC")
     iC_op = doc._ix("C100", "IND_OPER")
     iC_vdoc = doc._ix("C100", "VL_DOC")
     i170_item = doc._ix("C170", "NUM_ITEM")
@@ -425,46 +425,35 @@ def conferir_itens_xml(doc, nfes, movimento="entrada", tributo="ICMS",
                and (ind_oper is None
                     or (r.valor(iC_op) or "").strip() == ind_oper)]
 
-    def ch_doc_c100(r):
-        return (xf.norm(r.valor(iC_mod)), xf.norm(r.valor(iC_ser)),
-                xf.norm(r.valor(iC_num)))
-
-    pares_doc, docs_sem_c100, docs_sem_xml = xf.vincular(
-        nfes55, xf.chave_doc, c100_55, ch_doc_c100)
+    casados = vinculo_xml.casar(doc, nfes55, c100_55)
+    pares_doc = [(casados[id(r)], r) for r in c100_55 if id(r) in casados]
+    docs_sem_c100 = vinculo_xml.sem_nota(nfes55, casados)
+    docs_sem_xml = [r for r in c100_55 if id(r) not in casados]
 
     divergencias = []
-    for nfe, c100s in pares_doc:
-        c100 = c100s[0]
+    for nfe, c100 in pares_doc:
         vdoc = _to_num(c100.valor(iC_vdoc))
         if abs(vdoc - (nfe.vnf or 0.0)) > tol_doc:
             divergencias.append(Divergencia(
                 mod=nfe.mod, serie=nfe.serie, nnf=nfe.nnf, nitem=None,
-                escopo="documento", campo="VL_DOC x vNF",
+                uid=c100.uid, escopo="documento", campo="VL_DOC x vNF",
                 valor_xml=nfe.vnf, valor_sped=vdoc,
                 obs="total do documento difere"))
 
-    # --- nível item: item XML ↔ C170 por (mod, série, nNF, nItem) --------
+    # --- nível item: item XML ↔ C170 por nItem, dentro de cada nota ------
     # Confere apenas os itens das notas que casaram no nível de documento,
     # para que "itens sem XML" signifique item a mais dentro de uma nota
     # efetivamente conferida (e não nota inteira sem XML na pasta).
-    nfes_casadas = [nfe for nfe, _ in pares_doc]
-    c100_casados = {id(c100s[0]) for _, c100s in pares_doc}
-    itens_xml = [(nfe, it) for nfe in nfes_casadas for it in nfe.itens]
-    c170s = [r for r in doc.registros
-             if r.reg == "C170" and r.pai is not None
-             and id(r.pai) in c100_casados]
-
-    def ch_item_xml(par):
-        nfe, it = par
-        return xf.chave_item(nfe, it)
-
-    def ch_item_c170(r):
-        c = r.pai
-        return (xf.norm(c.valor(iC_mod)), xf.norm(c.valor(iC_ser)),
-                xf.norm(c.valor(iC_num)), xf.norm(r.valor(i170_item)))
-
-    pares, sem_c170, sem_xml = xf.vincular(
-        itens_xml, ch_item_xml, c170s, ch_item_c170)
+    pares, sem_c170, sem_xml = [], [], []
+    for nfe, c100 in pares_doc:
+        p, a_mais, a_menos = xf.vincular(
+            [(nfe, it) for it in nfe.itens],
+            lambda par: xf.norm(par[1].nitem),
+            [f for f in c100.filhos if f.reg == "C170"],
+            lambda r: xf.norm(r.valor(i170_item)))
+        pares += p
+        sem_c170 += a_mais
+        sem_xml += a_menos
 
     itens_conferidos = 0
     csosn = 0                 # itens de fornecedor do Simples, não comparáveis
@@ -562,6 +551,7 @@ def conferir_itens_xml(doc, nfes, movimento="entrada", tributo="ICMS",
         "divergencias": divergencias,
         "sem_c170": sem_c170,   # [(nfe, item)]
         "sem_xml": sem_xml,     # [c170]
+        "pares": pares_doc,     # [(nfe, c100)]
         "docs_sem_c100": docs_sem_c100,  # [nfe]
         "docs_sem_xml": docs_sem_xml,    # [c100]
     }
@@ -607,7 +597,7 @@ def conferir_c190_com_xml(doc, nfes, tol=0.01, ignorar=()):
     i_ser = doc._ix("C100", "SER")
     i_num100 = doc._ix("C100", "NUM_DOC")
 
-    idx_xml = xf.indexar(nfes, xf.chave_doc)
+    casados = vinculo_xml.casar(doc, nfes)
 
     divergencias = []
     grupos_so_c190 = []
@@ -629,11 +619,10 @@ def conferir_c190_com_xml(doc, nfes, tol=0.01, ignorar=()):
         mod = xf.norm(c100.valor(i_mod))
         ser = xf.norm(c100.valor(i_ser))
         num = xf.norm(c100.valor(i_num100))
-        achados = idx_xml.get((mod, ser, num))
-        if not achados:
+        nfe = casados.get(id(c100))
+        if nfe is None:
             docs_sem_xml.append((mod, ser, num))
             continue
-        nfe = achados[0]
         docs_casados += 1
 
         c170_por_item = {xf.norm(f.valor(i_num)): f
@@ -684,6 +673,7 @@ def conferir_c190_com_xml(doc, nfes, tol=0.01, ignorar=()):
                 if abs(round(vx, 2) - round(vs, 2)) > tol:
                     divergencias.append(Divergencia(
                         mod=mod, serie=ser, nnf=num, nitem=_grp(gk),
+                        uid=c.uid,
                         escopo="C190", campo=campo, valor_xml=round(vx, 2),
                         valor_sped=round(vs, 2),
                         obs="dif %s" % _fmt(round(vx - vs, 2))))

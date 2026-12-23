@@ -54,6 +54,27 @@ def marcar_erro(campo, mensagem=None, rotulo_msg=None):
     return erro
 
 
+def janela_de(widget):
+    """A janela principal a que o widget pertence, ou None (diálogo montado
+    sozinho). **Não use `self.parent()` para isso:** embutida, a ferramenta
+    é filha do painel que a mostra (`TelaFerramentas.mostrar` troca o pai),
+    e a alteração feita nela não marcava o arquivo como alterado."""
+    while widget is not None:
+        if hasattr(widget, "_marcar_alterado"):
+            return widget
+        widget = widget.parentWidget()
+    return None
+
+
+def arquivo_alterado(widget):
+    """A ferramenta `widget` gravou no documento: marca o arquivo como
+    alterado e refaz as abas da janela dela."""
+    jan = janela_de(widget)
+    if jan is not None:
+        jan._marcar_alterado()
+        jan._montar_abas()
+
+
 def calcular(parent, titulo, funcao, *args, **kwargs):
     """Roda um cálculo que grava no arquivo. Devolve `(True, resultado)`,
     ou `(False, None)` quando ele recusou por campo numérico inválido — e

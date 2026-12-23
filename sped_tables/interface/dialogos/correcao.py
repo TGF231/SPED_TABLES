@@ -20,7 +20,8 @@ from sped_tables.dominio import rotinas
 from sped_tables.dominio import ncm
 from sped_tables.dominio import referencias
 from sped_tables.interface.comum import _br, calcular
-from sped_tables.interface.comum import campo, definir_papel, informar
+from sped_tables.interface.comum import (arquivo_alterado, campo,
+                                         definir_papel, informar, janela_de)
 from sped_tables.interface.aviso_embutido import Caixa
 
 
@@ -460,7 +461,7 @@ class DialogoVerificarCST(QDialog):
         # a empresa só serve de fallback para o CST de destino; se o cadastro
         # não estiver disponível, a sugestão do NCM basta
         emp = None
-        jan = self.parent()
+        jan = janela_de(self)
         try:
             if hasattr(jan, "_empresa_da_sessao"):
                 emp = jan._empresa_da_sessao()
@@ -470,11 +471,7 @@ class DialogoVerificarCST(QDialog):
         except Exception:  # noqa: BLE001
             pass
         n = rotinas.corrigir_cst_ncm(self.doc, emp, ocs)
-        if jan is not None:
-            if hasattr(jan, "_marcar_alterado"):
-                jan._marcar_alterado()
-            if hasattr(jan, "_montar_abas"):
-                jan._montar_abas()
+        arquivo_alterado(self)
         informar(
             self, "Corrigir entradas sem direito a crédito",
             "%d lançamento(s) de PIS/COFINS corrigidos.\n\n"
@@ -504,8 +501,9 @@ class DialogoVerificarCST(QDialog):
         self.tab.resizeColumnsToContents()
 
     def _ir(self, row, _col):
-        if 0 <= row < len(self._uids) and self.parent() is not None:
-            self.parent().ir_para_registro(self._uids[row])
+        jan = janela_de(self)
+        if 0 <= row < len(self._uids) and jan is not None:
+            jan.ir_para_registro(self._uids[row])
 
     def _exportar(self):
         if self.tab.rowCount() == 0:
@@ -764,12 +762,8 @@ class DialogoRecalcularICMS(QDialog):
         self.resultado = res
         docs = res.get("c190_refeitos", 0)
 
-        jan = self.parent()
-        if res.get("alterados") and jan is not None:
-            if hasattr(jan, "_marcar_alterado"):
-                jan._marcar_alterado()
-            if hasattr(jan, "_montar_abas"):
-                jan._montar_abas()
+        if res.get("alterados"):
+            arquivo_alterado(self)
 
         sit = res.get("por_situacao", {})
         informar(
