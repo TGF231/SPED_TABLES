@@ -296,7 +296,7 @@ class DialogoDiagnostico(QDialog):
         self.achados = achados
         self.acoes = acoes or {}
         self.ir_callback = ir_callback
-        self.setWindowTitle("Diagnóstico do arquivo")
+        self.setWindowTitle("Diagnóstico")
         self.resize(940, 600)
         lay = QVBoxLayout(self)
 

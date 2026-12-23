@@ -55,6 +55,13 @@ def _resumo(res, destino):
 
 class ControladorComparacaoImpostos:
 
+    #: correções que não entraram (arquivo recusado ou que não se gravou);
+    #: quem espera a resposta de uma oferta compara com o que era antes
+    _correcoes_falhas = 0
+    #: `(título, resumo)` das correções levadas, para mostrar de novo depois
+    #: de uma troca de arquivo
+    _resumos_levados = ()
+
     # ------------------------------------------------------------ apoio
     def _com_acervo(self):
         return self.sessao.arquivar and self.sessao.chave() is not None
@@ -63,14 +70,15 @@ class ControladorComparacaoImpostos:
         return getattr(self, "act_comparar_impostos", None) is not None \
             and self.doc is not None and self._com_acervo()
 
-    def _sem_derrubar(self, funcao, *args):
+    def _sem_derrubar(
+            self, funcao, *args, titulo=TITULO,
+            falha="Não foi possível conferir o SPED do outro imposto"):
         """Roda `funcao`; exceção vira aviso em vez de subir ao slot."""
         try:
             funcao(*args)
         except Exception as e:                              # noqa: BLE001
             falhas.log.exception("comparação com o outro imposto")
-            informar(self, TITULO, "Não foi possível conferir o SPED do "
-                     "outro imposto: %s" % e)
+            informar(self, titulo, "%s: %s" % (falha, e))
 
     def _em_fundo(self, texto, funcao):
         """Leitura de arquivo e comparação fora da thread da interface."""
@@ -124,32 +132,41 @@ class ControladorComparacaoImpostos:
     def _comparar_com_arquivo(self):
         if not self.doc:
             return
+        escolha = self._escolher_outro(TITULO)
+        if escolha is not None:
+            _caminho, outro_doc, estab = escolha
+            self._mostrar(outro_doc, estab, None)
+
+    def _escolher_outro(self, titulo):
+        """Pede o arquivo do SPED do outro imposto e confere o par:
+        `(caminho, documento, estabelecimento)`, ou None (desistência ou
+        arquivo recusado, já avisado)."""
         caminho, _ = QFileDialog.getOpenFileName(
             self, "SPED do outro imposto", os.path.dirname(self.caminho or ""),
             "Arquivos SPED (*.txt);;Todos os arquivos (*)")
         if not caminho:
-            return
+            return None
         try:
             outro_doc = self._em_fundo("Lendo o arquivo…",
                                        lambda: SpedDocument.carregar(caminho))
         except Exception as e:                              # noqa: BLE001
-            informar(self, TITULO, "Não foi possível ler o arquivo:\n%s" % e)
-            return
+            informar(self, titulo, "Não foi possível ler o arquivo:\n%s" % e)
+            return None
         if outro_doc.layout == self.doc.layout or outro_doc.layout not in \
                 NOMES or ci.periodo(outro_doc) != ci.periodo(self.doc):
-            informar(self, TITULO, "Escolha o %s do mesmo mês."
+            informar(self, titulo, "Escolha o %s do mesmo mês."
                      % _nome("CONTRIB" if self.doc.layout == "ICMS"
                              else "ICMS"))
-            return
+            return None
         icms = self.doc if self.doc.layout == "ICMS" else outro_doc
         estab = (ci.estabelecimentos(icms) or [""])[0]
         contrib = outro_doc if icms is self.doc else self.doc
         if estab not in ci.estabelecimentos(contrib):
-            informar(self, TITULO,
+            informar(self, titulo,
                      "O SPED PIS/COFINS escolhido não tem o estabelecimento "
                      "%s (C010)." % emp_mod.formatar_cnpj(estab))
-            return
-        self._mostrar(outro_doc, estab, None)
+            return None
+        return caminho, outro_doc, estab
 
     def _mostrar(self, outro_doc, estab, outro):
         """A tela de comparação; `outro` (do acervo) permite gravar o
@@ -183,39 +200,52 @@ class ControladorComparacaoImpostos:
             no_outro = [m for m, d in escolhidas if d == "outro"]
             if no_aberto:
                 avisos.append(self._aplicar_no_aberto(estab, no_aberto,
-                                                      outro_doc.layout))
+                                                      outro_doc.layout)[1])
             if no_outro and outro is not None:
-                avisos.append(self._levar(outro, no_outro))
+                avisos.append(self._levar(outro, no_outro)[1])
             if avisos:
                 informar(self, TITULO, "\n\n".join(a for a in avisos if a))
         abrir_janela(self, dlg, ao_aceitar=aplicar)
 
     def _aplicar_no_aberto(self, estab, mudancas, layout_origem):
+        """`(entrou, resumo)`."""
         try:
             res = ci.aplicar(self.doc, estab, mudancas)
         except EntradaInvalida as e:
-            return "Nada foi alterado no arquivo aberto: %s" % e
+            self._correcoes_falhas += 1
+            return False, "Nada foi alterado no arquivo aberto: %s" % e
         if res.aplicadas:
             self.sessao.marcar_alterado(app.rotulo(layout_origem))
             self._marcar_alterado()
             self._montar_abas()
-        return _resumo(res, "arquivo aberto") + (
+        return True, _resumo(res, "arquivo aberto") + (
             "\nSalve para guardar." if res.aplicadas else "")
 
     def _levar(self, outro, mudancas):
+        """`(entrou, resumo)`."""
         try:
             res = app.levar(outro, outro.estab, mudancas,
                             self.sessao.caminho, app.rotulo(self.doc.layout))
         except app.OutroIndisponivel as e:
-            return str(e)
+            self._correcoes_falhas += 1
+            return False, str(e)
         except Exception as e:                              # noqa: BLE001
             falhas.log.exception("levar ao outro imposto")
-            return "Nada foi gravado no %s: %s" % (_nome(outro.layout), e)
+            self._correcoes_falhas += 1
+            return False, "Nada foi gravado no %s: %s" % (
+                _nome(outro.layout), e)
         texto = _resumo(res, _nome(outro.layout))
         if res.aplicadas:
             texto += ("\nA versão anterior do outro arquivo continua em "
                       "Versões: desfazer é restaurá-la.")
-        return texto
+        return True, texto
+
+    def _levar_da_oferta(self, outro, mudancas):
+        titulo = "Levar as correções ao %s" % _nome(outro.layout)
+        entrou, texto = self._levar(outro, mudancas)
+        if entrou:
+            self._resumos_levados = [*self._resumos_levados, (titulo, texto)]
+        informar(self, titulo, texto)
 
     # ----------------------------------------------------------- ganchos
     def _levar_depois_de_salvar(self):
@@ -247,9 +277,8 @@ class ControladorComparacaoImpostos:
                 "também tem. Levar a correção para lá?" % (len(muds), nome))
             abrir_janela(self, dlg, chave="levar:%s:%s" % (outro.layout,
                                                            outro.estab),
-                         ao_aceitar=lambda o=outro, m=muds: informar(
-                             self, "Levar as correções ao %s"
-                             % _nome(o.layout), self._levar(o, m)))
+                         ao_aceitar=lambda o=outro, m=muds:
+                             self._levar_da_oferta(o, m))
 
     def _oferecer_ao_importar(self, resultado):
         """Depois de importar o arquivo pela primeira vez: oferece aplicar
@@ -279,7 +308,7 @@ class ControladorComparacaoImpostos:
                 if self.doc is not doc:
                     return
                 informar(self, "Correções do %s" % _nome(o.layout),
-                         self._aplicar_no_aberto(o.estab, m, o.layout))
+                         self._aplicar_no_aberto(o.estab, m, o.layout)[1])
             dlg = DialogoLevarCorrecoes(
                 self, prev, "arquivo aberto",
                 "O %s do mesmo mês foi corrigido no programa depois de "

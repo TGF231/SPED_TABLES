@@ -12,7 +12,8 @@ cada tinta (`ink`, `ink_2`, `ink_3`) passa 4,5:1 sobre todo fundo,
 O que o MegUI ainda não declara e o programa precisa fica em `_EXTENSAO`,
 nominalmente, até entrar no JSON: o texto sobre o erro e o fundo de campo
 com erro, o `produto` (nome do produto no topo das grades C170), o roxo da
-etapa pulada e o véu do aviso embutido.
+etapa pulada, o véu do aviso embutido e os dois tons da tela das
+ferramentas (a caixa e o cartão dentro dela).
 
 O uso de cada token é um contrato (MegUI 3, 1.1.0-dev.53):
 
@@ -87,14 +88,25 @@ class Paleta:
     produto: str          # nome do produto no topo das grades C170
     pulado: str           # etapa pulada do assistente (roxo)
     veu: str              # fundo translúcido do aviso embutido
+    caixa: str            # caixa em relevo da tela das ferramentas
+    cartao_caixa: str     # cartão dentro da caixa
+    bad_texto: str        # `bad`, `warn` e `ok` para texto pequeno sobre
+    warn_texto: str       # `surface_2` (a faixa da validação): no claro, um
+    ok_texto: str         # passo mais escuros, para 4,5 de contraste
 
 
 # O que o MegUI ainda não declara (ver o topo): candidatos ao JSON.
 _EXTENSAO = {
     "claro": dict(on_bad="#FFFFFF", bad_soft="#FCE8E6", produto="#2E7D32",
-                  pulado="#6A1B9A", veu="rgba(30, 31, 33, 0.32)"),
+                  pulado="#6A1B9A", veu="rgba(30, 31, 33, 0.32)",
+                  caixa="#DFE3EA", cartao_caixa="#FFFFFF",
+                  bad_texto="#C3281D", warn_texto="#915806",
+                  ok_texto="#137337"),
     "escuro": dict(on_bad="#1A0505", bad_soft="#3A1414", produto="#86EFAC",
-                   pulado="#CE93D8", veu="rgba(1, 4, 4, 0.55)"),
+                   pulado="#CE93D8", veu="rgba(1, 4, 4, 0.55)",
+                   caixa="#393A40", cartao_caixa="#1D1E22",
+                   bad_texto="#FF8A8A", warn_texto="#FBBF24",
+                   ok_texto="#4ADE80"),
 }
 
 
@@ -251,9 +263,11 @@ QWidget#barraTitulo QToolButton#btn_fechar:hover { background: $bad; color: $on_
 /* ------------------------------------------------------ barra de ações */
 QToolBar {
     background: $bg; border: none;
-    padding: ${esp_1}px ${esp_2}px; spacing: ${esp_1}px;
+    padding: ${esp_1}px ${esp_2}px; spacing: ${esp_meio}px;
 }
 QToolBar::separator { background: $border; width: 1px; margin: ${esp_2}px ${esp_1}px; }
+/* na barra de ações o recuo é menor: os nomes cabem a 1024 px */
+QToolBar QToolButton { padding: 0 ${esp_2}px; }
 QToolButton {
     background: transparent; color: $ink;
     border: 1px solid transparent; border-radius: ${raio}px;
@@ -266,7 +280,7 @@ QToolButton:focus { border-color: $accent_linha; }
 QToolButton:disabled { color: $ink_3; }
 /* interruptor (painel Empresas aberto): estado, não clique que passou */
 QToolButton:checked { background: $accent_soft; border-color: $accent_linha; }
-/* botão que abre menu (Ferramentas): a seta é a do tema */
+/* botão que abre menu (Configurações): a seta é a do tema */
 QToolButton[popupMode="1"], QToolButton[popupMode="2"] { padding-right: ${esp_6}px; }
 QToolButton::menu-button { border: none; width: ${menu_botao}px; }
 QToolButton::menu-indicator, QToolButton::menu-arrow {
@@ -311,7 +325,11 @@ QStackedWidget#pilha { background: transparent; }
 QStackedWidget#pilha > QWidget {
     background: $surface; border-radius: ${raio_cartao}px;
 }
-QStackedWidget#pilha > QTabWidget { background: transparent; border-radius: 0; }
+/* a página dos registros não é painel: o cabeçalho e a faixa de abas ficam
+   na moldura, e o painel é o da aba ativa */
+QStackedWidget#pilha > QWidget#pagRegistros {
+    background: transparent; border-radius: 0;
+}
 /* a área com rolagem não é camada: a vista e o conteúdo (que o Qt pinta
    com a paleta) ficam transparentes */
 QScrollArea { background: transparent; border: none; }
@@ -445,6 +463,10 @@ QLabel { background: transparent; color: $ink; }
 QLabel[role="secao"] { font-size: ${dica}px; font-weight: 700; letter-spacing: 1px; color: $ink_2; }
 QLabel[role="info"] { color: $ink_2; }
 QLabel[role="dica"] { color: $ink_3; }
+/* o achado da faixa da validação: só a quantidade leva a cor */
+QLabel[role="achado"] { color: $ink_2; font-size: ${dica}px; }
+QLabel[role="achadoErro"] { color: $bad; font-size: ${dica}px; font-weight: 700; }
+QLabel[role="achadoAviso"] { color: $warn; font-size: ${dica}px; font-weight: 700; }
 QLabel[role="desabilitado"] { color: $ink_3; }
 QLabel[role="mono"] { font-family: $font_mono; color: $ink; }
 QLabel[role="link"] { color: $info; text-decoration: underline; }
@@ -452,6 +474,11 @@ QLabel[role="ok"] { color: $ok; font-weight: 700; }
 QLabel[role="aviso"] { color: $warn; font-weight: 700; }
 QLabel[role="erro"] { color: $bad; font-weight: 700; }
 QLabel[role="pulado"] { color: $pulado; font-weight: 700; }
+QWidget#faixaValidacao QLabel[role="erro"] { color: $bad_texto; }
+QWidget#faixaValidacao QLabel[role="achadoErro"] { color: $bad_texto; }
+QWidget#faixaValidacao QLabel[role="aviso"] { color: $warn_texto; }
+QWidget#faixaValidacao QLabel[role="achadoAviso"] { color: $warn_texto; }
+QWidget#faixaValidacao QLabel[role="ok"] { color: $ok_texto; }
 /* cartão: a camada um tom acima do painel, sem contorno nem sombra */
 QFrame[role="cartao"] {
     background: $surface_2; border: none;
@@ -468,25 +495,37 @@ QLabel[role="cartaoNome"] {
     font-weight: 700; font-size: ${titulo}px;
 }
 QLabel[role="cartaoTexto"] { background: transparent; color: $ink_2; }
-/* o cartão que se clica (banner e ferramenta): o hover só troca o tom, o
+/* o cartão que se clica: o hover só troca o tom, o
    foco ganha o anel; nada se move */
-QFrame[role="cartaoBanner"],
 QFrame[role="cartaoFerramenta"] {
     background: $surface_2; border: 1px solid transparent;
     border-radius: ${raio_cartao}px;
 }
-QFrame[role="cartaoBanner"]:hover,
 QFrame[role="cartaoFerramenta"]:hover { background: $cartao_hover; }
-QFrame[role="cartaoBanner"]:focus,
 QFrame[role="cartaoFerramenta"]:focus { border-color: $accent_linha; }
-QFrame[role="cartaoBanner"] QLabel,
 QFrame[role="cartaoFerramenta"] QLabel {
     font-size: ${corpo}px; font-weight: 600;
 }
+QFrame[role="cartaoFerramenta"] QLabel[role="cartaoNomeCompacto"] {
+    font-size: ${dica}px;
+}
+QFrame[role="cartaoFerramenta"] QLabel[role="destino"] {
+    color: $ink_2; font-size: ${dica}px; font-weight: 400;
+}
+/* a caixa em relevo de um assunto: outro tom, sem linha; o cartão dentro
+   dela tem o seu, e o foco continua sendo o anel da regra acima */
+QFrame[role="caixaFerramentas"] {
+    background: $fundo_caixa; border: none; border-radius: ${raio_cartao}px;
+}
+QFrame[role="caixaFerramentas"] QLabel[role="cartaoNum"] { color: $ink_2; }
+QFrame[role="caixaFerramentas"] QFrame[role="cartaoFerramenta"] {
+    background: $cartao_caixa;
+}
+QFrame[role="caixaFerramentas"] QFrame[role="cartaoFerramenta"]:hover {
+    background: $cartao_caixa_hover;
+}
 /* o estado vai no rótulo: pseudoestado no ancestral o Qt aplica sempre */
-QFrame[role="cartaoBanner"] QLabel:disabled,
 QFrame[role="cartaoFerramenta"] QLabel:disabled { color: $ink_3; }
-QFrame[role="cartaoBanner"] QLabel[role="cartaoTexto"] { font-weight: 400; }
 /* o aviso embutido (aviso_embutido.Caixa): o véu sobre a área de quem
    perguntou e o cartão no meio, no lugar da caixa do Windows */
 QWidget#veuAviso { background: $veu; }
@@ -735,6 +774,7 @@ QDockWidget::title { background: $bg; padding: ${esp_1}px ${esp_2}px; }
 
 /* ------------------------------------------------------------ diversos */
 QFrame[role="divisor"] { background: $border; max-height: 1px; min-height: 1px; border: none; }
+QFrame[role="divisorVertical"] { background: $border_2; max-width: 1px; min-width: 1px; border: none; }
 QToolTip {
     background: $ink; color: $bg; border: none;
     border-radius: ${raio}px; padding: ${esp_1}px ${esp_2}px; font-size: ${dica}px;
@@ -772,6 +812,10 @@ def valores(paleta=None, densidade_nome=None):
         # hover do cartão que se clica: um passo na escala — escurece no
         # claro, clareia no escuro
         cartao_hover=mistura(p.surface_2, p.ink, 6 if escuro else 4),
+        # `$caixa`, na folha, é o lado da caixa de marcar
+        fundo_caixa=p.caixa,
+        cartao_caixa_hover=mistura(p.cartao_caixa, p.ink,
+                                   6 if escuro else 4),
         resultado=mistura(p.surface_2, p.info, 12),
         seta=seta, seta_passo=seta - 2,
         min_controle=controle - 2,

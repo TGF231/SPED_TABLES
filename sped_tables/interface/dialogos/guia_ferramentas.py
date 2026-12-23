@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""O Guia/Ajuda (?): o catálogo da tabela de ações por grupo, com o
+"""A Ajuda: o catálogo da tabela de ações por grupo, com o
 que cada ferramenta faz, e o que ainda está em construção.
 
 Mostra as ferramentas do modo (numa release, só as prontas), **sem**
@@ -28,7 +28,7 @@ def _rotulo(texto, papel):
 class DialogoGuiaFerramentas(QDialog):
     def __init__(self, modo, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Guia/Ajuda (?)")
+        self.setWindowTitle("Ajuda")
         self.resize(760, 640)
         self.secoes = []
         raiz = QVBoxLayout(self)

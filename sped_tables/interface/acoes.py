@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tabela única das ações da janela: menu Ferramentas, barra e habilitação.
+"""Tabela única das ações da janela: barra, cartões, faixa e habilitação.
 
 Até a 0.52.0 cada ação existia em **quatro** lugares — criada em
 `_criar_acoes` (sem o `.ui`), religada em `_conectar_ui` (com o `.ui`),
@@ -8,8 +8,8 @@ habilitada numa lista em `_carregado` e desabilitada noutra em
 (*Empresas*, *Limpar campos com NULL*), e a ação *Conferir entradas (NF-e
 55)* ficou fora de todos os menus sem ninguém notar.
 
-Agora uma ação é **uma linha** desta tabela. A janela cria, conecta, põe no
-menu e habilita tudo a partir dela; `tests/test_interface.py` confere que
+Agora uma ação é **uma linha** desta tabela. A janela cria, conecta, põe na
+barra e habilita tudo a partir dela; `tests/test_interface.py` confere que
 cada linha aponta para um método que existe e que toda ação está alcançável.
 """
 
@@ -29,11 +29,12 @@ COM_PVA = "pva"            # arquivo aberto e o PVA do leiaute instalado
 # a pessoa reconhece ("o problema está no ICMS", "está no cadastro") —, não
 # pelas etapas do trabalho nem pelo leiaute (1.1.0-dev.48, pedido da
 # pessoa: Quick e Companion vão para quem não domina o SPED). Os grupos são
-# os submenus de Ferramentas e as seções da tela do Quick; a ação que não
-# vale para o leiaute aberto some (`_habilitar_acoes`), e o grupo sem ação
-# visível some junto.
-BARRA = "barra"            # barra de ferramentas, fora do menu
-MENU_RAIZ = "raiz"         # direto no menu Ferramentas, antes dos submenus
+# as caixas da tela das ferramentas. A ação que não vale para o leiaute
+# aberto some (`_habilitar_acoes`), e o grupo sem ação visível some junto;
+# os dois impostos ficam na tela (`grupos_da_tela`).
+BARRA = "barra"            # barra de cima, à esquerda
+BARRA_DIREITA = "direita"  # barra de cima, depois do espaço
+FAIXA = "faixa"            # a faixa da tela das ferramentas
 GRUPO_XML = "xml"
 GRUPO_ICMS = "icms"
 GRUPO_PIS_COFINS = "pis_cofins"
@@ -41,6 +42,7 @@ GRUPO_EMPRESA = "empresa"
 GRUPO_CADASTROS = "cadastros"
 GRUPO_NOTAS = "notas"
 GRUPO_INVENTARIO = "inventario"
+GRUPO_ARQUIVO = "arquivo"
 MENU_CONFIG = "config"
 OCULTA = ""                # só atalho de teclado ou chamada interna
 
@@ -65,8 +67,10 @@ class Acao:
     # some no executável portátil
     so_instalado: bool = False
     # o que a ferramenta faz, em uma ou duas frases sem jargão: a dica do
-    # cartão e do item de menu e o texto do Guia das ferramentas
+    # cartão, do botão e do item de menu, e o texto da Ajuda
     descricao: str = ""
+    # nome do desenho em `icones.ICONES` (barra e faixa)
+    icone: str = ""
 
 
 # Até a 1.1.0-dev.11 havia três menus por leiaute e funções repetidas:
@@ -76,55 +80,42 @@ class Acao:
 # uma de cada — a revisão por ocorrência abre de dentro do Diagnóstico.
 ACOES = (
     # ---- barra: o caminho do arquivo, do abrir ao PVA
-    Acao("act_abrir", "Abrir…", "abrir", SEMPRE, BARRA, atalho="Open"),
-    Acao("act_salvar", "Salvar", "salvar", ARQUIVO, BARRA, atalho="Save"),
+    Acao("act_abrir", "Abrir…", "abrir", SEMPRE, BARRA, atalho="Open",
+         icone="abrir", descricao="Abre um arquivo SPED (Ctrl+O)."),
+    Acao("act_salvar", "Salvar", "salvar", ARQUIVO, BARRA, atalho="Save",
+         icone="salvar", descricao="Grava no mesmo arquivo (Ctrl+S)."),
     Acao("act_salvar_como", "Salvar como…", "salvar_como", ARQUIVO, BARRA,
-         atalho="SaveAs"),
-    Acao("act_fechar", "Fechar arquivo", "fechar_arquivo", ARQUIVO, BARRA,
-         separador=True),
-    # da grade de registros de volta à tela das ferramentas
-    Acao("act_ferramentas", "Ferramentas na tela", "mostrar_ferramentas",
-         ARQUIVO, BARRA),
-    # Empresas fica na barra, não dentro do menu: é o cadastro que dá
-    # sentido às rotinas e funciona sem nenhum arquivo aberto
+         atalho="SaveAs", icone="salvar_como",
+         descricao="Grava com outro nome ou em outra pasta."),
+    Acao("act_abrir_pva", "Abrir no PVA", "abrir_no_pva", COM_PVA, BARRA,
+         separador=True, icone="pva",
+         descricao="Abre o validador da Receita com este arquivo."),
+    # Empresas fica na barra: é o cadastro que dá sentido às rotinas e
+    # funciona sem nenhum arquivo aberto
     Acao("act_empresas", "Empresas", "mostrar_empresas", SEMPRE, BARRA,
-         alternavel=True, separador=True, modos=(_modos.FULL,)),
+         alternavel=True, separador=True, modos=(_modos.FULL,),
+         icone="empresas",
+         descricao="Cadastro das empresas e histórico de arquivos."),
+    # à direita; Configurações e o tema entram antes de Fechar arquivo
+    # o catálogo inteiro, por grupo, com o que cada ferramenta faz — e o que
+    # está em construção (pedido da pessoa: quem não domina o SPED precisa
+    # saber o que esperar antes de clicar)
+    Acao("act_guia", "Ajuda", "guia_das_ferramentas", SEMPRE, BARRA_DIREITA,
+         icone="ajuda", descricao="O que cada ferramenta faz, agrupado por "
+         "assunto, e o que ainda está em construção."),
+    Acao("act_fechar", "Fechar arquivo", "fechar_arquivo", ARQUIVO,
+         BARRA_DIREITA, separador=True, icone="fechar",
+         descricao="Fecha o SPED aberto."),
+
+    # ---- faixa da tela das ferramentas
     # o assistente conduz as etapas; o diagnóstico é a visão por
-    # verificação, para quem quer o detalhe. Fora da barra: o banner da
-    # tela das ferramentas é o caminho (o menu de cima é segunda escolha)
-    Acao("act_assistente", "Assistente", "assistente", ARQUIVO, MENU_RAIZ,
-         modos=(_modos.COMPANION, _modos.FULL)),
-    Acao("act_diagnostico", "Diagnóstico", "diagnosticar", ARQUIVO,
-         MENU_RAIZ),
+    # verificação, para quem quer o detalhe
+    Acao("act_assistente", "Assistente", "assistente", ARQUIVO, FAIXA,
+         modos=(_modos.COMPANION, _modos.FULL), icone="assistente"),
+    Acao("act_diagnostico", "Diagnóstico", "diagnosticar", ARQUIVO, FAIXA,
+         icone="diagnostico"),
 
-    # ---- Ferramentas: direto no menu
-    # o Quick não guarda cópias do arquivo: não há versões a mostrar
-    Acao("act_versoes", "Versões do arquivo…", "versoes_do_arquivo",
-         ARQUIVO, MENU_RAIZ, modos=(_modos.COMPANION, _modos.FULL)),
-
-    # ---- 1. XMLs (o lote do período vale para todas as funções)
-    # uma ferramenta só compara tudo: até a 1.1.0-dev.48 eram seis (escolher
-    # o lote, itens, C190, datas, redução de base e refazer as compras)
-    Acao("act_comparar_xmls", "Importar XMLs…",
-         "comparar_com_xmls", ARQUIVO, GRUPO_XML, descricao=(
-             "Lê os XMLs do período uma vez e mostra tudo o que o arquivo tem "
-             "de diferente deles — notas, itens, datas, resumos e regime —, "
-             "com o que dá para corrigir de uma vez.")),
-    # sem arquivo aberto: é daqui que o arquivo nasce
-    Acao("act_gerar_xml", "Gerar a partir dos XMLs…",
-         "gerar_de_xml", SEMPRE, GRUPO_XML, pronta=False, descricao=(
-             "Monta o arquivo do período só com os XMLs e com o que o "
-             "programa aprendeu da empresa. Depois é abrir, conferir e "
-             "mandar ao PVA."),
-         modos=(_modos.COMPANION, _modos.FULL)),
-    Acao("act_organizar_xmls", "Organizar os XMLs importados…",
-         "organizar_xmls", SEMPRE, GRUPO_XML, modos=(_modos.FULL,),
-         descricao=(
-             "Separa a pasta de entrada por CNPJ e mês. Havendo XMLs além do "
-             "prazo de guarda, mostra a lista e pede confirmação antes de "
-             "apagar.")),
-
-    # ---- 2. ICMS Direto
+    # ---- 1. ICMS
     Acao("act_credito_st", "Zerar ICMS normal das compras com ST…",
          "zerar_credito_icms_st", ICMS, GRUPO_ICMS, descricao=(
              "Compra para revenda com ICMS retido por substituição (CFOP "
@@ -150,7 +141,7 @@ ACOES = (
              "Soma de novo os créditos e débitos do mês a partir dos totalizadores "
              "e recalcula o saldo a recolher ou a transportar.")),
 
-    # ---- 3. PIS/COFINS Direto
+    # ---- 2. PIS/COFINS
     Acao("act_verificar_cst", "Conferir o CST de PIS/COFINS pelo NCM…",
          "verificar_cst_ncm", CONTRIB, GRUPO_PIS_COFINS, descricao=(
              "Compara o CST dos itens com as tabelas da Receita (monofásicos "
@@ -167,16 +158,7 @@ ACOES = (
              "Recalcula a apuração e os créditos de PIS/COFINS a partir das "
              "notas, conforme o regime informado no arquivo.")),
 
-    # ---- 4. Empresa e regime
-    # as rotinas valem para os dois leiautes desde que o ICMS/IPI ganhou as
-    # suas (CSOSN no CST, código de receita)
-    Acao("act_empresa", "Empresa/Regime…",
-         "configurar_empresa", ARQUIVO, GRUPO_EMPRESA, descricao=(
-             "Regime (cumulativo ou não cumulativo), alíquotas e as correções "
-             "automáticas que valem para esta empresa, como converter o "
-             "CSOSN do Simples em CST.")),
-
-    # ---- 5. Cadastros (ERP: só leitura do banco)
+    # ---- 3. Cadastros (ERP: só leitura do banco)
     Acao("act_0200_erp", "Obter produtos do sistema* (0200)…",
          "atualizar_0200_erp", ARQUIVO, GRUPO_CADASTROS, pronta=False,
          descricao=(
@@ -209,7 +191,7 @@ ACOES = (
              "nenhuma nota nem no inventário. O PVA pede que não fiquem; a "
              "remoção é escolhida na lista.")),
 
-    # ---- 6. Notas
+    # ---- 4. Notas
     Acao("act_alterar_datas", "Alterar datas (emissão/entrada/saída)…",
          "alterar_datas", ARQUIVO, GRUPO_NOTAS,
          descricao=(
@@ -225,63 +207,103 @@ ACOES = (
              "Compara as notas, itens e cadastros com o outro SPED "
              "do mesmo mês e leva as correções de um para o outro.")),
 
-    # ---- 7. Inventário
+    # ---- 5. XMLs (o lote do período vale para todas as funções)
+    # uma ferramenta só compara tudo: até a 1.1.0-dev.48 eram seis (escolher
+    # o lote, itens, C190, datas, redução de base e refazer as compras)
+    Acao("act_comparar_xmls", "Importar XMLs…",
+         "comparar_com_xmls", ARQUIVO, GRUPO_XML, descricao=(
+             "Lê os XMLs do período uma vez e mostra tudo o que o arquivo tem "
+             "de diferente deles — notas, itens, datas, resumos e regime —, "
+             "com o que dá para corrigir de uma vez.")),
+    # sem arquivo aberto: é daqui que o arquivo nasce
+    Acao("act_gerar_xml", "Gerar a partir dos XMLs…",
+         "gerar_de_xml", SEMPRE, GRUPO_XML, pronta=False, descricao=(
+             "Monta o arquivo do período só com os XMLs e com o que o "
+             "programa aprendeu da empresa. Depois é abrir, conferir e "
+             "mandar ao PVA."),
+         modos=(_modos.COMPANION, _modos.FULL)),
+    Acao("act_organizar_xmls", "Organizar os XMLs importados…",
+         "organizar_xmls", SEMPRE, GRUPO_XML, modos=(_modos.FULL,),
+         descricao=(
+             "Separa a pasta de entrada por CNPJ e mês. Havendo XMLs além do "
+             "prazo de guarda, mostra a lista e pede confirmação antes de "
+             "apagar.")),
+
+    # ---- 6. Inventário
     Acao("act_importar_inventario", "Importar o inventário (bloco H)…",
          "importar_inventario", ICMS, GRUPO_INVENTARIO,
          descricao=(
              "Lê o estoque de uma planilha ou do sistema e monta o inventário do "
              "bloco H, cadastrando os produtos que ainda não existem.")),
 
+    # ---- 7. Empresa
+    # as rotinas valem para os dois leiautes desde que o ICMS/IPI ganhou as
+    # suas (CSOSN no CST, código de receita)
+    Acao("act_empresa", "Empresa/Regime…",
+         "configurar_empresa", ARQUIVO, GRUPO_EMPRESA, descricao=(
+             "Regime (cumulativo ou não cumulativo), alíquotas e as correções "
+             "automáticas que valem para esta empresa, como converter o "
+             "CSOSN do Simples em CST.")),
+
+    # ---- 8. Arquivo
+    Acao("act_registros", "Registros do arquivo", "ver_registros", ARQUIVO,
+         GRUPO_ARQUIVO, descricao=(
+             "Abre a planilha com todos os registros do arquivo, para ver, "
+             "filtrar e editar campo a campo.")),
+    # o Quick não guarda cópias do arquivo: não há versões a mostrar
+    Acao("act_versoes", "Versões do arquivo…", "versoes_do_arquivo",
+         ARQUIVO, GRUPO_ARQUIVO, modos=(_modos.COMPANION, _modos.FULL),
+         descricao=(
+             "Mostra as cópias guardadas deste arquivo a cada importação e "
+             "gravação, com o que mudou, e permite voltar a uma delas.")),
+
     # ---- Configurações
     Acao("act_correlacoes_cfop", "Correlações de CFOP (entradas)…",
-         "editar_correlacoes_cfop", SEMPRE, MENU_CONFIG),
+         "editar_correlacoes_cfop", SEMPRE, MENU_CONFIG,
+         descricao="CFOPs de entrada aceitos para cada CFOP de saída."),
     Acao("act_sistemas_erp", "Conexões com sistemas…",
          "sistemas_erp", SEMPRE, MENU_CONFIG, pronta=False,
-         modos=(_modos.COMPANION, _modos.FULL)),
+         modos=(_modos.COMPANION, _modos.FULL),
+         descricao="Bancos dos sistemas de onde o programa lê os cadastros."),
     Acao("act_base_referencia", "Base de referência…",
-         "mostrar_base_referencia", SEMPRE, MENU_CONFIG),
+         "mostrar_base_referencia", SEMPRE, MENU_CONFIG,
+         descricao="Versão do leiaute e das tabelas em uso, e como "
+         "atualizar."),
     Acao("act_pasta_pva", "Pasta dos validadores (Abrir no PVA)…",
-         "escolher_pasta_pva", SEMPRE, MENU_CONFIG),
+         "escolher_pasta_pva", SEMPRE, MENU_CONFIG,
+         descricao="Onde estão instalados os validadores da Receita."),
     Acao("act_limpar_versoes", "Limpar versões antigas…", "limpar_versoes",
-         SEMPRE, MENU_CONFIG, modos=(_modos.COMPANION, _modos.FULL)),
+         SEMPRE, MENU_CONFIG, modos=(_modos.COMPANION, _modos.FULL),
+         descricao="Apaga cópias guardadas antigas dos arquivos."),
     Acao("act_modo", "Modo de execução…", "escolher_modo", SEMPRE,
-         MENU_CONFIG, so_instalado=True),
+         MENU_CONFIG, so_instalado=True,
+         descricao="Troca entre Quick Support, Companion e Full System."),
     Acao("act_organizacao_xml", "Organização dos XMLs…",
          "configurar_organizacao_xml", SEMPRE, MENU_CONFIG,
-         modos=(_modos.FULL,)),
-
-    # ---- barra, depois de Ferramentas: o fim do caminho
-    # o catálogo inteiro, por grupo, com o que cada ferramenta faz — e o que
-    # está em construção (pedido da pessoa: quem não domina o SPED precisa
-    # saber o que esperar antes de clicar)
-    Acao("act_guia", "Guia/Ajuda (?)", "guia_das_ferramentas", SEMPRE,
-         BARRA, descricao="O que cada ferramenta faz, agrupado por "
-         "assunto, e o que ainda está em construção."),
-    Acao("act_abrir_pva", "Abrir no PVA", "abrir_no_pva", COM_PVA, BARRA),
+         modos=(_modos.FULL,),
+         descricao="Pasta de chegada dos XMLs e por quanto tempo ficam "
+         "guardados."),
 )
 
 # o rótulo do tema anuncia o destino ("Tema escuro" no tema claro), por isso
 # é a janela que o escreve; a ação em si é uma linha como as outras
-ACAO_TEMA = Acao("act_tema", "Tema", "alternar_tema", SEMPRE, BARRA,
-                 separador=True)
+ACAO_TEMA = Acao("act_tema", "Tema", "alternar_tema", SEMPRE, BARRA_DIREITA,
+                 descricao="Troca entre o tema claro e o escuro.")
 
-# (chave, título) dos grupos de ferramentas, na ordem: submenus de
-# Ferramentas e seções da tela do Quick. Grupo sem ferramenta não entra
-# (o CIAP, por ora): nada de "em breve".
-GRUPOS = ((GRUPO_XML, "XMLs"),
-          (GRUPO_ICMS, "ICMS Direto"),
-          (GRUPO_PIS_COFINS, "PIS/COFINS Direto"),
-          (GRUPO_EMPRESA, "Empresa e regime"),
+# (chave, título) dos grupos de ferramentas, na ordem: as caixas da tela das
+# ferramentas (que põe na frente o imposto do arquivo, `grupos_da_tela`).
+# Grupo sem ferramenta não entra (o CIAP, por ora): nada de "em breve".
+GRUPOS = ((GRUPO_ICMS, "ICMS"),
+          (GRUPO_PIS_COFINS, "PIS/COFINS"),
           (GRUPO_CADASTROS, "Cadastros"),
           (GRUPO_NOTAS, "Notas"),
-          (GRUPO_INVENTARIO, "Inventário"))
-MENUS = GRUPOS + ((MENU_CONFIG, "Configurações"),)
-
-# as ações da barra que vêm depois do botão Ferramentas
-DEPOIS_DO_MENU = ("act_guia", "act_abrir_pva")
+          (GRUPO_XML, "XMLs"),
+          (GRUPO_INVENTARIO, "Inventário"),
+          (GRUPO_EMPRESA, "Empresa"),
+          (GRUPO_ARQUIVO, "Arquivo"))
 
 # o que está previsto e ainda não existe: só no Guia das ferramentas, nunca
-# como cartão ou item de menu ("em breve" seria um clique frustrado)
+# como cartão ("em breve" seria um clique frustrado)
 EM_CONSTRUCAO = (
     ("PIS/COFINS", "Comparar (SPED ICMS ↔ SPED PIS/COFINS)"),
     ("Cadastros", "Plano de contas."),
@@ -326,6 +348,31 @@ def aparece(acao, layout):
     return acao.quando == layout
 
 
+def mora_no_outro(acao, layout):
+    """A ferramenta de imposto é do outro SPED, não do arquivo aberto? Só os
+    grupos ICMS e PIS/COFINS: nos demais a ação de outro leiaute some."""
+    return (acao.onde in (GRUPO_ICMS, GRUPO_PIS_COFINS)
+            and not aparece(acao, layout))
+
+
+def grupos_da_tela(layout, modo, versao=None):
+    """`(chave, título, ações)` de cada grupo da tela das ferramentas, o
+    imposto do arquivo primeiro. Os dois impostos vão inteiros (o que mora no
+    outro SPED também); grupo sem ação não entra."""
+    ordem = list(GRUPOS)
+    if layout == CONTRIB:
+        ordem[0], ordem[1] = ordem[1], ordem[0]
+    visivel = visiveis(versao, modo)
+    grupos = []
+    for chave, titulo in ordem:
+        lista = [a for a in visivel if a.onde == chave
+                 and (mora_no_outro(a, layout)
+                      or (aparece(a, layout) and habilitada(a, layout)))]
+        if lista:
+            grupos.append((chave, titulo, lista))
+    return grupos
+
+
 def nome(acao):
     """O nome da ferramenta sem as reticências (cartão, título da janela)."""
     return acao.rotulo.rstrip("…").strip()
@@ -337,6 +384,13 @@ def dica(acao):
     if not acao.descricao:
         return ""
     return "<p>%s</p>" % html.escape(acao.descricao)
+
+
+def dica_da_barra(rotulo, acao):
+    """A dica de um botão da barra: o nome vai junto, porque em janela
+    estreita o botão fica só com o ícone."""
+    return "<p><b>%s</b><br>%s</p>" % (html.escape(rotulo),
+                                       html.escape(acao.descricao))
 
 
 def por_atributo(atributo):

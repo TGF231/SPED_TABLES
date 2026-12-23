@@ -13,6 +13,25 @@ def _doc(montador):
         return SpedDocument.carregar(montador.gravar(p))
 
 
+class TestPrincipais(unittest.TestCase):
+    def test_principais_erros_antes_e_por_quantidade(self):
+        A = diagnostico.Achado
+        a = [A("x", "0200", "", "sem uso", 9, gravidade="aviso"),
+             A("x", "0150", "END", "em branco", 1),
+             A("x", "C190", "", "soma não confere", 2)]
+        self.assertEqual(diagnostico.principais(a, 2), [
+            (2, "erro", "C190: soma não confere"),
+            (1, "erro", "0150.END: em branco")])
+
+    def test_principais_empate_na_ordem_e_sem_registro(self):
+        A = diagnostico.Achado
+        a = [A("x", "", "", "linha quebrada"), A("x", "0200", "", "b"),
+             A("x", "0200", "", "c", gravidade="aviso")]
+        self.assertEqual(diagnostico.principais(a), [
+            (1, "erro", "linha quebrada"), (1, "erro", "0200: b"),
+            (1, "aviso", "0200: c")])
+
+
 class TestImpedemImportacao(unittest.TestCase):
 
     def test_obrigatorio_nao_impede(self):

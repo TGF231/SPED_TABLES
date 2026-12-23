@@ -29,6 +29,53 @@ class TesteTema(unittest.TestCase):
                         achados.append("%s:%d" % (os.path.relpath(arq, RAIZ), n))
         self.assertEqual(achados, [])
 
+    def test_camadas_da_tela_se_distinguem(self):
+        from sped_tables.interface import tema
+
+        def luminancia(hexa):
+            h = hexa.lstrip("#")
+            canais = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            r, g, b = [c / 12.92 if c <= 0.04045
+                       else ((c + 0.055) / 1.055) ** 2.4 for c in canais]
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        def contraste(a, b):
+            menor, maior = sorted((luminancia(a), luminancia(b)))
+            return (maior + 0.05) / (menor + 0.05)
+
+        for p in (tema.CLARO, tema.ESCURO):
+            with self.subTest(tema=p.nome):
+                self.assertGreaterEqual(contraste(p.surface, p.caixa), 1.2)
+                self.assertGreaterEqual(
+                    contraste(p.caixa, p.cartao_caixa), 1.2)
+                for fundo in (p.caixa, p.cartao_caixa):
+                    self.assertGreaterEqual(contraste(p.ink, fundo), 4.5)
+                    self.assertGreaterEqual(contraste(p.ink_2, fundo), 4.5)
+                # os números da faixa, texto pequeno sobre o cartão
+                for cor in (p.bad_texto, p.warn_texto, p.ok_texto):
+                    self.assertGreaterEqual(
+                        contraste(cor, p.surface_2), 4.5, cor)
+
+    def test_folha_pinta_a_caixa_com_o_tom_dela(self):
+        _app()
+        from sped_tables.interface import tema
+        qss = tema.folha_estilo()
+        regra = qss[qss.index('QFrame[role="caixaFerramentas"] {'):]
+        self.assertIn("background: %s;" % tema.atual().caixa,
+                      regra[:regra.index("}")])
+
+    def test_faixa_usa_os_tons_de_texto(self):
+        _app()
+        from sped_tables.interface import tema
+        qss = tema.folha_estilo()
+        for papel, cor in (("erro", "bad_texto"), ("aviso", "warn_texto"),
+                           ("ok", "ok_texto"), ("achadoErro", "bad_texto"),
+                           ("achadoAviso", "warn_texto")):
+            regra = qss[qss.index(
+                'QWidget#faixaValidacao QLabel[role="%s"]' % papel):]
+            self.assertIn(getattr(tema.atual(), cor),
+                          regra[:regra.index("}")], papel)
+
     def test_folha_sem_marcador_sobrando(self):
         _app()
         from sped_tables.interface import tema

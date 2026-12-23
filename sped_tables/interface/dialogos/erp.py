@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Sistemas ERP e conexões.
+"""Conexões com sistemas: os sistemas (ERPs) e as conexões.
 
 **Sistema** é o perfil de um ERP: o tipo de banco e, para cada informação
 que o SPED Tables entende (produtos, participantes, XMLs, estoque), a
@@ -32,7 +32,7 @@ from sped_tables.interface.aviso_embutido import Caixa, Pergunta
 NAO_USAR = "(não usar)"
 CODIFICACOES = ["", "WIN1252", "ISO8859_1", "UTF8", "NONE", "cp850",
                 "cp1252", "latin-1", "utf8mb4"]
-TITULO = "Sistemas ERP"
+TITULO = "Conexões com sistemas"
 
 
 def no_banco(pai, titulo, texto, trabalho):
@@ -75,7 +75,8 @@ def escolher_conexao(pai, doc, entidade, titulo):
         informar(
             pai, titulo,
             "Nenhuma conexão de ERP vinculada a esta empresa (CNPJ %s) traz "
-            "%s.\n\nCadastre em Ferramentas → Configurações → Sistemas ERP: a conexão do banco, "
+            "%s.\n\nCadastre em Configurações → Conexões com sistemas: "
+            "a conexão do banco, "
             "o CNPJ vinculado e, no sistema, a tabela e as colunas de \"%s\"."
             % (cnpj or "?", erp.ENTIDADES[entidade].rotulo.lower(),
                erp.ENTIDADES[entidade].rotulo))

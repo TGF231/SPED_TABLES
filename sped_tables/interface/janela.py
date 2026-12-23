@@ -3,11 +3,11 @@
 
 import os
 
-from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtCore import QEvent, QSize, Qt
 from PyQt6.QtGui import QAction, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QMenu, QStackedWidget, QStatusBar, QTabWidget,
-    QToolBar, QToolButton, QVBoxLayout, QWidget,
+    QApplication, QMainWindow, QMenu, QSizePolicy, QStackedWidget, QStatusBar,
+    QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 
 from sped_tables.aplicacao.sessao import Sessao
@@ -17,12 +17,16 @@ from sped_tables.dominio.sped_model import SpedDocument
 from sped_tables.infra import dados
 from sped_tables.infra import pva
 from sped_tables.interface import acoes
+from sped_tables.interface import icones
 from sped_tables.interface import janela_custom
 from sped_tables.interface import tema
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.version import APP_NAME
 from sped_tables.version import __version__
 from sped_tables.interface.barra_titulo import BarraTitulo
+from sped_tables.interface.cabecalho_tela import (
+    MARGEM_LADO, MARGEM_TOPO, VOLTAR_AS_FERRAMENTAS, CabecalhoTela,
+)
 from sped_tables.interface.comum import ajustes
 from sped_tables.interface.controladores.arquivo import ControladorArquivo
 from sped_tables.interface.controladores.comparacao_impostos import (
@@ -34,10 +38,14 @@ from sped_tables.interface.controladores.contribuicoes import (
 from sped_tables.interface.controladores.erp import ControladorERP
 from sped_tables.interface.controladores.gerais import ControladorGerais
 from sped_tables.interface.controladores.icms import ControladorIcms
+from sped_tables.interface.controladores.outro_sped import (
+    ControladorOutroSped,
+)
 from sped_tables.interface.grade import BlocoWidget, GerenciadorOrdemAbas
 from sped_tables.interface.telas.empresas import PainelEmpresas
 from sped_tables.interface.telas.ferramentas import TelaFerramentas
 from sped_tables.interface.telas import inicio
+from sped_tables.interface.telas.assistente import PainelAssistente
 from sped_tables.interface.telas.relatorio import RelatorioWidget
 from sped_tables.interface.telas.resumo import ResumoWidget
 
@@ -45,6 +53,7 @@ from sped_tables.interface.telas.resumo import ResumoWidget
 class JanelaPrincipal(ControladorArquivo, ControladorIcms,
                       ControladorContribuicoes, ControladorGerais,
                       ControladorERP, ControladorComparacaoImpostos,
+                      ControladorOutroSped,
                       QMainWindow):
     """Janela principal: monta a tela e delega as ações aos
     controladores (um por área do menu)."""
@@ -90,8 +99,12 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         self._montar_modo_topo()
         self.setWindowTitle("%s v%s" % (APP_NAME, __version__))
         self.statusBar().showMessage("Pronto. Abra um arquivo SPED (Ctrl+O).")
+        self._desenhar_icones()
         # por último: a barra própria precisa das ações e da toolbar já montadas
         self._montar_barra_titulo()
+        # o foco nasce na janela, senão o primeiro botão da barra abria com
+        # o anel de foco
+        self.setFocus()
 
     # ------------------------------------------------ estado (da sessão)
     @property
@@ -139,7 +152,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         self.tela_inicial = inicio.criar(self.modo, self)
         self._vendo_registros = False
         self.pilha.addWidget(self.tela_inicial)      # 0
-        self.pilha.addWidget(self.tabs_topo)         # 1
+        self.pilha.addWidget(self._montar_pagina_registros())  # 1
         self.painel_empresas = PainelEmpresas(self)
         self.pilha.addWidget(self.painel_empresas)   # 2
         # com arquivo aberto, os três modos mostram a tela das ferramentas,
@@ -163,6 +176,34 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         lay.setContentsMargins(E["2"], 0, E["2"], E["2"])
         lay.addWidget(self.pilha)
         self.setCentralWidget(moldura)
+
+    def _montar_pagina_registros(self):
+        """A planilha e o assistente, com o botão de voltar no alto."""
+        self.pag_registros = QWidget()
+        # sem painel próprio (tema.py): a faixa de abas fica na moldura
+        self.pag_registros.setObjectName("pagRegistros")
+        v = QVBoxLayout(self.pag_registros)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(megui.ESPACO["3"])
+        self.cabecalho_registros = CabecalhoTela()
+        self.cabecalho_registros.layout().setContentsMargins(
+            MARGEM_LADO, MARGEM_TOPO, MARGEM_LADO, 0)
+        self.cabecalho_registros.voltar.connect(self._voltar_da_planilha)
+        v.addWidget(self.cabecalho_registros)
+        v.addWidget(self.tabs_topo, 1)
+        self.tabs_topo.currentChanged.connect(self._titular_registros)
+        self.tabs_bloco.currentChanged.connect(self._titular_registros)
+        self._titular_registros()
+        return self.pag_registros
+
+    def _titular_registros(self, _indice=None):
+        """O nome da tela segue a aba à vista."""
+        no_assistente = self.tabs_topo.currentIndex() == 0 and isinstance(
+            self.tabs_bloco.currentWidget(), PainelAssistente)
+        self.cabecalho_registros.definir(
+            "Assistente de correção" if no_assistente
+            else acoes.nome(acoes.por_atributo("act_registros")),
+            VOLTAR_AS_FERRAMENTAS)
 
     def mostrar_editor(self):
         """Editor se há arquivo aberto; senão, tela inicial (recarregada)."""
@@ -189,9 +230,25 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             self.act_empresas.setChecked(False)
 
     def ver_registros(self):
-        """A grade de registros, no lugar das ferramentas."""
+        """A grade de registros, no lugar das ferramentas: na aba em que a
+        pessoa a deixou, nunca na do assistente, que tem o botão dele."""
         self._vendo_registros = True
+        abas = self.tabs_bloco
+        if isinstance(abas.currentWidget(), PainelAssistente):
+            # as abas são arrastáveis: a do assistente pode ser a última
+            abas.setCurrentIndex(next(
+                (i for i in range(abas.count())
+                 if not isinstance(abas.widget(i), PainelAssistente)), 0))
         self.mostrar_editor()
+
+    def _voltar_da_planilha(self):
+        """O *Voltar* da planilha e do assistente: o foco vai para quem os
+        abre, o cartão *Registros do arquivo* ou o *Continuar*. Vale o que
+        foi clicado, não a aba à vista."""
+        self.mostrar_ferramentas()
+        self.tela_ferramentas.focar(
+            "continuar" if self.tela_ferramentas.ultima_origem == "continuar"
+            else "act_registros")
 
     def mostrar_ferramentas(self):
         """De volta à tela das ferramentas."""
@@ -251,8 +308,13 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         """Cria e conecta todas as ações a partir de `acoes.ACOES`."""
         for a in acoes.visiveis(modo=self.modo.id) + (acoes.ACAO_TEMA,):
             acao = QAction(a.rotulo, self)
+            # o texto do botão da barra, sem as reticências
+            acao.setIconText(acoes.nome(a))
             if a.descricao:
-                acao.setToolTip(acoes.dica(a))
+                acao.setToolTip(
+                    acoes.dica_da_barra(acoes.nome(a), a)
+                    if a.onde in (acoes.BARRA, acoes.BARRA_DIREITA)
+                    else acoes.dica(a))
                 acao.setStatusTip(a.descricao)
             if a.atalho:
                 acao.setShortcut(getattr(QKeySequence.StandardKey, a.atalho))
@@ -272,67 +334,125 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         self._sincronizar_rotulo_tema()
 
     def _montar_barra_ferramentas(self):
-        """Barra: o caminho do arquivo (abrir, salvar, Empresas,
-        Diagnóstico), o botão Ferramentas com os submenus por grupo de
-        assunto, *Abrir no PVA* e o tema — tudo na ordem da tabela."""
+        """A barra de cima: o caminho do arquivo à esquerda e, depois do
+        espaço, Ajuda, Configurações, o tema e Fechar arquivo — na ordem da
+        tabela de ações. As ferramentas estão na tela das ferramentas."""
         barra = QToolBar("Principal")
         barra.setMovable(False)
+        # 16 px do ícone mais o vão até o texto: num QToolBar o lado do
+        # ícone é o da barra, não o de cada botão. Só com o ícone, o desenho
+        # sem a margem sai em 16 px, centrado
+        lado = megui.ESPACO["4"]
+        barra.setIconSize(QSize(lado + megui.ESPACO["1"], lado))
+        barra.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.addToolBar(barra)
         self.toolbar = barra
+        visiveis = acoes.visiveis(modo=self.modo.id)
+        self.menu_config = QMenu(self)
+        # a dica do item é a descrição (acoes.dica)
+        self.menu_config.setToolTipsVisible(True)
+        for a in visiveis:
+            if a.onde == acoes.MENU_CONFIG:
+                self.menu_config.addAction(getattr(self, a.atributo))
 
-        menu = QMenu(self)
-        menu.setToolTipsVisible(True)
-        self.menu_ferramentas = menu
-        self._menus = {acoes.MENU_RAIZ: menu}
-        raiz = [a for a in acoes.visiveis(modo=self.modo.id)
-                if a.onde == acoes.MENU_RAIZ]
-        for a in raiz:
-            menu.addAction(getattr(self, a.atributo))
-        if raiz:
-            menu.addSeparator()
-        for chave, titulo in acoes.MENUS:
-            sub = menu.addMenu(titulo)
-            # a dica do item é a descrição da ferramenta (acoes.dica)
-            sub.setToolTipsVisible(True)
-            self._menus[chave] = sub
-
-        depois = []
-        for a in acoes.visiveis(modo=self.modo.id):
+        def por(a):
             acao = getattr(self, a.atributo)
-            if a.atributo in acoes.DEPOIS_DO_MENU:
-                depois.append(a)
-            elif a.onde == acoes.BARRA:
-                if a.separador:
-                    barra.addSeparator()
-                barra.addAction(acao)
-            elif a.onde in self._menus and a.onde != acoes.MENU_RAIZ:
-                sub = self._menus[a.onde]
-                if a.separador and not sub.isEmpty():
-                    sub.addSeparator()
-                sub.addAction(acao)
+            if a.separador:
+                barra.addSeparator()
+            barra.addAction(acao)
+            botao = barra.widgetForAction(acao)
+            botao.setAccessibleName(acao.iconText())
+            # o Tab alcança todos; o clique não acende o anel
+            botao.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
+        for a in visiveis:
+            if a.onde == acoes.BARRA:
+                por(a)
+        espaco = QWidget()
+        espaco.setSizePolicy(QSizePolicy.Policy.Expanding,
+                             QSizePolicy.Policy.Preferred)
+        barra.addWidget(espaco)
+        for a in visiveis:
+            if a.onde != acoes.BARRA_DIREITA:
+                continue
+            if a.atributo == "act_fechar":   # o último: antes dele, os fixos
+                self._montar_botao_config()
+                por(acoes.ACAO_TEMA)
+            por(a)
+        self._sincronizar_rotulo_tema()
+
+    def _montar_botao_config(self):
+        """Configurações: o botão inteiro abre o menu."""
         botao = QToolButton(self)
-        # sem "▾" no texto: o Qt já desenha o indicador do menu, e o
-        # caractere literal produzia duas setas
-        botao.setText("Ferramentas")
-        botao.setMenu(menu)
+        botao.setText("Configurações")
+        botao.setAccessibleName("Configurações")
+        botao.setToolTip("<p><b>Configurações</b><br>CFOP, base de "
+                         "referência, validadores e demais ajustes.</p>")
+        botao.setMenu(self.menu_config)
         botao.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        botao.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        barra.addWidget(botao)
-        self._botao_ferramentas = botao
-        for a in depois:
-            barra.addAction(getattr(self, a.atributo))
-        barra.addSeparator()
-        barra.addAction(self.act_tema)
+        botao.setFocusPolicy(Qt.FocusPolicy.TabFocus)   # clique sem anel
+        botao.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toolbar.addWidget(botao)
+        self.b_config = botao
+
+    def _desenhar_icones(self):
+        """Os ícones na paleta em uso (de novo a cada troca de tema)."""
+        # o nome do desenho de cada ação; None é o botão Configurações
+        self._nomes_dos_icones = {
+            getattr(self, a.atributo): a.icone
+            for a in acoes.visiveis(modo=self.modo.id) if a.icone}
+        # o ícone do tema, como o rótulo, anuncia o destino
+        self._nomes_dos_icones[self.act_tema] = \
+            "sol" if tema.e_escuro() else "lua"
+        self._nomes_dos_icones[None] = "config"
+        paleta = tema.atual()
+        for acao, nome in self._nomes_dos_icones.items():
+            if acao is not None:
+                acao.setIcon(icones.icone(nome, paleta))
+        self._ajustar_barra()         # os da barra, na forma que couber
+        if hasattr(self, "tela_ferramentas"):
+            self.tela_ferramentas.faixa.desenhar_icones()
+
+    def _vestir(self, botao, estilo):
+        """A forma de um botão da barra: com o texto, o ícone leva o vão."""
+        com_texto = estilo == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        vao = megui.ESPACO["1"] if com_texto else 0
+        acao = botao.defaultAction()
+        dono = botao if acao is None else acao
+        dono.setIcon(icones.icone(
+            self._nomes_dos_icones[acao], tema.atual(), vao))
+        botao.setToolButtonStyle(estilo)
+
+    def _ajustar_barra(self):
+        """Nenhum botão cortado: com texto; não cabendo, Ajuda e o tema só
+        com o ícone; ainda não cabendo, todos. Parte sempre da forma
+        completa, para não depender da largura anterior."""
+        barra = getattr(self, "toolbar", None)
+        if barra is None:
+            return
+        botoes = [b for b in map(barra.widgetForAction, barra.actions())
+                  if isinstance(b, QToolButton)]
+        primeiros = [barra.widgetForAction(self.act_guia),
+                     barra.widgetForAction(self.act_tema)]
+        completa = Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        for b in botoes:
+            self._vestir(b, completa)
+        for grupo in (primeiros, botoes):
+            barra.layout().invalidate()
+            if barra.sizeHint().width() <= self.width():
+                return
+            for b in grupo:
+                self._vestir(b, Qt.ToolButtonStyle.ToolButtonIconOnly)
+
+    def resizeEvent(self, evento):
+        super().resizeEvent(evento)
+        self._ajustar_barra()
 
     def _habilitar_acoes(self):
         """Liga e desliga cada ação conforme o arquivo aberto (ou nenhum).
 
-        A ação de outro leiaute **some** do menu, em vez de ficar cinza: o
-        menu de quem abriu um EFD Contribuições não precisa mostrar o
-        recálculo do E110. Sem arquivo aberto, todas aparecem (desligadas) —
-        é assim que se descobre o que o programa faz. Submenu sem nenhuma
-        ação visível some junto."""
+        A ação de outro leiaute fica invisível; sem arquivo aberto, todas
+        aparecem (desligadas)."""
         layout = self.doc.layout if self.doc is not None else None
         tem_pva = (layout is not None
                    and pva.instalacao(layout) is not None)
@@ -340,16 +460,19 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
             acao = getattr(self, a.atributo)
             acao.setEnabled(acoes.habilitada(a, layout, tem_pva))
             acao.setVisible(acoes.aparece(a, layout))
-        for chave, _titulo in acoes.MENUS:
-            sub = self._menus[chave]
-            sub.menuAction().setVisible(
-                any(x.isVisible() for x in sub.actions()
-                    if not x.isSeparator()))
 
     def _sincronizar_rotulo_tema(self):
-        if hasattr(self, "act_tema"):
-            self.act_tema.setText(
-                "Tema claro" if tema.e_escuro() else "Tema escuro")
+        if not hasattr(self, "act_tema"):
+            return
+        rotulo = "Tema claro" if tema.e_escuro() else "Tema escuro"
+        self.act_tema.setText(rotulo)
+        self.act_tema.setIconText(rotulo)
+        self.act_tema.setToolTip(
+            acoes.dica_da_barra(rotulo, acoes.ACAO_TEMA))
+        botao = self.toolbar.widgetForAction(self.act_tema) \
+            if hasattr(self, "toolbar") else None
+        if botao is not None:
+            botao.setAccessibleName(rotulo)
 
     def alternar_tema(self):
         """Troca a paleta, repinta tudo e grava a preferência.
@@ -365,6 +488,7 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         if app is not None:
             app.setStyleSheet(tema.folha_estilo())
         self._sincronizar_rotulo_tema()
+        self._desenhar_icones()        # e reajusta: o rótulo mudou de largura
         ajustes().setValue("tema_escuro", tema.e_escuro())
         tela = getattr(self, "tela_inicial", None)
         if tela is not None and hasattr(tela, "acervo"):
@@ -554,6 +678,8 @@ class JanelaPrincipal(ControladorArquivo, ControladorIcms,
         # permite reordenar as abas de bloco (persistente na sessão)
         self._ger_abas.registrar(self.tabs_bloco, "blocos", ids)
         self.tabs_bloco.setCurrentIndex(0)
+        # as abas foram refeitas com os sinais calados
+        self._titular_registros()
         # atualiza o Modo Relatório com o documento aberto
         if hasattr(self, "relatorio"):
             self.relatorio.set_doc(self.doc)

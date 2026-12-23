@@ -78,7 +78,7 @@ def ler_fontes(fontes, cnpj, periodo=None, progresso=None, cancelar=None,
                                 if c.nome == fonte.destino), None)
                 if conexao is None:
                     raise ValueError("a conexão não está mais cadastrada "
-                                     "em Sistemas ERP")
+                                     "em Conexões com sistemas")
                 ini, fim = periodo or (None, None)
                 if not ini or not fim:
                     raise ValueError("o banco do ERP precisa do período")

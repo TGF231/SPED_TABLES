@@ -156,6 +156,12 @@ class TelaInicial(QWidget):
             b = QPushButton(texto)
             b.clicked.connect(slot)
             va.addWidget(b)
+        # só existe com a ferramenta pronta (ou em desenvolvimento)
+        gerar = getattr(self.janela, "act_gerar_xml", None)
+        if gerar is not None:
+            b = QPushButton(gerar.text())
+            b.clicked.connect(lambda _m=False: gerar.trigger())
+            va.addWidget(b)
         va.addStretch(1)
         base.addWidget(quadro, 1)
         raiz.addLayout(base)

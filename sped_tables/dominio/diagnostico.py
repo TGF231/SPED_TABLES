@@ -48,7 +48,7 @@ FUNDIR_CHAVES = ("Juntar resumos repetidos na mesma nota",
                  "nota")
 
 RECALCULAR_M = ("Recalcular PIS/COFINS (bloco M)",
-                "Ferramentas → PIS/COFINS Direto → Recalcular PIS/COFINS "
+                "Ferramentas → PIS/COFINS → Recalcular PIS/COFINS "
                 "(bloco M)")
 
 # Achado -> módulo que corrige. O texto é o nome da ferramenta na tabela de
@@ -87,7 +87,7 @@ MODULOS = {
     "obrigatorio": ("Correção manual na grade",
                     "campo obrigatório em branco"),
     "cst_pis_vazio": ("Empresa/Regime",
-                      "Ferramentas → Empresa e regime → Empresa/Regime → CST de "
+                      "Ferramentas → Empresa → Empresa/Regime → CST de "
                       "PIS/COFINS em branco (entradas): o CST sai do regime, "
                       "do CFOP e do NCM"),
     "num_campos": ("Correção manual na grade",
@@ -99,7 +99,7 @@ MODULOS = {
     "data_periodo": regras_guia.ALTERAR_DATAS,
     "bloco": ("Correção manual na grade", "bloco aberto sem encerramento"),
     "cst_aliq_02": ("Empresa/Regime",
-                    "Ferramentas → Empresa e regime → Empresa/Regime → CSOSN do "
+                    "Ferramentas → Empresa → Empresa/Regime → CSOSN do "
                     "Simples no CST do ICMS (a conversão é configurada no "
                     "cadastro da empresa)"),
     # x02 que a rotina do CSOSN não toca: saída, ou combustível de verdade
@@ -107,7 +107,7 @@ MODULOS = {
                            "CST x02 (monofásico de combustível) sem "
                            "alíquota: informe a alíquota ou corrija o CST"),
     "nat_rec": ("Empresa/Regime",
-                "Ferramentas → Empresa e regime → Empresa/Regime → Natureza da "
+                "Ferramentas → Empresa → Empresa/Regime → Natureza da "
                 "receita fora da tabela do CST (bebida fria do varejista → "
                 "918; o resto, conferir o CST no ERP/PDV)"),
     "data_es": ("Importar XMLs",
@@ -115,13 +115,13 @@ MODULOS = {
                 "(ou Ferramentas → Notas → Alterar datas "
                 "(emissão/entrada/saída))"),
     "credito_ncm": ("Empresa/Regime",
-                    "Ferramentas → Empresa e regime → Empresa/Regime → CST "
+                    "Ferramentas → Empresa → Empresa/Regime → CST "
                     "incoerente com o NCM (retira o crédito das entradas)"),
     "apuracao_icms": regras_guia.RECALCULAR_E110,
     "ind_emit": ("Correção manual na grade",
                  "saída escriturada como documento de terceiro"),
     "cfop_credito": ("Empresa/Regime",
-                     "Ferramentas → Empresa e regime → Empresa/Regime → Crédito em "
+                     "Ferramentas → Empresa → Empresa/Regime → Crédito em "
                      "CFOP que não dá direito"),
     "apuracao_m": RECALCULAR_M,
     "credito_m": RECALCULAR_M,
@@ -656,6 +656,20 @@ def ocorrencias_do_modulo(achados, modulo):
             out.append((a.uid, a.reg, a.detalhe,
                         "%s (%d)" % (a.detalhe, a.quantidade), a.gravidade))
     return out
+
+
+def principais(achados, n=3):
+    """Os `n` achados que mais pesam, como `(quantidade, gravidade, texto)`:
+    erros antes dos avisos, depois a maior quantidade; no empate, a ordem do
+    diagnóstico."""
+    ordem = sorted(achados,
+                   key=lambda a: (a.gravidade != "erro", -a.quantidade))
+    saida = []
+    for a in ordem[:n]:
+        onde = "%s.%s" % (a.reg, a.campo) if a.reg and a.campo else a.reg
+        saida.append((a.quantidade, a.gravidade,
+                      "%s: %s" % (onde, a.detalhe) if onde else a.detalhe))
+    return saida
 
 
 def resumo_por_modulo(achados):

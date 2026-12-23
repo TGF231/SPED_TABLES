@@ -737,12 +737,12 @@ ICMS, CONTRIB, AMBOS = ("ICMS",), ("CONTRIB",), ("ICMS", "CONTRIB")
 # módulos que corrigem: `diagnostico.MODULOS` usa os mesmos, e a interface
 # liga o botão pelo rótulo — uma grafia só
 RECALCULAR_C190 = ("Recalcular totalizadores (C190)",
-                   "Ferramentas → ICMS Direto → Recalcular totalizadores "
+                   "Ferramentas → ICMS → Recalcular totalizadores "
                    "(C190)")
 RECALCULAR_TOTAIS = ("Recalcular totais do C100",
                      "Grade do C100 → Recalcular totais")
 RECALCULAR_E110 = ("Recalcular crédito e débito ICMS(E110)",
-                   "Ferramentas → ICMS Direto → Recalcular crédito e "
+                   "Ferramentas → ICMS → Recalcular crédito e "
                    "débito ICMS(E110)")
 ALTERAR_DATAS = ("Alterar datas (emissão/entrada/saída)",
                  "Ferramentas → Notas → Alterar datas "

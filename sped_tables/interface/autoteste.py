@@ -364,11 +364,87 @@ def _conferir(app, rel, arquivo, dados, falhas):
                 ", ".join(familias) or "nenhuma")
     rel.conferir("fontes do MegUI", fontes_do_megui)
 
+    rel.conferir("ícones da barra", lambda: _icones_da_barra(app))
+
     rel.conferir("versões do arquivo", lambda: _versoes(dados))
 
     if arquivo:
         rel.conferir("abrir, salvar e reabrir",
                      lambda: _ida_e_volta(arquivo, dados))
+        rel.conferir("caixas das ferramentas",
+                     lambda: _caixas_das_ferramentas(app, arquivo, dados))
+
+
+def _icones_da_barra(app):
+    """Os ícones são desenhados em runtime: botão sem desenho (ou nome de
+    ícone que `icones` não conhece) fica só com o texto, ou vazio."""
+    from sped_tables.interface import acoes
+    from sped_tables.interface.janela import JanelaPrincipal
+
+    j = JanelaPrincipal()
+    try:
+        botoes = {a.atributo: getattr(j, a.atributo).icon()
+                  for a in acoes.visiveis(modo=j.modo.id) + (acoes.ACAO_TEMA,)
+                  if a.onde in (acoes.BARRA, acoes.BARRA_DIREITA)}
+        botoes["configurações"] = j.b_config.icon()
+        nulos = sorted(n for n, icone in botoes.items() if icone.isNull())
+        return not nulos, "%d ícones; vazios: %s" % (len(botoes),
+                                                     nulos or "nenhum")
+    finally:
+        j.close()
+        j.deleteLater()
+
+
+def _caixas_das_ferramentas(app, arquivo, dados):
+    """Com o visual do programa (as fontes embutidas decidem a largura dos
+    nomes), a 1200 × 760 tudo cabe sem rolar e nenhum nome é cortado."""
+    from PyQt6.QtCore import Qt
+
+    from sped_tables.interface import estilo, tema
+    from sped_tables.interface.janela import JanelaPrincipal
+
+    pasta = os.path.join(dados.pasta_dados(), "autoteste")
+    os.makedirs(pasta, exist_ok=True)
+    copia = os.path.join(pasta, "caixas.txt")
+    shutil.copyfile(arquivo, copia)            # o original nunca é aberto
+    estilo.instalar(app)
+    tema.carregar_fontes()
+    app.setStyleSheet(tema.folha_estilo())
+    j = JanelaPrincipal()
+    try:
+        # sem ir para a tela: não pisca, e o Windows não limita a janela ao
+        # monitor (numa tela baixa o 760 viraria a altura dela)
+        j.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        j.show()
+        if not j.abrir_caminho(copia):
+            return False, "o arquivo não abriu"
+        t = j.tela_ferramentas
+        t.fechar_paineis()          # o cadastro que o Companion oferece
+        # a janela pode ter nascido maximizada (tela pequena)
+        j.showNormal()
+        j.resize(1200, 760)
+        for _ in range(3):          # o arranjo se refaz no laço de eventos
+            app.processEvents()
+        cortados = []
+        for botao, c in t.botoes.items():
+            nome = c.lbl_nome
+            if nome.height() < nome.heightForWidth(nome.width()) \
+                    or nome.width() < nome.minimumSizeHint().width() \
+                    or not c.parentWidget().rect().contains(c.geometry()):
+                cortados.append(botao)
+        a = t.caixas.arranjo
+        cabe = a is not None and a.cabe
+        medida = (j.width(), j.height()) == (1200, 760)
+        return bool(t.botoes) and medida and cabe and not cortados, (
+            "janela %d × %d, %d cartões de %s, %s; cortados: %s"
+            % (j.width(), j.height(), len(t.botoes),
+               "× ".join(map(str, a.cartao)) if a else "?",
+               "sem rolar" if cabe else "com rolagem",
+               cortados or "nenhum"))
+    finally:
+        j.sessao.alterado = False
+        j.close()
+        j.deleteLater()
 
 
 def _versoes(dados):

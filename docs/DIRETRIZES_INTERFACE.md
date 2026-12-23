@@ -1,6 +1,6 @@
 # Diretrizes de tema e layout — SPED Tables
 
-O que está **aplicado** na interface do programa na 1.1.0-dev.53: o tema, a
+O que está **aplicado** na interface do programa na 1.1.0-dev.55: o tema, a
 forma dos controles, a estrutura da janela e a tela de passo a passo (o
 assistente de correção). É a referência para escrever uma tela nova sem
 abrir o código das existentes. O porquê de cada regra está no `CLAUDE.md`
@@ -13,7 +13,7 @@ seguido à risca.
 | O quê | Onde | Regra |
 |---|---|---|
 | Cores, tipo, espaço, raio, densidade, tom do botão, medidas de layout | `interface/tema_tokens.py` | **Gerado** pelo gerador do MegUI. Não se edita à mão. |
-| O que o MegUI ainda não declara | `tema._EXTENSAO` | `on_bad`, `bad_soft`, `produto`, `pulado`, `veu`. |
+| O que o MegUI ainda não declara | `tema._EXTENSAO` | `on_bad`, `bad_soft`, `produto`, `pulado`, `veu`, `caixa`, `cartao_caixa`. |
 | Folha de estilo (QSS) | `interface/tema.py` | Um `string.Template`; **o único** `setStyleSheet` do programa é o global, no `main()`. |
 | Setas e marcas | `interface/icones.py` | Desenhadas em runtime, uma versão por tema. |
 | O que o QSS não alcança | `interface/estilo.py` | `QProxyStyle` sobre o Fusion, instalado antes da folha de estilo. |
@@ -43,6 +43,8 @@ escuro; cores de estado separadas do acento.
 | `surface` | `#FFFFFF` | `#2B2C31` | **Painel**: cada página da janela, menu, aba ativa da faixa de cima. |
 | `surface_2` | `#E9ECF1` | `#1D1E22` | **Cartão**, grade, lista, seção. |
 | `sunken` | `#DFE3EA` | `#151618` | **Campo** (uma ou várias linhas, lista de escolha). |
+| `caixa` | `#DFE3EA` | `#393A40` | **Caixa** de um assunto, na tela das ferramentas. |
+| `cartao_caixa` | `#FFFFFF` | `#1D1E22` | Cartão dentro da caixa. |
 | `linha_alt` | `#F6F7F9` | `#2F3036` | Linha alternada da grade. |
 | `somente_leitura` | `#EEF0F4` | `#25262A` | Célula derivada, não editável. |
 | `ink` | `#1D1F23` | `#E8E9EC` | Texto principal; base do tom do botão. |
@@ -79,7 +81,7 @@ Papéis de rótulo (`comum.definir_papel(lbl, papel)`): `secao`, `info`,
 `dica`, `desabilitado`, `mono`, `link`, `ok`, `aviso`, `erro`, `pulado`,
 `produto`, `tituloInicial`, `subtitulo`, `rotuloCampo`, `solte`, `marca`,
 `marcaAviso`. Botão: `accent`, `primario`, `perigo`, `mes`. Quadro:
-`cartao`, `cartaoBanner`, `cartaoFerramenta`, `popup`, `divisor`. Abas:
+`cartao`, `cartaoFerramenta`, `popup`, `divisor`. Abas:
 `faixaAbas`. Campo com erro: `comum.marcar_erro`.
 
 Cor gravada em item de grade (`QTableWidgetItem`) não segue a folha de
@@ -153,7 +155,7 @@ desenhadas em `ink_2` (repouso) e `ink_3` (desabilitado):
 
 - setas do campo numérico e de data — dois botões dentro do campo,
   recuados 2 px, com raio concêntrico;
-- seta da lista de escolha e do botão que abre menu (*Ferramentas*);
+- seta da lista de escolha e do botão que abre menu (*Configurações*);
 - seta da coluna ordenada da grade;
 - seta de submenu e marca do item de menu marcado;
 - setas de rolagem das abas que não cabem;
@@ -195,10 +197,15 @@ De cima para baixo:
 
 ### Barra de ações e menus
 
-- Uma ação é uma linha de `interface/acoes.py`; a barra e os menus saem
-  dela.
-- Os submenus de *Ferramentas* são **grupos por assunto**, não etapas nem
-  leiautes. A ação de um leiaute some quando o arquivo aberto é do outro.
+- Uma ação é uma linha de `interface/acoes.py`; a barra, o menu de
+  *Configurações*, a faixa e os cartões saem dela.
+- Barra: ícone de 16 px (desenhado em `icones.py`, `ink`, `ink_3`
+  desabilitado), nome e dica. Abrir, Salvar, Salvar como | Abrir no PVA |
+  Empresas; à direita Ajuda, Configurações, Tema | Fechar arquivo. Não
+  cabendo, Ajuda e Tema ficam só com o ícone; depois, todos. O recuo
+  horizontal dos botões da barra é `esp_2` (nos demais, `esp_3`): com o
+  maior, a barra deixava de caber com texto a 1024 px.
+- As ferramentas são **grupos por assunto**, não etapas nem leiautes.
 - Menu: fundo `surface`, raio 12, borda `border`; item com raio 8,
   selecionado em `accent_soft`; coluna à esquerda reservada à marca.
 
@@ -270,8 +277,8 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
 - **Nenhuma janela separada** (spec 2026-12-14, Parte C). Toda
   ferramenta abre por `comum.abrir_janela` **dentro da tela das
   ferramentas** (`TelaFerramentas`, a tela principal dos três modos com
-  arquivo aberto: banners do Assistente e dos Registros e os cartões
-  pequenos, 128 × 128 px), com ou sem arquivo, uma por tipo; a de dentro
+  arquivo aberto: a faixa da validação e as caixas de cartões), com ou sem
+  arquivo, uma por tipo; a de dentro
   de outra empilha. Aviso de resultado é `comum.informar` (o toast; sem
   arquivo, um aviso embutido). Pergunta, andamento e diálogo pequeno
   aparecem num **véu sobre a área de quem pediu**
@@ -292,15 +299,38 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
 - Fica com a moldura do Windows: o seletor de arquivos.
 - **A tela das ferramentas** (`telas/ferramentas.py`; o Quick a tem como
   tela inicial, `InicioRapido`) é o *anfitrião de ferramentas* da janela.
-  Cartões `CartaoFerramenta` (papel `cartaoFerramenta`, quadrados de 128
-  px — quatro alturas de controle —, sem sombra; o hover só muda o tom),
-  agrupados
-  pelos grupos por assunto de `acoes.GRUPOS`, com a descrição na dica. Os
-  banners (papel `cartaoBanner`, sem acento) têm altura mínima, não fixa:
-  o texto quebra e eles crescem. `abrir_janela` põe o diálogo na página da
-  ferramenta, com *← Ferramentas* (sem arquivo, *← Voltar*: fecha e volta
-  à tela de antes) e o título. `informar` vira o toast de resultado, com
-  os botões da etapa seguinte.
+  - **Faixa da validação** (`telas/faixa_validacao.py`), no alto, baixa e
+    horizontal: o diagnóstico (dois terços: totais, três achados, *Ver
+    diagnóstico*) e o assistente (um terço: etapa e *Continuar*, o único
+    acento da tela). No Quick o diagnóstico ocupa tudo. Com a tela mais
+    baixa que 600 px, só os totais. Os números em erro, aviso e *ok* usam
+    `bad_texto`, `warn_texto` e `ok_texto` (4,5 de contraste no cartão). Em janela estreita o assistente fica
+    embaixo do diagnóstico, e a janela continua encolhendo até cerca de
+    730 px de largura. Conferência parcial é dita; nunca
+    "nenhum problema" para o que não rodou.
+  - **Caixas** (`area_caixas.AreaDeCaixas`, papel `caixaFerramentas`, raio
+    12, sem linha): uma por assunto, número e título no alto, lado a lado, o
+    imposto do arquivo primeiro. Quem decide linhas, colunas e o tamanho do
+    cartão é `arranjo.arranjar`: o maior cartão que põe tudo sem rolar; só
+    abaixo do menor aparece a rolagem, vertical. Três camadas por tom:
+    painel > caixa > cartão.
+  - **Cartões** `CartaoFerramenta` (papel `cartaoFerramenta`), de 150 × 128
+    a 108 × 74 px, sem sombra; o hover só muda o tom e o foco é o anel. O
+    nome nunca é cortado. Medidas aprovadas no mockup: margem interna de
+    12 px (`esp_3`) e, no cartão com menos de 96 px de altura, margem de
+    8 px e letra `dica` (12 px). A descrição vai na dica.
+  - **↗** (papel `destino`): a ferramenta que mora no outro SPED, com o nome
+    dele quando cabe; no cartão pequeno, só a seta, e o nome fica na dica e
+    no nome acessível.
+  - **Cabeçalho de tela** (`cabecalho_tela.CabecalhoTela`): *← Voltar às
+    ferramentas* no alto, à esquerda, com o nome da tela ao lado, no mesmo
+    lugar na planilha, no assistente e em toda ferramenta; sem arquivo,
+    *← Voltar*.
+  - **Ícones** (`icones.icone`): desenhados pelo programa, traço 1,6 numa
+    grade de 24, em `ink` (`ink_3` desabilitado), a 1x, 1,5x e 2x; refeitos
+    ao trocar o tema.
+  `abrir_janela` põe o diálogo na página da ferramenta. `informar` vira o
+  toast de resultado, com os botões da etapa seguinte.
 - **Companion:** a tela inicial é de **uma** empresa (`InicioCompanion`):
   primeiro uso em passos, depois cabeçalho, cartão dos XMLs e meses —
   nada de lista de empresas.
@@ -312,7 +342,7 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
 
 É a **primeira aba** do arquivo e abre junto com ele. Tem cara de painel,
 não de planilha: conduz o trabalho em seis etapas e, em cada uma, mostra
-as tarefas com o botão que as resolve — ninguém procura a função no menu.
+as tarefas com o botão que as resolve — ninguém procura a ferramenta na tela.
 
 Etapas, na ordem: **Configuração → Conferência → Correção → Recálculo →
 Geração → Validação**.
@@ -336,7 +366,7 @@ entre os blocos. Toda medida sai da escala de espaço.
    entre eles.
 7. **Linha de contexto** — sempre à vista, em qualquer etapa.
 8. **Rodapé de botões**: *Verificar novamente* à esquerda; à direita
-   *Pular etapa…* (ou *Desfazer o pulo*), *◀ Voltar* e *Avançar ▶* — este
+   *Pular etapa…* (ou *Desfazer o pulo*), *◀ Etapa anterior* e *Avançar ▶* — este
    o único botão primário do painel.
 
 ### Linha de passos
@@ -407,7 +437,7 @@ dos botões: ninguém gera o arquivo sem ver o que deixou de fazer.
 ### O que o painel não tem
 
 Cálculo ou correção próprios: cada tarefa é um módulo do diagnóstico, e o
-botão é a ação que já existe no menu. Verificação nova com módulo e ação
+botão é a ação que já existe em `acoes.py`. Verificação nova com módulo e ação
 aparece no painel sozinha.
 
 ## 9. Texto

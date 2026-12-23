@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""O Guia/Ajuda (?): o catálogo por grupo, com a descrição, e o que
+"""A Ajuda: o catálogo por grupo, com a descrição, e o que
 está em construção."""
 
 import os
@@ -59,9 +59,8 @@ class TestGuiaFerramentas(unittest.TestCase):
     def test_acao_na_barra_abre_o_guia(self):
         from sped_tables.interface.janela import JanelaPrincipal
         a = acoes.por_atributo("act_guia")
-        self.assertEqual(a.onde, acoes.BARRA)
-        self.assertLess(acoes.DEPOIS_DO_MENU.index("act_guia"),
-                        acoes.DEPOIS_DO_MENU.index("act_abrir_pva"))
+        self.assertEqual(a.onde, acoes.BARRA_DIREITA)
+        self.assertEqual(a.rotulo, "Ajuda")
         with PastaTemporaria() as p, mock.patch.dict(
                 os.environ, {"SPED_TABLES_DADOS": p,
                              "SPED_TABLES_MODO": "full"}):

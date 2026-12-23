@@ -196,9 +196,13 @@ class ControladorArquivo:
         # assentar, para o arquivo aparecer primeiro.
         if self.modo.tem_assistente:
             QTimer.singleShot(150, lambda: self.assistente(automatico=True))
+        else:
+            # sem assistente, só a faixa: nada se abre sozinho
+            self._agendar_conferencia()
         # o SPED do outro imposto já corrigido no programa: oferece o mesmo
         # aqui (só na importação, e só com o acervo)
-        QTimer.singleShot(200, lambda: self._oferecer_ao_importar(resultado))
+        # depois, a ferramenta pedida no outro SPED, se houver
+        QTimer.singleShot(200, lambda: self._depois_de_carregar(resultado))
 
     # ------------------------------------------------------------ salvar
     def salvar(self):
@@ -484,6 +488,8 @@ class ControladorArquivo:
         self.mostrar_editor()
         self._habilitar_acoes()
         self.sincronizar_barra()
+        # documento novo no editor: os números da faixa eram do anterior
+        self._agendar_conferencia()
         informar(self, "Restaurar versão",
                  "A v%d está no editor. Salve para gravá-la no arquivo; a "
                  "versão de agora continua guardada." % numero)

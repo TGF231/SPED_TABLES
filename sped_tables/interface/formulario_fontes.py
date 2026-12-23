@@ -25,7 +25,8 @@ def _conexoes_cadastradas():
 
 class EditorFontesXml(QWidget):
     """A lista de fontes com *Pasta…*, *Banco do ERP…* e *Remover*.
-    `conexoes` devolve os nomes das conexões cadastradas em Sistemas ERP."""
+    `conexoes` devolve os nomes das conexões cadastradas em Conexões com
+    sistemas."""
 
     def __init__(self, conexoes=_conexoes_cadastradas, parent=None):
         super().__init__(parent)
@@ -73,7 +74,8 @@ class EditorFontesXml(QWidget):
         if not nomes:
             Caixa.information(
                 self, "XMLs", "Nenhuma conexão cadastrada. Cadastre o "
-                "banco do ERP em Configurações → Sistemas ERP… e volte.")
+                "banco do ERP em Configurações → Conexões com sistemas… "
+                "e volte.")
             return
         nome, ok = Pergunta.getItem(self, "XMLs", "Conexão do ERP:",
                                         nomes, 0, False)

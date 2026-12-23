@@ -18,7 +18,18 @@ python -m unittest discover -s tests -t .
 ```
 
 Os testes são `unittest` puro; com o pytest instalado, `python -m pytest tests`
-também roda. A suíte tem cerca de 450 testes e leva cerca de 35 segundos.
+também roda. A suíte tem cerca de 1.050 testes. Num processo só, o comando
+acima leva cerca de 2 min e meio e chega a ~250 MB de memória (156 s medidos
+em 23/12/2026). `tests/__init__.py` apaga as janelas principais que cada teste
+criou (com um segundo de folga, para os `singleShot` pendentes dispararem):
+sem isso elas se acumulavam, cada troca de folha de estilo repintava todas, e
+a suíte levava 439 s e ~1 GB. Para o dia a dia, o corredor em processos leva
+pouco mais de 1 minuto:
+
+```bash
+python ferramentas/rodar_suite.py                      # a suíte inteira
+python ferramentas/rodar_suite.py tests.test_arranjo   # só esses módulos
+```
 
 A interface roda **sem tela** (`QT_QPA_PLATFORM=offscreen`, definido em
 `tests/__init__.py`). Cadastro de empresas, acervo, registros e preferências

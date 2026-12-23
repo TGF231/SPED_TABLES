@@ -6,15 +6,12 @@ import unittest
 
 from sped_tables.interface import acoes
 from sped_tables.interface.acoes import (
-    GRUPO_CADASTROS, GRUPO_EMPRESA, GRUPO_ICMS, GRUPO_INVENTARIO,
-    GRUPO_NOTAS, GRUPO_PIS_COFINS, GRUPO_XML,
+    GRUPO_ARQUIVO, GRUPO_CADASTROS, GRUPO_EMPRESA, GRUPO_ICMS,
+    GRUPO_INVENTARIO, GRUPO_NOTAS, GRUPO_PIS_COFINS, GRUPO_XML,
 )
 
-# atributo: (grupo, rótulo) — copiado da spec, na ordem dela
+# atributo: (grupo, rótulo) — na ordem da tela das ferramentas
 CATALOGO = (
-    ("act_comparar_xmls", GRUPO_XML, "Importar XMLs…"),
-    ("act_gerar_xml", GRUPO_XML, "Gerar a partir dos XMLs…"),
-    ("act_organizar_xmls", GRUPO_XML, "Organizar os XMLs importados…"),
     ("act_credito_st", GRUPO_ICMS,
      "Zerar ICMS normal das compras com ST…"),
     ("act_alterar_icms", GRUPO_ICMS, "Alterar ICMS em massa…"),
@@ -29,8 +26,6 @@ CATALOGO = (
      "Alterar PIS/COFINS em massa…"),
     ("act_recalc_m", GRUPO_PIS_COFINS,
      "Recalcular PIS/COFINS (bloco M)…"),
-    ("act_empresa", GRUPO_EMPRESA,
-     "Empresa/Regime…"),
     ("act_0200_erp", GRUPO_CADASTROS, "Obter produtos do sistema* (0200)…"),
     ("act_0150_erp", GRUPO_CADASTROS,
      "Obter pessoas do sistema* (0150)…"),
@@ -43,8 +38,15 @@ CATALOGO = (
     ("act_fundir_chaves", GRUPO_NOTAS, "Juntar resumos repetidos na mesma nota…"),
     ("act_comparar_impostos", GRUPO_NOTAS,
      "Comparar (SPED ICMS ↔ SPED PIS/COFINS)…"),
+    ("act_comparar_xmls", GRUPO_XML, "Importar XMLs…"),
+    ("act_gerar_xml", GRUPO_XML, "Gerar a partir dos XMLs…"),
+    ("act_organizar_xmls", GRUPO_XML, "Organizar os XMLs importados…"),
     ("act_importar_inventario", GRUPO_INVENTARIO,
      "Importar o inventário (bloco H)…"),
+    ("act_empresa", GRUPO_EMPRESA,
+     "Empresa/Regime…"),
+    ("act_registros", GRUPO_ARQUIVO, "Registros do arquivo"),
+    ("act_versoes", GRUPO_ARQUIVO, "Versões do arquivo…"),
 )
 
 
@@ -57,10 +59,42 @@ class TestCatalogo(unittest.TestCase):
 
     def test_grupos_na_ordem(self):
         self.assertEqual([t for _g, t in acoes.GRUPOS],
-                         ["XMLs", "ICMS Direto", "PIS/COFINS Direto",
-                          "Empresa e regime", "Cadastros", "Notas",
-                          "Inventário"])
-        self.assertEqual(acoes.MENUS[-1], (acoes.MENU_CONFIG, "Configurações"))
+                         ["ICMS", "PIS/COFINS", "Cadastros", "Notas",
+                          "XMLs", "Inventário", "Empresa", "Arquivo"])
+
+    def test_imposto_do_arquivo_vem_primeiro(self):
+        for layout, dois in (("ICMS", ["ICMS", "PIS/COFINS"]),
+                             ("CONTRIB", ["PIS/COFINS", "ICMS"])):
+            titulos = [t for _c, t, _a in
+                       acoes.grupos_da_tela(layout, "full")]
+            resto = ["Cadastros", "Notas", "XMLs"] + \
+                (["Inventário"] if layout == "ICMS" else []) + \
+                ["Empresa", "Arquivo"]
+            self.assertEqual(titulos, dois + resto)
+
+    def test_os_dois_impostos_inteiros_nos_dois_leiautes(self):
+        for layout in ("ICMS", "CONTRIB"):
+            g = {c: [a.atributo for a in l]
+                 for c, _t, l in acoes.grupos_da_tela(
+                     layout, "quick", versao="0.1.0-dev")}
+            self.assertEqual(len(g[acoes.GRUPO_ICMS]), 5)
+            self.assertEqual(len(g[acoes.GRUPO_PIS_COFINS]), 3)
+
+    def test_mora_no_outro_so_para_imposto(self):
+        pa = acoes.por_atributo
+        self.assertTrue(acoes.mora_no_outro(pa("act_recalc_m"), "ICMS"))
+        self.assertTrue(acoes.mora_no_outro(pa("act_recalc_icms"), "CONTRIB"))
+        self.assertFalse(acoes.mora_no_outro(pa("act_recalc_m"), "CONTRIB"))
+        self.assertFalse(acoes.mora_no_outro(pa("act_cod_gen"), "CONTRIB"))
+        self.assertFalse(acoes.mora_no_outro(pa("act_recalc_m"), None))
+
+    def test_arquivo_por_modo(self):
+        def arq(modo):
+            return [a.atributo
+                    for c, _t, l in acoes.grupos_da_tela("ICMS", modo)
+                    if c == acoes.GRUPO_ARQUIVO for a in l]
+        self.assertEqual(arq("quick"), ["act_registros"])
+        self.assertEqual(arq("full"), ["act_registros", "act_versoes"])
 
     def test_toda_ferramenta_tem_descricao(self):
         grupos = dict(acoes.GRUPOS)

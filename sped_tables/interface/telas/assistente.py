@@ -194,7 +194,7 @@ class PainelAssistente(QWidget):
 
     def __init__(self, montar, acionar, pular, pai=None):
         super().__init__(pai)
-        # quem mais mostra o estado (o banner da tela das ferramentas)
+        # quem mais mostra o estado (a faixa da tela das ferramentas)
         self.ao_atualizar = None
         self._montar, self._acionar, self._pular = montar, acionar, pular
         self.etapas, self.resumo = [], {}
@@ -256,7 +256,7 @@ class PainelAssistente(QWidget):
             lambda _c=False: self.agendar(rediagnosticar=True))
         self.b_pular = QPushButton("Pular etapa…")
         self.b_pular.clicked.connect(lambda _c=False: self._pedir_pulo())
-        self.b_voltar = QPushButton("◀ Voltar")
+        self.b_voltar = QPushButton("◀ Etapa anterior")
         self.b_voltar.clicked.connect(lambda _c=False: self.ir(self.atual - 1))
         self.b_avancar = QPushButton("Avançar ▶")
         self.b_avancar.setProperty("role", "accent")

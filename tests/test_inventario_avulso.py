@@ -7,6 +7,7 @@ arquivo: sem descrição e unidade o 0200 nasceria em branco, e o PVA recusa.
 """
 
 import unittest
+from unittest import mock
 
 from sped_tables.dominio.sped_model import ItensSemCadastro, SpedDocument
 from tests.fabrica import PastaTemporaria, icms_basico
@@ -62,6 +63,38 @@ class TestInventarioAvulso(unittest.TestCase):
               "descr_item": "NOVO", "unid": "KG", "cod_ncm": "21069090"}],
             "31082026")
         self.assertEqual((res["novos_0200"], res["novos_0190"]), (1, 1))
+
+    def test_unidades_novas_ficam_antes_dos_itens(self):
+        m = icms_basico()
+        m.linhas = [c for c in m.linhas if c[0] not in ("0190", "0200")]
+        with PastaTemporaria() as p:
+            doc = SpedDocument.carregar(m.gravar(p))
+        doc.importar_inventario_h010(
+            [{"cod_item": "N%d" % n, "qtd": 1, "vl_item": 2,
+              "descr_item": "ITEM", "unid": un}
+             for n, un in enumerate(("KG", "CX", "KG", "PT"))], "31082026")
+        i = doc._ix("0190", "UNID")
+        self.assertEqual(
+            [r.valor(i) if r.reg == "0190" else r.reg for r in doc.registros
+             if r.reg in ("0150", "0190", "0200")][-7:],
+            ["KG", "CX", "PT"] + ["0200"] * 4)
+
+    def test_inventario_grande_nao_trava_a_tela(self):
+        # renumerar a árvore a cada item parava o programa por minutos num
+        # arquivo de dezenas de milhares de registros ("não respondendo")
+        doc = _doc()
+        linhas = [{"cod_item": "N%03d" % n, "qtd": 1, "vl_item": 2,
+                   "descr_item": "ITEM %d" % n, "unid": "UN"}
+                  for n in range(200)]
+        with mock.patch.object(doc, "_reordenar",
+                               wraps=doc._reordenar) as reordenar:
+            res = doc.importar_inventario_h010(linhas, "31082026")
+        self.assertEqual((res["itens"], res["novos_0200"]), (200, 200))
+        self.assertLessEqual(reordenar.call_count, 2)
+        i_cod = doc._ix("H010", "COD_ITEM")
+        self.assertEqual(
+            [r.valor(i_cod) for r in doc.registros if r.reg == "H010"],
+            [ln["cod_item"] for ln in linhas])
 
     def test_conferencia_aponta_sem_cadastro(self):
         c = _doc().conferir_itens_inventario(

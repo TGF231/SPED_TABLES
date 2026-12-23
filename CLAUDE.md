@@ -18,7 +18,9 @@ ou `.venv\Scripts\python` direto): o `.venv` é criado do Python fixado no
 `.python-version` (3.15.2, pelo pyenv-win) e tem as dependências de
 `requirements.txt` (PyQt6; `openpyxl` para planilhas XLSX; os drivers dos
 bancos de ERP). **Nada se instala no Python global nem no do pyenv** — o
-lançador `py` e o `pythoncore` não são mais usados. A suíte (~450 testes, ~35 s) roda **antes de todo commit**,
+lançador `py` e o `pythoncore` não são mais usados. A suíte (~1.050 testes) roda **antes de todo commit**: num processo só leva
+cerca de 2,5 min e ~250 MB (156 s medidos); `python ferramentas/rodar_suite.py`
+a reparte em processos e leva pouco mais de 1 min. Roda
 **sem PVA**: a pasta do PVA aponta para um diretório vazio e tudo vem da base
 de referência; ver `docs/TESTES.md`.
 
@@ -38,7 +40,7 @@ interface ──► aplicacao ──► dominio ◄── infra
 | `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `vinculo_xml` (de qual XML é cada C100), `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), `modos` (Quick Support, Companion e Full System), `fontes_xml` (onde ficam os XMLs da empresa), `organizacao_xml`, `painel_acervo` (a lista de SPEDs do Full), **`referencias` (a porta)** |
 | `sped_tables/infra/` | domínio | `config` (**ponto único de configuração**), `dados` (pasta de dados, gravação atômica, recursos), `base_referencia` (compilar, ler, escolher e importar a base), `referencias_base` (**o adaptador**), `tabelas_oficiais` (as tabelas oficiais, lidas de texto), `tabelas_ncm` (NCM → `ClassificadorNCM`), `cadastro` (empresas e correlações em JSON), `arquivos` (acervo: fachada das versões), `versoes` (versões do arquivo por período), `exportacao` (CSV), `pva` (automação Win32), `falhas` (registro e ganchos), `memoria` (memória de cada empresa em JSON), `paralelo` (trabalho repartido entre processos), `bancos` (adaptadores dos bancos de ERP), `dbf`, `segredos` (DPAPI), `sistemas_erp`, `indice_xml` (de quem é cada XML, em SQLite), `consulta_cnpj` (BrasilAPI, Minha Receita de reserva) |
 | `sped_tables/aplicacao/` | domínio, infra | `sessao` (arquivo aberto: abrir/salvar/fechar + acervo), `envio_pva` (pré-checagem, envio, desfecho), `geracao_xml` (gerar pelos XMLs: aprender, gerar, decidir, salvar), `leitura_xml` (toda leitura de pasta de XMLs, em paralelo), `erp` (casos de uso do banco do ERP), `montagem` (**raiz de composição**) |
-| `sped_tables/interface/` | todos | `app` (`main`), `janela`, **`acoes` (tabela única de ações)**, `controladores/` (mixins da janela por área do menu), `grade`, `telas/`, `dialogos/`, `formulario_empresa`, `comum`, `tema`, `icones`, `barra_titulo`, `janela_custom`, `estilo` (o que o QSS não alcança), `autoteste` (`--autoteste`: o roteiro 2.2 de dentro do executável) |
+| `sped_tables/interface/` | todos | `app` (`main`), `janela`, **`acoes` (tabela única de ações)**, `controladores/` (mixins da janela por área; `outro_sped` abre o SPED do outro imposto para a ferramenta ↗), `grade`, `telas/` (`ferramentas`; `faixa_validacao`), `arranjo` (linhas, colunas e tamanho do cartão, sem Qt), `area_caixas` (as caixas), `cartao_ferramenta`, `cabecalho_tela` (o voltar), `dialogos/`, `formulario_empresa`, `comum`, `tema`, `icones`, `barra_titulo`, `janela_custom`, `estilo` (o que o QSS não alcança), `autoteste` (`--autoteste`: o roteiro 2.2 de dentro do executável) |
 
 Fora do `sped_tables/`, na raiz, o pacote **`consolidador/`** (`descritor`,
 `instalacao`, `extracao`, `guias`, `banco_pva`; linha de comando `python -m
@@ -420,27 +422,32 @@ ser empacotados no executável.
 
 Uma ação é **uma linha** de `interface/acoes.py`: atributo, rótulo, método da
 janela, quando fica habilitada (`SEMPRE`, `ARQUIVO`, `ICMS`, `CONTRIB`,
-`COM_PVA`), onde aparece (`BARRA`, `MENU_RAIZ`, um dos grupos
+`COM_PVA`), onde aparece (`BARRA`, `BARRA_DIREITA`, `FAIXA`, um dos grupos
 `GRUPO_XML`, `GRUPO_ICMS`, `GRUPO_PIS_COFINS`, `GRUPO_EMPRESA`,
-`GRUPO_CADASTROS`, `GRUPO_NOTAS`, `GRUPO_INVENTARIO`, ou `MENU_CONFIG`), se
-está `pronta` e a `descricao` — obrigatória em toda ferramenta de grupo
-(`tests/test_acoes.py`): é a dica do cartão e do menu e o texto do *Guia
-das ferramentas*. A janela cria, conecta, põe no menu e habilita tudo a partir dela
+`GRUPO_CADASTROS`, `GRUPO_NOTAS`, `GRUPO_INVENTARIO`, `GRUPO_ARQUIVO`, ou
+`MENU_CONFIG`), se está `pronta`, o `icone` (barra e faixa, desenhado em
+`icones.py`) e a `descricao` — obrigatória em toda ferramenta de grupo
+(`tests/test_acoes.py`): é a dica do cartão e do botão e o texto do *Guia
+das ferramentas*. A janela cria, conecta, põe na barra e habilita tudo a partir dela
 (`_montar_acoes`, `_montar_barra_ferramentas`, `_habilitar_acoes`). O
 método vai no controlador da área (`interface/controladores/`).
 
-**Os submenus são grupos por assunto, não etapas nem leiautes**
+**Os grupos (as caixas da tela) são por assunto, não etapas nem leiautes**
 (1.1.0-dev.48; até lá eram as etapas Conferir/Corrigir/Recalcular/Gerar).
 Pedido da pessoa: Quick e Companion vão para quem não domina o SPED, e o
 nome tem de dizer o que a ferramenta faz. **Um nome só por ferramenta:** o
 módulo do Diagnóstico e do Assistente, o caminho "Ferramentas → Grupo →
-Nome" que o domínio cita, o título da janela (`abrir_janela` usa
+Nome" que o domínio cita (a tela das ferramentas, a caixa e o cartão), o título da janela (`abrir_janela` usa
 `_acao_em_curso`) e o botão de próximo passo (`comum.proximo(janela,
 atributo)`) saem do rótulo da tabela — `tests/test_nomes_unicos.py`
 reprova nome velho. O que está previsto e não existe vai só em
 `acoes.EM_CONSTRUCAO` (o Guia), nunca como cartão "em breve".
 A ação de um leiaute **some** quando o arquivo aberto é do outro
-(`acoes.aparece`); submenu sem ação visível some junto. Antes de criar uma
+(`acoes.aparece`); caixa sem ação visível some junto. A exceção são os dois
+impostos (`acoes.grupos_da_tela`, o do arquivo primeiro): a ferramenta do
+outro SPED fica, com ↗ (`acoes.mora_no_outro`), e
+`controladores/outro_sped.py` abre o arquivo do mesmo mês e a dispara só
+depois de respondidas as ofertas de correção. Antes de criar uma
 ação, procure a que já faz quase o mesmo: havia *Conferir itens* duas vezes
 (uma por tributo), *Conferir entradas (NF-e 55)* — a mesma conferência sem
 o botão de corrigir — e *Revisar erros* ao lado do *Diagnóstico*, que já
@@ -498,8 +505,8 @@ alterado, e fechá-lo perdia tudo sem perguntar
 - **`comum.abrir_janela(pai, dlg, ao_aceitar=None, chave=None)`** põe a
   ferramenta **dentro da tela das ferramentas** (`telas/ferramentas.py`,
   `TelaFerramentas`, o anfitrião da janela nos três modos), por cima dos
-  cartões, com *← Ferramentas* (ou *← Voltar*, sem arquivo: volta à tela
-  de antes). Vale com ou sem arquivo aberto — as configurações e o
+  cartões, com *← Voltar às ferramentas* (`cabecalho_tela`; *← Voltar*, sem
+  arquivo: volta à tela de antes). Vale com ou sem arquivo aberto — as configurações e o
   cadastro de empresas também. Guarda a referência em `pai._janelas` (uma
   por `chave`; reabrir fecha a anterior) e liga `ao_aceitar` ao
   `accepted`. O que vinha depois de `if dlg.exec() == Accepted:` vira a
@@ -572,7 +579,7 @@ Até a 0.52.0 cada ação existia em quatro lugares e a janela nascia por dois
 caminhos (o `.ui` do Qt Designer e um fallback); esquecer um ponto derrubou
 a janela duas vezes e deixou *Conferir entradas (NF-e 55)* fora de todos os
 menus. O `.ui` saiu. `tests/test_interface.py` confere que todo método da
-tabela existe, que toda ação visível está num menu ou na barra e **dispara
+tabela existe, que toda ação visível está alcançável e **dispara
 cada ação** nos dois leiautes.
 
 ### O leiaute é completo — e como mantê-lo assim

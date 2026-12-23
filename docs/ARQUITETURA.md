@@ -133,8 +133,8 @@ Apresenta e pergunta; não decide regra fiscal.
 interface/
 ├── app.py                 main(): tradução, tema, fallback, montagem
 ├── janela.py              JanelaPrincipal: monta a tela e delega
-├── acoes.py               a TABELA de ações (menu, barra, habilitação)
-├── controladores/         o que cada ação faz, por área do menu
+├── acoes.py               a TABELA de ações (barra, caixas, habilitação)
+├── controladores/         o que cada ação faz, por área
 │   ├── arquivo.py           abrir, salvar, fechar, PVA
 │   ├── icms.py              ferramentas do EFD ICMS/IPI
 │   ├── contribuicoes.py     ferramentas do EFD Contribuições
@@ -160,7 +160,7 @@ sem inventar uma camada de mensagens entre a janela e elas.
 **A tabela de ações (`acoes.py`).** Cada ação é **uma linha**: atributo,
 rótulo, método, quando fica habilitada (sempre / com arquivo / só ICMS /
 só Contribuições / com PVA instalado), onde aparece e se está pronta para
-release. A janela cria, conecta, põe no menu e habilita tudo a partir dela.
+release. A janela cria, conecta, põe na barra e habilita tudo a partir dela.
 Antes, cada ação existia em quatro lugares — e esquecer um derrubou a
 janela duas vezes e deixou uma ação fora de todos os menus.
 
@@ -267,7 +267,7 @@ informação ou um alerta.
 | Um caminho, pasta ou opção da máquina | `infra/config.py`. Nunca `__file__`, nunca caminho escrito no módulo. |
 | Ler ou gravar um arquivo do usuário | `infra/` (JSON: `dados.gravar_json`, que é atômico). |
 | Um fluxo que junta várias peças | `aplicacao/`. |
-| Uma ação de menu | **Uma linha** em `interface/acoes.py` + o método num controlador. |
+| Uma ação | **Uma linha** em `interface/acoes.py` + o método num controlador. |
 | Uma janela de diálogo | `interface/dialogos/`, no arquivo do assunto. |
 
 Uma função nova que ainda não cumpre o critério de aceite do

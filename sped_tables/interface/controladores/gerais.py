@@ -5,6 +5,7 @@ import functools
 import os
 import subprocess
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QFileDialog
 
 from sped_tables.dominio import assistente as ass
@@ -48,6 +49,9 @@ from sped_tables.interface.dialogos.verificacao import (
     DialogoDiagnostico, DialogoOcorrencias, DialogoRevisao, DialogoValidacao,
 )
 from sped_tables.interface.aviso_embutido import Caixa
+
+# a mesma espera do painel do assistente
+ESPERA_CONFERENCIA_MS = 300
 
 
 class ControladorGerais:
@@ -578,8 +582,62 @@ class ControladorGerais:
             est = self._assist = {
                 "doc": self.doc, "achados": None, "info": {}, "vistos": [],
                 "corrigido": False, "recalculados": set(), "ultima": None,
-                "pulados": {}}
+                "pulados": {}, "falha": False}
         return est
+
+    def _conferir_achados(self):
+        """Roda o diagnóstico do arquivo aberto, guarda o resultado (ou a
+        falha) e atualiza a faixa da validação. A exceção segue: quem chama
+        a trata."""
+        est = self._estado_do_assistente()
+        try:
+            est["achados"], est["info"] = diagnostico.verificar(self.doc)
+        except Exception:
+            est["achados"], est["falha"] = None, True
+            self._atualizar_faixa()
+            raise
+        est["falha"] = False
+        for mod in ass.modulos_de_correcao(est["achados"]):
+            if mod not in est["vistos"]:
+                est["vistos"].append(mod)
+        self._atualizar_faixa()
+
+    def _atualizar_faixa(self):
+        tela = getattr(self, "tela_ferramentas", None)
+        if tela is not None:
+            tela.atualizar_faixa()
+
+    def _agendar_conferencia(self):
+        """Sem assistente não há painel que confira: a faixa confere daqui a
+        pouco, uma vez só para várias alterações seguidas."""
+        relogio = getattr(self, "_relogio_conferencia", None)
+        if relogio is None:
+            relogio = self._relogio_conferencia = QTimer(self)
+            relogio.setSingleShot(True)
+            relogio.setInterval(ESPERA_CONFERENCIA_MS)
+            relogio.timeout.connect(self._conferencia_agendada)
+        self._doc_a_conferir = self.doc
+        relogio.start()
+
+    def _conferencia_agendada(self):
+        doc, self._doc_a_conferir = self._doc_a_conferir, None
+        if doc is self.doc:         # fechado ou trocado no meio-tempo
+            self._reconferir()
+
+    def _reconferir(self):
+        """Confere de novo: pelo painel do assistente, quando há, para os
+        dois ficarem iguais."""
+        if not self.doc:
+            return
+        painel = self._painel_assistente()
+        if painel is not None:
+            painel.atualizar(rediagnosticar=True)
+            return
+        try:
+            self._conferir_achados()
+        except Exception:                                   # noqa: BLE001
+            # dentro de um slot do Qt a exceção derrubaria o processo
+            falhas.log.exception("conferência do arquivo")
 
     def _etapas_do_assistente(self, rediagnosticar=False):
         """`(etapas, resumo)` para o painel; None enquanto o arquivo não foi
@@ -588,10 +646,7 @@ class ControladorGerais:
             return None
         est = self._estado_do_assistente()
         if rediagnosticar:
-            est["achados"], est["info"] = diagnostico.verificar(self.doc)
-            for mod in ass.modulos_de_correcao(est["achados"]):
-                if mod not in est["vistos"]:
-                    est["vistos"].append(mod)
+            self._conferir_achados()
         if est["achados"] is None:
             return None
         lote = self.sessao.xmls
@@ -706,8 +761,11 @@ class ControladorGerais:
         versoes.marcar_validada(*chave, self.sessao.versao, validada=True)
 
     def _assistente_alterou(self):
-        """O arquivo mudou: correção pede recálculo, e o painel confere de
-        novo."""
+        """O arquivo mudou: correção pede recálculo, e o painel (ou, sem
+        assistente, a faixa) confere de novo."""
+        if not self.modo.tem_assistente:
+            self._agendar_conferencia()
+            return
         est = getattr(self, "_assist", None)
         if est is None or est["doc"] is not self.doc:
             return
@@ -719,25 +777,29 @@ class ControladorGerais:
             painel.agendar(rediagnosticar=True)
 
     @staticmethod
-    def _texto_sem_achados(info):
-        """O que dizer quando nada foi acusado. Sem a base (ou com a versão
-        do arquivo fora dela) só as regras embutidas rodaram: "nenhum
-        problema nas verificações automáticas" aprovaria o que não foi
-        conferido."""
+    def _ressalva(info):
+        """Por que a conferência foi parcial; vazio quando foi inteira. Sem a
+        base (ou com a versão do arquivo fora dela) só as regras embutidas
+        rodaram."""
         if info.get("fora_da_base") and info.get("mais_nova_que_a_base"):
-            return ("nenhum problema nas regras embutidas; a versão %s "
-                    "do leiaute é mais nova que a base de referência%s "
-                    "— importe uma base mais nova em Configurações → "
-                    "Base de referência…."
+            return ("a versão %s do leiaute é mais nova que a base de "
+                    "referência%s — importe uma base mais nova em "
+                    "Configurações → Base de referência…."
                     % (info["fora_da_base"],
                        " %s" % info["base"] if info.get("base") else ""))
         if info.get("fora_da_base"):
-            return ("nenhum problema nas regras embutidas; a versão %s "
-                    "do leiaute não está na base de referência."
+            return ("a versão %s do leiaute não está na base de referência."
                     % info["fora_da_base"])
         if info.get("sem_base"):
-            return ("nenhum problema nas regras embutidas; base de "
-                    "referência indisponível.")
+            return "base de referência indisponível."
+        return ""
+
+    def _texto_sem_achados(self, info):
+        """O que dizer quando nada foi acusado: "nenhum problema nas
+        verificações automáticas" aprovaria o que não foi conferido."""
+        ressalva = self._ressalva(info)
+        if ressalva:
+            return "nenhum problema nas regras embutidas; " + ressalva
         return "nenhum problema nas verificações automáticas."
 
     def validar_campos(self):

@@ -1,5 +1,70 @@
 # Changelog
 
+## [1.1.0-dev.55] — 2026-12-23
+
+### Alterado
+
+- **A tela das ferramentas em caixas.** Cada assunto é uma caixa em relevo,
+  lado a lado, e com um arquivo aberto tudo cabe sem rolar (a partir de
+  1024 × 700); os cartões mudam de tamanho com a janela e o nome nunca é
+  cortado. Os dois impostos ficam sempre na tela, o do arquivo primeiro,
+  depois Cadastros, Notas, XMLs, Inventário, Empresa e Arquivo. Os grupos
+  passam a se chamar **ICMS**, **PIS/COFINS** e **Empresa**.
+- **Faixa da validação no alto**, no lugar dos dois banners: quantos erros o
+  PVA recusa, quantos avisos, os três achados principais e *Ver
+  diagnóstico*; ao lado, a etapa do assistente e *Continuar*. Em janela
+  baixa ficam só os totais. A conferência que não rodou inteira é dita como
+  parcial. O **Quick Support** também confere ao abrir o arquivo, sem abrir
+  nada sozinho.
+- **Barra com ícones** e sem o menu *Ferramentas*: *Abrir*, *Salvar*,
+  *Salvar como*, *Abrir no PVA* e *Empresas*; à direita *Ajuda*,
+  *Configurações*, o tema e *Fechar arquivo*. Em janela estreita os botões
+  ficam só com o ícone, o assistente passa para baixo do diagnóstico, e a
+  janela continua encolhendo até cerca de 730 px de largura. Saíram da tela
+  os botões *Salvar* e *Fechar* e a linha com o nome do arquivo, que
+  repetiam a barra e o título.
+  *Diagnóstico* e *Assistente* estão na faixa, *Versões do arquivo* na caixa
+  *Arquivo*.
+- **← Voltar às ferramentas** no alto à esquerda da planilha, do assistente
+  e de toda ferramenta, no mesmo lugar. *Registros do arquivo* virou um
+  cartão como os outros.
+- *Sistemas ERP* se chama **Conexões com sistemas** em todo lugar: menu,
+  título da tela e mensagens.
+
+### Adicionado
+
+- **Ferramenta do outro imposto (↗).** O cálculo que só existe no outro SPED
+  aparece na tela e, clicado, oferece abrir o arquivo do mesmo mês e da
+  mesma empresa (ou escolher outro) e roda a ferramenta lá. Alteração não
+  salva é perguntada antes, e cancelar não roda nada.
+- *Gerar a partir dos XMLs…* na tela inicial do Full, para quem ainda não
+  tem arquivo.
+- O autoteste confere no executável os ícones da barra e, com um arquivo,
+  que as caixas cabem a 1200 × 760 sem cortar nome.
+
+### Corrigido
+
+- **Importar inventário travava o programa num arquivo grande.** Cada item
+  renumerava o arquivo inteiro: num SPED de 26 mil registros, 1.000 itens
+  levavam 18 s com a janela sem responder, e o tempo crescia com os itens.
+  Agora 1.000 itens levam 0,2 s e 10.000, cerca de 4 s, com o mesmo arquivo
+  gerado.
+- **Registros do arquivo** abre a planilha, não a aba do assistente.
+- **O aviso de resultado cortava o texto** quando substituía outro que ainda
+  estava na tela.
+- **Depois de restaurar uma versão** o diagnóstico continuava sendo o do
+  arquivo anterior; agora ele é refeito.
+- Fechar uma ferramenta devolve o foco ao cartão dela, e os botões da barra
+  se alcançam pelo teclado (Tab).
+- A correção que não pôde ser gravada no SPED do outro imposto avisa com o
+  nome da ferramenta pedida, e o que foi levado continua à vista depois da
+  troca de arquivo.
+
+### Desenvolvimento
+
+- A suíte leva 156 s num processo só (eram 439 s) e cerca de 1 min com
+  `python ferramentas/rodar_suite.py`, que a reparte em processos.
+
 ## [1.1.0-dev.54] — 2026-12-23
 
 ### Corrigido

@@ -541,12 +541,18 @@ class TestJanela(unittest.TestCase):
 
     # ------------------------------------------ tela do Quick Support
     def _botoes_esperados(self, j):
-        from sped_tables.interface import acoes
-        layout = j.doc.layout
-        menus = dict(acoes.GRUPOS)
-        return {a.atributo for a in acoes.visiveis(modo="quick")
-                if a.onde in menus and acoes.aparece(a, layout)
-                and acoes.habilitada(a, layout, False)}
+        # escritos à mão: calculá-los pela tabela só provaria o repasse
+        impostos = {
+            "act_credito_st", "act_alterar_icms", "act_recalc_icms",
+            "act_recalc_c190_massa", "act_apuracao_icms",
+            "act_verificar_cst", "act_alterar_pis_cofins", "act_recalc_m"}
+        comuns = {
+            "act_cod_cta", "act_itens_sem_ref", "act_alterar_datas",
+            "act_fundir_chaves", "act_comparar_impostos",
+            "act_comparar_xmls", "act_empresa", "act_registros"}
+        so_icms = {"act_cod_gen", "act_importar_inventario"}
+        return impostos | comuns | (so_icms if j.doc.layout == "ICMS"
+                                    else set())
 
     def test_quick_sem_arquivo_mostra_zona_de_abrir(self):
         from sped_tables.interface.telas.inicio_rapido import InicioRapido
@@ -579,28 +585,6 @@ class TestJanela(unittest.TestCase):
                 j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
-    def test_menu_tem_os_grupos_e_as_dicas(self):
-        from sped_tables.interface import acoes
-        with PastaTemporaria() as p, mock.patch.dict(
-                os.environ, {"SPED_TABLES_DADOS": p,
-                             "SPED_TABLES_MODO": "full"}):
-            j = self._quick_com_arquivo(p, icms_basico())
-            subs = [x.menu() for x in j.menu_ferramentas.actions()
-                    if x.menu() is not None]
-            self.assertEqual(
-                [m.title() for m in subs if m.menuAction().isVisible()],
-                ["XMLs", "ICMS Direto", "Empresa e regime", "Cadastros",
-                 "Notas", "Inventário", "Configurações"])
-            self.assertTrue(j.menu_ferramentas.toolTipsVisible())
-            for m in subs:
-                self.assertTrue(m.toolTipsVisible(), m.title())
-            self.assertEqual(
-                j.act_recalc_icms.toolTip(),
-                acoes.dica(acoes.por_atributo("act_recalc_icms")))
-            j.sessao.alterado = False
-            j.close()
-        self.assertEqual(self.erros, [], self._falhas())
-
     def test_quick_secoes_e_dicas_dos_cartoes(self):
         from sped_tables.interface import acoes
         with PastaTemporaria() as p, mock.patch.dict(
@@ -608,15 +592,16 @@ class TestJanela(unittest.TestCase):
                              "SPED_TABLES_MODO": "quick"}):
             j = self._quick_com_arquivo(p, contrib_basico())
             tela = j.tela_inicial
-            ordem = [t for _g, t in acoes.GRUPOS]
-            self.assertEqual(tela.secoes,
-                             sorted(tela.secoes, key=ordem.index))
-            self.assertIn("PIS/COFINS Direto", tela.secoes)
-            self.assertNotIn("ICMS Direto", tela.secoes)
+            self.assertEqual(
+                tela.secoes,
+                [t for _c, t, _l in acoes.grupos_da_tela("CONTRIB", "quick")])
+            # o imposto do arquivo primeiro, o outro em seguida
+            self.assertEqual(tela.secoes[:2], ["PIS/COFINS", "ICMS"])
             a = acoes.por_atributo("act_recalc_m")
             c = tela.botoes["act_recalc_m"]
             self.assertEqual(c.toolTip(), acoes.dica(a))
-            self.assertEqual(c.lbl_nome.text(), acoes.nome(a))
+            self.assertEqual(c.lbl_nome.text().replace(chr(0x200B), ""),
+                             acoes.nome(a))
             j.sessao.alterado = False
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
@@ -649,13 +634,12 @@ class TestJanela(unittest.TestCase):
                 os.environ, {"SPED_TABLES_DADOS": p,
                              "SPED_TABLES_MODO": "quick"}):
             j = self._quick_com_arquivo(p, contrib_basico())
-            j.tela_inicial.banner_registros.click()
-            self.assertIs(j.pilha.currentWidget(), j.tabs_topo)
-            self.assertTrue(j.act_ferramentas.isEnabled())
-            j.act_ferramentas.trigger()
+            j.tela_inicial.botoes["act_registros"].clicado.emit()
+            self.assertIs(j.pilha.currentWidget(), j.pag_registros)
+            j.cabecalho_registros.b_voltar.click()
             self.assertIs(j.pilha.currentWidget(), j.tela_inicial)
             # abrir uma ferramenta estando na grade volta para a tela
-            j.tela_inicial.banner_registros.click()
+            j.tela_inicial.botoes["act_registros"].clicado.emit()
             j.act_alterar_pis_cofins.trigger()
             self.assertIs(j.pilha.currentWidget(), j.tela_inicial)
             j.sessao.alterado = False
@@ -704,30 +688,6 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
-    def test_cartoes_tem_a_mesma_altura_e_cabem_o_nome(self):
-        # o nome de duas linhas deixava cartões da mesma linha com alturas
-        # diferentes (72 e 85 px): o sizeHint do rótulo com quebra de
-        # linha não usa a largura real do cartão
-        from sped_tables.interface.cartao_ferramenta import CartaoFerramenta
-        with PastaTemporaria() as p, mock.patch.dict(
-                os.environ, {"SPED_TABLES_DADOS": p,
-                             "SPED_TABLES_MODO": "quick"}):
-            j = self._quick_com_arquivo(p, icms_basico())
-            j.show()
-            _esperar()
-            cartoes = list(j.tela_inicial.botoes.values())
-            alturas = {c.height() for c in cartoes}
-            self.assertEqual(len(alturas), 1, alturas)
-            for c in cartoes:
-                m = c.layout().contentsMargins()
-                largura = CartaoFerramenta.LARGURA - m.left() - m.right()
-                self.assertGreaterEqual(
-                    c.height(), c.lbl_nome.heightForWidth(largura)
-                    + m.top() + m.bottom(), c.lbl_nome.text())
-            j.sessao.alterado = False
-            j.close()
-        self.assertEqual(self.erros, [], self._falhas())
-
     def test_voltar_fecha_a_ferramenta_e_mostra_os_cartoes(self):
         with PastaTemporaria() as p, mock.patch.dict(
                 os.environ, {"SPED_TABLES_DADOS": p,
@@ -735,7 +695,7 @@ class TestJanela(unittest.TestCase):
             j = self._quick_com_arquivo(p, contrib_basico())
             tela = j.tela_inicial
             tela.botoes["act_alterar_pis_cofins"].clicado.emit()
-            self.assertEqual(tela.b_voltar.text(), "← Ferramentas")
+            self.assertEqual(tela.b_voltar.text(), "← Voltar às ferramentas")
             tela.b_voltar.click()
             self.assertNotIn("DialogoAlterarPisCofins", j._janelas)
             self.assertEqual(tela.area_painel.count(), 0)
@@ -1632,6 +1592,9 @@ class TestJanela(unittest.TestCase):
             self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
             _esperar()
             doc = j.doc
+            # conexão que outro teste tenha deixado mudaria o resultado
+            if os.path.exists(sistemas_erp.caminho()):
+                os.remove(sistemas_erp.caminho())
             self.addCleanup(lambda: os.path.exists(sistemas_erp.caminho())
                             and os.remove(sistemas_erp.caminho()))
             with mock.patch.object(caso, "dados_etrade", lambda *a: dados), \
@@ -2057,12 +2020,13 @@ class TestTabelaDeAcoes(unittest.TestCase):
 
     def test_toda_acao_visivel_esta_num_menu_ou_na_barra(self):
         alcancaveis = set()
-        for menu in self.janela._menus.values():
-            alcancaveis |= set(menu.actions())
+        alcancaveis |= set(self.janela.menu_config.actions())
         alcancaveis |= set(self.janela.toolbar.actions())
         # as ações do modo da janela (as de outro modo nem existem nela)
         for a in self.acoes.visiveis(modo=self.janela.modo.id):
-            if a.onde == self.acoes.OCULTA:
+            # as da faixa são botões dela; as dos grupos, cartões
+            if a.onde in (self.acoes.OCULTA, self.acoes.FAIXA) \
+                    or a.onde in dict(self.acoes.GRUPOS):
                 continue
             with self.subTest(acao=a.atributo):
                 self.assertIn(getattr(self.janela, a.atributo), alcancaveis)

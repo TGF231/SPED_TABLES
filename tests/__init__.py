@@ -20,12 +20,76 @@ import os
 import shutil
 import sys
 import tempfile
+import time
+import unittest
 
 # queda nativa (Qt, ctypes) sai com rastro em vez de um "exit 127" mudo
 faulthandler.enable()
 
 # a interface roda sem tela; precisa estar definido antes de o Qt carregar
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+# a janela que um teste cria e ninguém apaga fica viva até o fim, e cada
+# `setStyleSheet` global repole todas: a suíte levava o triplo do tempo e
+# chegava a 1 GB. Depois de cada teste, as janelas principais nascidas num
+# teste anterior há mais de um segundo são apagadas — a folga deixa disparar
+# os `singleShot` que o programa agendou sobre elas. As criadas em
+# `setUpClass` não entram na fila.
+_IDADE_DA_JANELA = 1.0
+_fila_de_janelas = []
+_rodar_o_teste = unittest.TestCase.run
+
+
+def _janelas():
+    # sem importar o Qt: teste que não o carregou não tem janela
+    qt = sys.modules.get("PyQt6.QtWidgets")
+    app = qt and qt.QApplication.instance()
+    return [w for w in app.topLevelWidgets()
+            if isinstance(w, qt.QMainWindow)] if app else []
+
+
+def _apagar_janelas_velhas():
+    """Devolve o que os eventos pendentes levantaram (lista de exc_info)."""
+    limite = time.monotonic() - _IDADE_DA_JANELA
+    velhas = [w for quando, w in _fila_de_janelas if quando < limite]
+    if not velhas:
+        return []
+    from PyQt6 import sip
+    from PyQt6.QtCore import QCoreApplication, QEvent
+    erros = []
+    gancho = sys.excepthook
+    # com o gancho padrão, exceção em slot derruba o processo
+    sys.excepthook = lambda *erro: erros.append(erro)
+    try:
+        QCoreApplication.processEvents()
+        for janela in velhas:
+            if not sip.isdeleted(janela):
+                janela.deleteLater()
+        QCoreApplication.sendPostedEvents(
+            None, QEvent.Type.DeferredDelete.value)
+    finally:
+        sys.excepthook = gancho
+    _fila_de_janelas[:] = [(quando, w) for quando, w in _fila_de_janelas
+                           if quando >= limite]
+    return erros
+
+
+def _rodar_e_limpar(teste, result=None):
+    antes = set(_janelas())
+    try:
+        return _rodar_o_teste(teste, result)
+    finally:
+        agora = time.monotonic()
+        _fila_de_janelas.extend(
+            (agora, w) for w in _janelas() if w not in antes)
+        for erro in _apagar_janelas_velhas():
+            if result is None:
+                sys.__excepthook__(*erro)
+            else:
+                result.addError(teste, erro)
+
+
+unittest.TestCase.run = _rodar_e_limpar
 
 # cadastro de empresas e cópias de SPED que os testes gerarem vão para uma
 # pasta temporária, nunca para a pasta de dados de verdade

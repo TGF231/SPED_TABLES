@@ -3184,6 +3184,19 @@ class SpedDocument:
         if sem_cadastro:
             raise ItensSemCadastro(sem_cadastro)
 
+        # em lote: fora dele cada H010 e cada 0200 renumeram o arquivo
+        # inteiro, e a tela ficava minutos sem responder
+        with self.lote():
+            return self._gravar_inventario(
+                linhas, dt_inv, mot_inv, ind_prop_padrao, criar_0200,
+                substituir, atualizar_0200, unid_0200)
+
+    def _gravar_inventario(self, linhas, dt_inv, mot_inv, ind_prop_padrao,
+                           criar_0200, substituir, atualizar_0200,
+                           unid_0200):
+        """A gravação de `importar_inventario_h010`, com as linhas já
+        conferidas. Chamada dentro de `lote()`, que refaz a ordem e o bloco
+        9 na saída."""
         h = {c: self._ix("H010", c) for c in (
             "COD_ITEM", "UNID", "QTD", "VL_UNIT", "VL_ITEM", "IND_PROP",
             "COD_PART", "TXT_COMPL", "COD_CTA", "VL_ITEM_IR")}
@@ -3255,6 +3268,26 @@ class SpedDocument:
             corrigir = set(atualizar_0200 or ())
         campos_0200, itens_0200 = self.atualizar_0200(linhas, corrigir)
 
+        # unidade nova -> 0190. Todas antes do primeiro 0200: em lote a ordem
+        # só é refeita no fim, e um 0190 criado depois cairia atrás dele
+        for ln in linhas:
+            cod = _texto_planilha(ln.get("cod_item"))
+            if not cod or cod in vistos:
+                continue
+            vistos.add(cod)
+            unid = _texto_planilha(ln.get("unid")) or unid_0200.get(cod, "")
+            if unid and unid.upper() not in unids and r0001 is not None:
+                u = self.novo_registro(
+                    "0190", pai=r0001,
+                    depois=(ult_0190 or self._ancora_antes(r0001, "0190")))
+                u.campos = ["0190"] + [""] * (n_0190 - 1)
+                setv(u, self._ix("0190", "UNID"), unid)
+                setv(u, self._ix("0190", "DESCR"), unid)
+                unids.add(unid.upper())
+                ult_0190 = u
+                n_novos_0190 += 1
+
+        vistos.clear()
         for ln in linhas:
             cod = _texto_planilha(ln.get("cod_item"))
             if not cod or cod in vistos:
@@ -3313,18 +3346,6 @@ class SpedDocument:
                 ult_0200 = novo
                 n_novos_0200 += 1
 
-            # unidade nova -> 0190
-            if unid and unid.upper() not in unids and r0001 is not None:
-                u = self.novo_registro(
-                    "0190", pai=r0001,
-                    depois=(ult_0190 or self._ancora_antes(r0001, "0190")))
-                u.campos = ["0190"] + [""] * (n_0190 - 1)
-                setv(u, self._ix("0190", "UNID"), unid)
-                setv(u, self._ix("0190", "DESCR"), unid)
-                unids.add(unid.upper())
-                ult_0190 = u
-                n_novos_0190 += 1
-
         setv(h005, self._ix("H005", "VL_INV"), _fmt_val(round(total, 2)))
 
         # ---- encerramento do bloco -------------------------------------
@@ -3333,10 +3354,9 @@ class SpedDocument:
         h990 = next((r for r in self.registros if r.reg == "H990"), None)
         if h990 is None:
             h990 = self.novo_registro("H990", depois=ancora_h)
-            h990.campos = ["H990"] + [""] * (self._ncampos("H990") - 1)
+            h990.campos = ["H990"] + [""] * (self._largura("H990") - 1)
 
         self._cad_itens = None
-        self.atualizar_bloco9_inplace()
         return {"itens": n_itens, "vl_inv": round(total, 2),
                 "novos_0200": n_novos_0200, "novos_0190": n_novos_0190,
                 "ignorados": ignorados,

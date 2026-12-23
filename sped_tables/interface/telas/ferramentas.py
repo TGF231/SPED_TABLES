@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """A tela das ferramentas, com um arquivo aberto (spec 2026-12-14).
 
-No alto, dois banners lado a lado: o *Assistente de correção* (quantos
-problemas o PVA recusa e a etapa em curso) e os *Registros do arquivo* (a
-planilha). Embaixo, as ferramentas em cartões (`CartaoFerramenta`),
-agrupadas pelo assunto (`acoes.GRUPOS`), com a descrição de cada uma na
-dica. A ferramenta aberta cobre a tela inteira, com *← Ferramentas* no alto
-— que a fecha, como o Cancelar dela. Ferramenta aberta de dentro de outra
-(o botão da etapa seguinte do resultado) fica por cima; voltar mostra a de
-baixo.
+No alto, a faixa da validação (`faixa_validacao.FaixaValidacao`): o
+resultado do diagnóstico e a etapa do assistente. Embaixo, as ferramentas em
+cartões (`CartaoFerramenta`) dentro de caixas por assunto, lado a lado
+(`area_caixas.AreaDeCaixas`), o imposto do arquivo primeiro
+(`acoes.grupos_da_tela`) e com a descrição de cada uma na dica. A do outro
+imposto leva ↗ e abre o outro SPED. A ferramenta aberta cobre a tela inteira, com
+*← Voltar às ferramentas* no alto — que a fecha, como o Cancelar dela. Ferramenta
+aberta de dentro de outra (o botão da etapa seguinte do resultado) fica por
+cima; voltar mostra a de baixo.
 
 Os cartões saem da tabela única de ações (`acoes.ACOES`): a mesma ação, o
 mesmo método, a mesma regra de habilitação do menu — nada de lista à
@@ -22,18 +23,26 @@ from PyQt6.QtCore import (QEasingCurve, QEvent, QPoint, QPropertyAnimation,
                           QRect, Qt, QTimer)
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+    QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from sped_tables.dominio import assistente
+from sped_tables.dominio import assistente, diagnostico
+from sped_tables.infra import falhas
 from sped_tables.interface import acoes
+from sped_tables.interface.area_caixas import AreaDeCaixas
+from sped_tables.interface.cabecalho_tela import (
+    MARGEM_LADO, MARGEM_TOPO, VOLTAR, VOLTAR_AS_FERRAMENTAS, CabecalhoTela,
+)
 from sped_tables.interface.cartao_ferramenta import CartaoFerramenta
-from sped_tables.interface.fluxo import LeiauteFluxo
+from sped_tables.interface.telas.faixa_validacao import FaixaValidacao
+from sped_tables.interface.telas.inicial import LEIAUTES
 from sped_tables.interface import tema_tokens as megui
 
 E = megui.ESPACO
 TOAST_MS = 8000     # o toast só de informação some depois disto
-_QWIDGETSIZE_MAX = (1 << 24) - 1
+# com a tela mais baixa que isto, a faixa da validação fica só com os totais:
+# com os achados, a ressalva comprida já fazia as caixas rolarem em 1024 × 700
+ALTURA_FAIXA_COMPLETA = 600
 
 
 def _esvaziar(leiaute):
@@ -47,48 +56,6 @@ def _esvaziar(leiaute):
             _esvaziar(item.layout())
 
 
-class Banner(CartaoFerramenta):
-    """Um atalho grande: o cartão da ferramenta, esticado na largura, com
-    um texto curto embaixo do nome. Sem cor de acento — o acento é só da
-    ação primária."""
-    ALTURA_BANNER = 3 * megui.DENSIDADES["normal"]["alturaControle"]
-
-    def __init__(self, titulo, texto="", parent=None):
-        super().__init__(titulo, parent=parent)
-        self.setProperty("role", "cartaoBanner")
-        self.setMinimumWidth(0)
-        self.setMaximumWidth(_QWIDGETSIZE_MAX)
-        # altura mínima, não fixa: em janela estreita (ou com escala alta)
-        # o nome e o texto quebram linha e o banner cresce, sem cortar
-        politica = QSizePolicy(QSizePolicy.Policy.Expanding,
-                               QSizePolicy.Policy.Minimum)
-        politica.setHeightForWidth(True)
-        self.setSizePolicy(politica)
-        self.setMinimumHeight(self.ALTURA_BANNER)
-        self.lbl_texto = QLabel(texto)
-        self.lbl_texto.setProperty("role", "cartaoTexto")
-        self.lbl_texto.setWordWrap(True)
-        self.layout().insertWidget(1, self.lbl_texto)
-
-
-class BannerAssistente(Banner):
-    def __init__(self, parent=None):
-        super().__init__("Assistente de correção", "", parent)
-
-    def atualizar(self, erros, etapa, total):
-        """`erros` None: o arquivo ainda não foi conferido."""
-        if erros is None:
-            texto = "Conferindo o arquivo…"
-        elif erros == 0:
-            texto = "Nenhum problema que o PVA recuse"
-        else:
-            texto = "%d %s" % (erros, "problema" if erros == 1
-                               else "problemas")
-        if erros is not None and total:
-            texto += " · etapa %d de %d" % (etapa, total)
-        self.lbl_texto.setText(texto)
-
-
 class TelaFerramentas(QWidget):
     def __init__(self, janela, parent=None):
         super().__init__(parent)
@@ -96,9 +63,15 @@ class TelaFerramentas(QWidget):
         self.botoes = {}
         self.secoes = []        # títulos dos grupos mostrados, na ordem
         self._proximos = []
+        # de onde a ferramenta foi pedida (o cartão ou o botão da faixa):
+        # é para lá que o foco volta quando ela fecha
+        self._origem = None
+        self._retorno = None
+        self.ultima_origem = None
 
         raiz = QVBoxLayout(self)
-        raiz.setContentsMargins(E["6"], E["4"], E["6"], E["4"])
+        raiz.setContentsMargins(MARGEM_LADO, MARGEM_TOPO,
+                                MARGEM_LADO, E["4"])
         raiz.setSpacing(E["3"])
         self.paginas = QStackedWidget()
         raiz.addWidget(self.paginas, 1)
@@ -168,50 +141,25 @@ class TelaFerramentas(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(E["3"])
 
-        faixa = QHBoxLayout()
-        self.lbl_arquivo = QLabel("")
-        self.lbl_arquivo.setProperty("role", "subtitulo")
-        self.lbl_arquivo.setWordWrap(True)
-        faixa.addWidget(self.lbl_arquivo, 1)
-        for texto, slot in (
-                ("Salvar", lambda: self.janela.salvar()),
-                ("Fechar", lambda: self.janela.fechar_arquivo())):
-            b = QPushButton(texto)
-            b.clicked.connect(slot)
-            faixa.addWidget(b)
-        v.addLayout(faixa)
-
-        # os dois atalhos grandes, lado a lado: o assistente e a planilha
-        banners = QHBoxLayout()
-        banners.setSpacing(E["3"])
-        self.banner_assistente = BannerAssistente()
-        self.banner_assistente.clicado.connect(self.mostrar_assistente)
-        banners.addWidget(self.banner_assistente, 1)
-        # o Quick Support não tem assistente: fica só o banner da planilha
-        self.banner_assistente.setVisible(self.janela.modo.tem_assistente)
-        self.banner_registros = Banner(
-            "Registros do arquivo", "Ver e editar na planilha")
-        self.banner_registros.clicado.connect(self.mostrar_registros)
-        banners.addWidget(self.banner_registros, 1)
-        if not self.janela.modo.tem_assistente:
-            # sozinho, o banner fica com a metade: esticado, parecia faixa
-            banners.addStretch(1)
-        v.addLayout(banners)
+        self.faixa = FaixaValidacao(self.janela.modo.tem_assistente)
+        self.faixa.ver_diagnostico.connect(lambda: self._de(
+            "diagnostico", self.janela.diagnosticar))
+        self.faixa.tentar_de_novo.connect(lambda: self.janela._reconferir())
+        self.faixa.continuar.connect(lambda: self._de(
+            "continuar", self.janela.assistente))
+        v.addWidget(self.faixa)
 
         rolagem = QScrollArea()
         rolagem.setWidgetResizable(True)
         rolagem.setFrameShape(QFrame.Shape.NoFrame)
-        # os cartões refluem (LeiauteFluxo): a rolagem é só vertical
+        # as caixas se arrumam na largura: a rolagem é só vertical
         rolagem.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.rolagem_etapas = rolagem
-        conteudo = QWidget()
-        rolagem.setWidget(conteudo)
-        self.coluna_etapas = QVBoxLayout(conteudo)
-        # folga à direita: sem ela a barra de rolagem encosta nos cartões e
-        # cobre a borda deles
-        self.coluna_etapas.setContentsMargins(0, 0, E["3"], 0)
-        self.coluna_etapas.setSpacing(E["3"])
+        self.rolagem = rolagem
+        self.caixas = AreaDeCaixas()
+        rolagem.setWidget(self.caixas)
+        # a área das caixas é a do visor, não a altura que ela mesma pede
+        rolagem.viewport().installEventFilter(self)
         v.addWidget(rolagem, 1)
         return pag
 
@@ -221,63 +169,83 @@ class TelaFerramentas(QWidget):
         v = QVBoxLayout(pag)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(E["3"])
-        faixa = QHBoxLayout()
-        faixa.setSpacing(E["4"])
-        self.b_voltar = QPushButton("← Ferramentas")
+        cabecalho = CabecalhoTela()
+        cabecalho.voltar.connect(self.voltar)
+        self.cabecalho = cabecalho
+        self.b_voltar = cabecalho.b_voltar
         self.b_voltar.setToolTip("Fecha a ferramenta sem aplicar (Esc)")
-        self.b_voltar.clicked.connect(self.voltar)
-        faixa.addWidget(self.b_voltar)
-        self.lbl_ferramenta = QLabel("")
-        self.lbl_ferramenta.setProperty("role", "subtitulo")
-        self.lbl_ferramenta.setWordWrap(True)
-        faixa.addWidget(self.lbl_ferramenta, 1)
-        v.addLayout(faixa)
+        self.lbl_ferramenta = cabecalho.lbl_titulo
+        v.addWidget(cabecalho)
         self.area_painel = QStackedWidget()
         v.addWidget(self.area_painel, 1)
         return pag
 
     def _montar_botoes(self, layout):
-        _esvaziar(self.coluna_etapas)
+        # refazer os cartões não pode mandar o foco para a barra
+        foco = self.janela.focusWidget()
+        focado = next((a for a, c in self.botoes.items() if c is foco), None)
         self.botoes = {}
         self.secoes = []
-        modo = self.janela.modo.id
-        secoes = 0
-        for onde, titulo in acoes.GRUPOS:
-            lista = [a for a in acoes.visiveis(modo=modo)
-                     if a.onde == onde and acoes.aparece(a, layout)
-                     and acoes.habilitada(a, layout)]
-            if not lista:
-                continue
-            secoes += 1
-            self.secoes.append(titulo)
-            if secoes > 1:
-                self.coluna_etapas.addSpacing(E["6"] - E["3"])
-            cabeca = QHBoxLayout()
-            cabeca.setSpacing(E["2"])
-            num = QLabel("%02d" % secoes)
-            num.setProperty("role", "cartaoNum")
-            cabeca.addWidget(num)
-            nome = QLabel(titulo)
-            nome.setProperty("role", "cartaoNome")
-            cabeca.addWidget(nome)
-            cabeca.addStretch(1)
-            self.coluna_etapas.addLayout(cabeca)
-            grade = LeiauteFluxo(espaco=E["3"])
+        caixas = []
+        for _onde, titulo, lista in acoes.grupos_da_tela(
+                layout, self.janela.modo.id):
+            cartoes = []
             for a in lista:
-                c = CartaoFerramenta(acoes.nome(a), acoes.dica(a))
-                c.clicado.connect(
-                    lambda at=a.atributo: getattr(self.janela, at).trigger())
-                grade.addWidget(c)
+                c = self._cartao(a, layout)
+                cartoes.append(c)
                 self.botoes[a.atributo] = c
-            self.coluna_etapas.addLayout(grade)
-        self.coluna_etapas.addStretch(1)
-        # todos da mesma altura, a do nome mais comprido: a grade não fica
-        # serrilhada
-        if self.botoes:
-            altura = max(c.altura_do_conteudo()
-                         for c in self.botoes.values())
-            for c in self.botoes.values():
-                c.setFixedHeight(altura)
+            caixas.append((titulo, cartoes))
+            self.secoes.append(titulo)
+        self.caixas.definir(caixas)
+        self._rearranjar()
+        if focado is not None:
+            self.focar(focado)
+
+    def _cartao(self, a, layout):
+        outro = acoes.mora_no_outro(a, layout)
+        destino = ""
+        if outro:
+            destino = next(n for lay, n in LEIAUTES.items() if lay != layout)
+        c = CartaoFerramenta(acoes.nome(a), acoes.dica(a), destino)
+        if outro:
+            c.clicado.connect(lambda at=a.atributo: self._de(
+                at, lambda: self.janela.abrir_no_outro_sped(at)))
+        else:
+            c.clicado.connect(lambda at=a.atributo: self._de(
+                at, getattr(self.janela, at).trigger))
+        return c
+
+    def _de(self, origem, acao):
+        """Roda `acao` lembrando de onde veio: a ferramenta que ela abrir
+        devolve o foco para lá."""
+        self._origem = self.ultima_origem = origem
+        try:
+            acao()
+        finally:
+            self._origem = None
+
+    def focar(self, chave):
+        """O foco no cartão de `chave` (o atributo da ação: os cartões são
+        refeitos) ou no botão da faixa. Sem destino, na janela: solto, o Qt
+        o punha no primeiro botão da barra."""
+        alvo = {"diagnostico": self.faixa.b_diagnostico,
+                "continuar": self.faixa.b_continuar}.get(
+                    chave, self.botoes.get(chave))
+        if alvo is None or not alvo.isVisibleTo(self):
+            self.janela.setFocus()
+        else:
+            alvo.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _rearranjar(self):
+        try:
+            # a área sem a barra: a do visor já a desconta quando ela está à
+            # vista, e o arranjo dependeria do tamanho anterior da janela
+            area = self.rolagem.maximumViewportSize()
+            self.caixas.rearranjar(
+                area.width(), area.height(),
+                self.rolagem.verticalScrollBar().sizeHint().width())
+        except Exception:
+            falhas.log.exception("rearranjar as caixas das ferramentas")
 
     # --------------------------------------------------------------- dados
     def recarregar(self):
@@ -296,36 +264,35 @@ class TelaFerramentas(QWidget):
             if self.pag_abrir is not None and not self.area_painel.count():
                 self.paginas.setCurrentWidget(self.pag_abrir)
             return
-        ident = self.janela.sessao.identificacao()
-        self.lbl_arquivo.setText(" · ".join(
-            x for x in (ident.get("leiaute"), ident.get("periodo"),
-                        ident.get("nome"), ident.get("arquivo")) if x))
         self._montar_botoes(doc.layout)
-        self.atualizar_banners()
+        self.atualizar_faixa()
         # com ferramenta aberta, ela continua por cima dos cartões
         if not self.area_painel.count():
             self.paginas.setCurrentWidget(self.pag_arquivo)
 
-    # ------------------------------------------------------------ banners
-    def atualizar_banners(self):
-        """Os números do banner do assistente, do estado que o painel usa
-        (sem refazer o diagnóstico: ele roda ao abrir e a cada alteração)."""
-        pegar = getattr(self.janela, "_etapas_do_assistente", None)
-        estado = pegar() if pegar is not None else None
-        if estado is None:
-            self.banner_assistente.atualizar(None, 0, 0)
+    # -------------------------------------------------------------- faixa
+    def atualizar_faixa(self):
+        """Os números do diagnóstico que o painel do assistente usa, sem
+        refazê-lo: ele roda ao abrir e a cada alteração. A etapa chega pelo
+        painel (`mostrar_estado_assistente`)."""
+        janela = self.janela
+        if janela.doc is None:
             return
-        self.mostrar_estado_assistente(*estado)
+        est = janela._estado_do_assistente()
+        if est["falha"]:
+            self.faixa.falhou()
+            return
+        if est["achados"] is None:
+            self.faixa.conferindo()
+            return
+        erros, avisos = assistente.contar(est["achados"])
+        self.faixa.mostrar(erros, avisos,
+                           diagnostico.principais(est["achados"]),
+                           janela._ressalva(est["info"]))
 
-    def mostrar_estado_assistente(self, etapas, resumo):
-        self.banner_assistente.atualizar(
-            resumo["problemas"], assistente.proxima(etapas) + 1, len(etapas))
-
-    def mostrar_assistente(self):
-        self.janela.assistente()
-
-    def mostrar_registros(self):
-        self.janela.ver_registros()
+    def mostrar_estado_assistente(self, etapas, _resumo):
+        i = assistente.proxima(etapas)
+        self.faixa.etapa(i + 1, len(etapas), etapas[i].nome)
 
     # -------------------------------------------- anfitrião de ferramentas
     def recebe(self, dlg):
@@ -339,12 +306,14 @@ class TelaFerramentas(QWidget):
         # embutido, o diálogo é parte do painel: não pinta a moldura
         dlg.setProperty("embutido", True)
         dlg.setParent(self.area_painel, Qt.WindowType.Widget)
+        if not self.area_painel.count():
+            self._retorno = self._origem
         self.area_painel.addWidget(dlg)
         self.area_painel.setCurrentWidget(dlg)
         dlg.finished.connect(lambda _c=0, d=dlg: self._tirar(d))
-        self.lbl_ferramenta.setText(dlg.windowTitle())
-        self.b_voltar.setText("← Ferramentas" if self.janela.doc is not None
-                              else "← Voltar")
+        self.cabecalho.definir(
+            dlg.windowTitle(), VOLTAR_AS_FERRAMENTAS
+            if self.janela.doc is not None else VOLTAR)
         self.paginas.setCurrentWidget(self.pag_ferramenta)
         pilha = getattr(self.janela, "pilha", None)
         if self.janela.doc is not None:
@@ -387,6 +356,8 @@ class TelaFerramentas(QWidget):
                 if voltar is None or pilha.indexOf(voltar) < 0:
                     voltar = pilha.widget(0)
                 pilha.setCurrentWidget(voltar)
+            elif self.janela.doc is not None:
+                self.focar(self._retorno)
 
     def voltar(self):
         """Fecha a ferramenta de cima sem aplicar, como o Cancelar dela."""
@@ -410,7 +381,11 @@ class TelaFerramentas(QWidget):
             b = QPushButton(rotulo)
             b.clicked.connect(lambda _m=False, f=funcao: f())
             self.linha_proximos.addWidget(b)
+            # filho novo de caixa à vista nasce oculto até a volta ao laço de
+            # eventos, e a altura era medida sem ele, cortando o texto
+            b.show()
         self.linha_proximos.addStretch(1)
+        self.cx_resultado.layout().activate()
         self._relogio_toast.stop()
         if not proximos:
             self._relogio_toast.start()
@@ -437,11 +412,17 @@ class TelaFerramentas(QWidget):
 
     def resizeEvent(self, evento):
         super().resizeEvent(evento)
+        # pela altura da tela, não pela que sobra para as caixas: a faixa
+        # compacta muda essa sobra, e a decisão oscilaria
+        self.faixa.definir_compacta(self.height() < ALTURA_FAIXA_COMPLETA)
         if not self.cx_resultado.isHidden():
             self._subida.stop()
             self.cx_resultado.setGeometry(self._geometria_do_toast())
 
     def eventFilter(self, obj, evento):
+        if evento.type() == QEvent.Type.Resize and \
+                obj is self.rolagem.viewport():
+            self._rearranjar()
         # o mouse em cima segura o toast; ao sair, volta a contar
         if obj is getattr(self, "cx_resultado", None) and \
                 self.botoes_resultado() == []:

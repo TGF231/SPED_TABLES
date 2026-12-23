@@ -266,8 +266,8 @@ class DialogoImportarInventario(QDialog):
         b_sel.clicked.connect(self._escolher)
         b_erp = QPushButton("Ler do ERP…")
         b_erp.setToolTip("O estoque do banco do ERP na data do inventário, "
-                         "com o cadastro dos produtos (Gerais → Sistemas "
-                         "ERP)")
+                         "com o cadastro dos produtos (Configurações → "
+                         "Conexões com sistemas)")
         b_erp.clicked.connect(self._do_erp)
         lin.addWidget(self.ed_arq, 1)
         lin.addWidget(b_sel)

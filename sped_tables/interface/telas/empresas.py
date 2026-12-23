@@ -14,6 +14,7 @@ from sped_tables.infra import cadastro
 from sped_tables.dominio import empresas as emp_mod
 from sped_tables.infra import arquivos as arq_mod
 from sped_tables.interface import tema
+from sped_tables.interface.cabecalho_tela import VOLTAR, VOLTAR_AS_FERRAMENTAS
 from sped_tables.interface.comum import ajustes
 from sped_tables.interface.comum import informar, rolavel
 from sped_tables.interface.aviso_embutido import Caixa
@@ -111,9 +112,10 @@ class PainelEmpresas(QWidget):
 
         rod = QHBoxLayout()
         rod.addStretch(1)
-        b_voltar = QPushButton("Voltar ao editor")
-        b_voltar.clicked.connect(lambda: self.janela.mostrar_empresas(False))
-        rod.addWidget(b_voltar)
+        self.b_voltar = QPushButton()
+        self.b_voltar.clicked.connect(self._voltar)
+        self._rotular_voltar()
+        rod.addWidget(self.b_voltar)
         lay.addLayout(rod)
 
         self._carregar_lista(selecionar=self._ultimo_cnpj or None)
@@ -122,6 +124,19 @@ class PainelEmpresas(QWidget):
         """Relê o cadastro do disco e repinta, preservando a empresa atual."""
         self.mapa = cadastro.carregar_empresas()
         self._carregar_lista(selecionar=self._ultimo_cnpj or None)
+        self._rotular_voltar()
+
+    def _voltar(self):
+        """O que o botão diz: com arquivo, a tela das ferramentas (mesmo
+        tendo vindo da planilha)."""
+        if self.janela.doc is None:
+            self.janela.mostrar_empresas(False)
+        else:
+            self.janela.mostrar_ferramentas()
+
+    def _rotular_voltar(self):
+        self.b_voltar.setText(VOLTAR if self.janela.doc is None
+                              else VOLTAR_AS_FERRAMENTAS)
 
     # ------------------------------------------------------------- lista
     def _carregar_lista(self, selecionar=None):
