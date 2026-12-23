@@ -333,9 +333,9 @@ class ItensSemCadastro(EntradaInvalida):
         mais = len(self.itens) - 5
         super().__init__(
             "O inventário não foi importado: %d item(ns) não estão no 0200 "
-            "do arquivo e a planilha não traz a descrição e a unidade para "
-            "cadastrá-los.\n%s%s\n\nInclua essas colunas na planilha ou "
-            "complete pelo cadastro do ERP e importe de novo."
+            "do arquivo e os dados lidos não trazem a descrição e a unidade para "
+            "cadastrá-los.\n%s%s\n\nComplete o cadastro desses itens "
+            "na origem e importe de novo."
             % (len(self.itens), amostra,
                "\n… e mais %d." % mais if mais > 0 else ""))
 

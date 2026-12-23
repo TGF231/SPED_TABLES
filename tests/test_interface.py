@@ -60,6 +60,8 @@ class TestJanela(unittest.TestCase):
         cls.app = _app()
         from sped_tables.interface import janela
         cls.ed = janela
+        from sped_tables.infra import config
+        from sped_tables.interface.dialogos import conexao_etrade
         Sim = Caixa.StandardButton.Yes
         cls._patches = [
             mock.patch.object(QDialog, "exec", lambda self: 1),
@@ -82,6 +84,12 @@ class TestJanela(unittest.TestCase):
                               staticmethod(lambda *a, **k: ("", False))),
             mock.patch.object(Pergunta, "getItem",
                               staticmethod(lambda *a, **k: ("", False))),
+            # o E-Trade desta máquina, se houver, fica fora da suíte; e o
+            # formulário que o substitui é cancelado
+            mock.patch.dict(os.environ, {
+                config.VARIAVEL_ETRADE: os.path.join(os.devnull, "sem")}),
+            mock.patch.object(conexao_etrade, "_pedir_dados",
+                              lambda *a: None),
         ]
         for p in cls._patches:
             p.start()
@@ -1573,6 +1581,7 @@ class TestJanela(unittest.TestCase):
         """Planilha só com código, quantidade e valor; um item fora do 0200.
         Sem conexão, o programa acha o E-Trade deste computador, liga a
         empresa a ele e completa o item novo pelo cadastro de produtos."""
+        from sped_tables.aplicacao import conexao_etrade
         from sped_tables.aplicacao import erp as caso
         from sped_tables.infra import sistemas_erp
         from sped_tables.interface.dialogos import erp as dlg_erp
@@ -1581,6 +1590,8 @@ class TestJanela(unittest.TestCase):
         from tests.fabrica import CNPJ_TESTE
         dados = {"servidor": "localhost\\sql2019", "usuario": "sa",
                  "senha": "x"}
+        filial = {"codigo": 2, "nome": "LOJA", "cnpj": CNPJ_TESTE}
+        achado = conexao_etrade.Achado("ETrade", [filial], filial)
         produtos = [{"cod_item": "N1", "descr_item": "NOVO DO ERP",
                      "unid": "KG", "cod_ncm": "21069090"}]
         with PastaTemporaria() as p:
@@ -1597,9 +1608,10 @@ class TestJanela(unittest.TestCase):
                 os.remove(sistemas_erp.caminho())
             self.addCleanup(lambda: os.path.exists(sistemas_erp.caminho())
                             and os.remove(sistemas_erp.caminho()))
-            with mock.patch.object(caso, "dados_etrade", lambda *a: dados), \
-                    mock.patch.object(caso, "bases",
-                                      lambda *a: ["Bartender", "ETrade"]), \
+            with mock.patch.object(conexao_etrade, "dados_etrade",
+                                   lambda *a: dados), \
+                    mock.patch.object(conexao_etrade, "procurar",
+                                      lambda *a: [achado]), \
                     mock.patch.object(caso, "produtos",
                                       lambda *a, **k: produtos), \
                     mock.patch.object(QFileDialog, "getOpenFileName",
@@ -1611,7 +1623,8 @@ class TestJanela(unittest.TestCase):
                 cfg = sistemas_erp.carregar()
                 self.assertEqual(len(cfg.conexoes), 1)
                 con = cfg.conexoes[0]
-                self.assertEqual((con.base, con.senha), ("ETrade", "x"))
+                self.assertEqual((con.base, con.empresa, con.senha),
+                                 ("ETrade", "2", "x"))
                 self.assertTrue(con.atende(CNPJ_TESTE))
                 d = dlg_erp.DialogoSistemasERP(j, doc=doc)
                 d.do_etrade()               # a mesma: atualiza, não duplica

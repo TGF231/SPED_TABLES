@@ -30,6 +30,7 @@ import unicodedata
 import zlib
 
 from sped_tables.dominio import xml_fiscal
+from sped_tables.dominio.sped_model import num_planilha_estrito
 
 # --------------------------------------------------------------- bancos
 BANCOS = {
@@ -169,6 +170,7 @@ ENTIDADES = {e.chave: e for e in (
            ("ind_prop", "propriedade", "posse")),
          I("cod_cta", "Conta contábil", False,
            ("cod_cta", "conta_contabil", "conta")),
+         I("inativo", "Inativo hoje (1 = sim)", False, ("inativo",)),
          ], usa_data=True, registro="H010"),
 )}
 del I
@@ -261,11 +263,20 @@ class Conexao:
         self.senha = senha or ""
         self.codificacao = (codificacao or "").strip()
         self.empresa = str(empresa or "").strip()
-        self.cnpjs = sorted({re.sub(r"\D", "", c) for c in cnpjs
-                             if re.sub(r"\D", "", c)})
+        self.cnpjs = sorted({cnpj_limpo(c) for c in cnpjs} - {""})
 
     def atende(self, cnpj):
-        return re.sub(r"\D", "", cnpj or "") in self.cnpjs
+        return cnpj_limpo(cnpj) in self.cnpjs
+
+
+def cnpj_limpo(v):
+    """O CNPJ sem a pontuação. O alfanumérico (doze letras ou números e dois
+    dígitos) fica com as letras, em maiúsculas: sem elas, dois CNPJs
+    diferentes virariam o mesmo. De todo o resto ficam só os dígitos."""
+    limpo = re.sub(r"[^0-9A-Z]", "", str(v or "").upper())
+    if re.fullmatch(r"[0-9A-Z]{12}[0-9]{2}", limpo):
+        return limpo
+    return re.sub(r"[^0-9]", "", limpo)
 
 
 def _identificador(nome):
@@ -299,30 +310,6 @@ def sql_so_leitura(sql):
     return primeira in ("SELECT", "WITH")
 
 
-# ------------------------------------------------ perfis prontos
-# O perfil de um ERP conhecido, para a pessoa não mapear tabela por tabela.
-# Só o que o banco do ERP diz com certeza: no E-Trade o `Tipo` do produto
-# não é o TIPO_ITEM do SPED, e o `Estoque_Atual` é a posição de **hoje** —
-# não serve ao inventário de uma data passada, então o estoque fica de fora.
-ETRADE = "etrade"
-_SQL_ETRADE_PRODUTOS = (
-    "SELECT p.Codigo AS cod_item, p.Nome AS descr_item, u.Codigo AS unid, "
-    "p.NCM AS cod_ncm, c.Codigo AS cest, p.Codigo_EAN AS cod_barra, "
-    "p.ExTipi AS ex_ipi "
-    "FROM Produto p "
-    "LEFT JOIN UnidadeMedida u ON u.Ide = p.Unidade_Venda__Ide "
-    "LEFT JOIN Cest c ON c.Ide = p.CEST")
-
-
-def perfil_etrade():
-    """O perfil do E-Trade (SQL Server): o cadastro de produtos."""
-    colunas = {k: k for k in ("cod_item", "descr_item", "unid", "cod_ncm",
-                              "cest", "cod_barra", "ex_ipi")}
-    return Sistema("E-Trade", "sqlserver", {
-        "produtos": {"sql": _SQL_ETRADE_PRODUTOS, "colunas": colunas}},
-        ETRADE)
-
-
 # -------------------------------------------------- o pedido ao banco
 class Filtro:
     """`coluna` `operador` `valor` — operadores: `=`, `>=`, `<=`."""
@@ -348,10 +335,35 @@ class Consulta:
         self.filtros = list(filtros)
 
 
+def preencher(sql, empresa="", data=None):
+    """A consulta própria com os marcadores trocados: `:empresa` pelo código
+    da empresa no ERP e `:dia_seguinte` pelo dia depois de `data` (sem data:
+    amanhã), em 'AAAAMMDD'. O código entra como número, nunca como o texto
+    digitado: `ValueError` se não for um — ou se faltar, porque supor uma
+    filial leria o estoque de outra empresa."""
+    if ":empresa" in sql:
+        texto = str(empresa or "").strip()
+        if not texto:
+            raise ValueError("A conexão não diz qual é a filial da empresa "
+                             "no ERP. Conecte de novo ou preencha o campo "
+                             "\"Empresa no ERP\" da conexão.")
+        try:
+            codigo = int(texto)
+        except ValueError:
+            raise ValueError("O código da empresa no ERP precisa ser um "
+                             "número: %r." % texto) from None
+        sql = sql.replace(":empresa", str(codigo))
+    if ":dia_seguinte" in sql:
+        dia = (data or datetime.date.today()) + datetime.timedelta(days=1)
+        sql = sql.replace(":dia_seguinte", dia.strftime("'%Y%m%d'"))
+    return sql
+
+
 def consulta(sistema, entidade, empresa="", data_ini=None, data_fim=None):
     """A `Consulta` da entidade no sistema. `empresa` é o código da empresa
     no ERP (só filtra se o perfil tiver a coluna); `data_ini`/`data_fim`
-    (`datetime.date`) só filtram se a informação `data` estiver mapeada."""
+    (`datetime.date`) só filtram se a informação `data` estiver mapeada; na
+    consulta própria, `empresa` e `data_fim` preenchem os marcadores."""
     erros = problemas(sistema, entidade)
     if erros:
         raise ValueError("; ".join(erros))
@@ -365,7 +377,10 @@ def consulta(sistema, entidade, empresa="", data_ini=None, data_fim=None):
             filtros.append(Filtro(col_data, ">=", data_ini))
         if data_fim is not None:
             filtros.append(Filtro(col_data, "<=", data_fim))
-    return Consulta(m.origem, m.colunas, filtros)
+    origem = m.origem
+    if m.sql:
+        origem = {"sql": preencher(m.sql, empresa, data_fim)}
+    return Consulta(origem, m.colunas, filtros)
 
 
 # ---------------------------------------------- sugestão de colunas
@@ -451,7 +466,8 @@ def estoque_na_data(registros, dt_inv):
     """A posição de cada item **na data do inventário**: com a coluna de
     data, a linha mais recente até `dt_inv` (DDMMAAAA); sem ela, a única.
     Item repetido sem data soma as quantidades e os valores (estoque por
-    depósito, por lote)."""
+    depósito, por lote); parcela ilegível toma o lugar da soma, para
+    `importar_inventario_h010` recusar a linha dizendo qual é."""
     def aaaammdd(ddmmaaaa):
         s = str(ddmmaaaa or "")
         return s[4:8] + s[2:4] + s[0:2] if len(s) == 8 else ""
@@ -472,17 +488,69 @@ def estoque_na_data(registros, dt_inv):
         elif data == atual[0] and not data:
             soma = atual[1]
             for k in ("qtd", "vl_item"):
-                soma[k] = _num(soma.get(k)) + _num(ln.get(k))
+                soma[k] = _somar(soma.get(k), ln.get(k))
     return [ln for _d, ln in por_item.values()]
 
 
-def _num(v):
-    if isinstance(v, (int, float)):
-        return float(v)
+class PosicaoDoInventario:
+    """O estoque no `dia` do inventário, separado para o bloco H: `linhas`
+    são as que entram, e as contagens dizem o que a prévia precisa contar.
+    `custo_de_hoje`: a quantidade é a do dia, mas o valor é o custo atual.
+    `registros`: o que foi lido, para separar de novo com outra escolha de
+    `sem_inativos` sem voltar ao banco."""
+    __slots__ = ("linhas", "registros", "dia", "custo_de_hoje",
+                 "sem_inativos", "inativos", "negativos", "zerados",
+                 "sem_custo")
+
+    def __init__(self, registros, dia, custo_de_hoje=False,
+                 sem_inativos=False):
+        self.linhas, self.registros, self.dia = [], registros, dia
+        self.custo_de_hoje = custo_de_hoje
+        self.sem_inativos = sem_inativos
+        self.inativos = self.negativos = self.zerados = self.sem_custo = 0
+
+
+def posicao_do_inventario(registros, dia, custo_de_hoje=False,
+                          sem_inativos=False):
+    """Só entra no H010 o item com saldo **maior que zero**. O inativo hoje
+    que tinha saldo no dia é contado, e entra ou não conforme
+    `sem_inativos`: a escolha é da pessoa. Quantidade ilegível também segue,
+    para `importar_inventario_h010` recusá-la: contada como zero, o item
+    sumiria sem ninguém saber."""
+    p = PosicaoDoInventario(registros, dia, custo_de_hoje, sem_inativos)
+    for ln in registros:
+        qtd = _lido(ln.get("qtd"))
+        # cinco casas, as do H010: menos que isso é resto de conta do banco
+        if qtd is not None and round(qtd, 5) <= 0:
+            if round(qtd, 5) < 0:
+                p.negativos += 1
+            else:
+                p.zerados += 1
+            continue
+        if _lido(ln.get("inativo")) == 1:
+            p.inativos += 1
+            if sem_inativos:
+                continue
+        if _lido(ln.get("vl_unit")) == 0 and _lido(ln.get("vl_item")) == 0:
+            p.sem_custo += 1
+        p.linhas.append({k: v for k, v in ln.items() if k != "inativo"})
+    return p
+
+
+def _lido(v):
+    """O número da célula, ou None quando não é número."""
     try:
-        return float(str(v or "0").replace(",", "."))
+        return num_planilha_estrito(v)
     except ValueError:
-        return 0.0
+        return None
+
+
+def _somar(a, b):
+    """A soma das duas células, ou a que não é número."""
+    x, y = _lido(a), _lido(b)
+    if x is None:
+        return a
+    return b if y is None else x + y
 
 
 def com_cadastro(estoque, produtos):

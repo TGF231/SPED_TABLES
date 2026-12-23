@@ -37,9 +37,9 @@ interface ──► aplicacao ──► dominio ◄── infra
 
 | Camada | Pode importar | Módulos |
 |---|---|---|
-| `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `vinculo_xml` (de qual XML é cada C100), `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), `modos` (Quick Support, Companion e Full System), `fontes_xml` (onde ficam os XMLs da empresa), `organizacao_xml`, `painel_acervo` (a lista de SPEDs do Full), **`referencias` (a porta)** |
+| `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `vinculo_xml` (de qual XML é cada C100), `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), `modos` (Quick Support, Companion e Full System), `fontes_xml` (onde ficam os XMLs da empresa), `organizacao_xml`, `painel_acervo` (a lista de SPEDs do Full), `etrade` (o perfil pronto do E-Trade: consultas e escolha da filial), **`referencias` (a porta)** |
 | `sped_tables/infra/` | domínio | `config` (**ponto único de configuração**), `dados` (pasta de dados, gravação atômica, recursos), `base_referencia` (compilar, ler, escolher e importar a base), `referencias_base` (**o adaptador**), `tabelas_oficiais` (as tabelas oficiais, lidas de texto), `tabelas_ncm` (NCM → `ClassificadorNCM`), `cadastro` (empresas e correlações em JSON), `arquivos` (acervo: fachada das versões), `versoes` (versões do arquivo por período), `exportacao` (CSV), `pva` (automação Win32), `falhas` (registro e ganchos), `memoria` (memória de cada empresa em JSON), `paralelo` (trabalho repartido entre processos), `bancos` (adaptadores dos bancos de ERP), `dbf`, `segredos` (DPAPI), `sistemas_erp`, `indice_xml` (de quem é cada XML, em SQLite), `consulta_cnpj` (BrasilAPI, Minha Receita de reserva) |
-| `sped_tables/aplicacao/` | domínio, infra | `sessao` (arquivo aberto: abrir/salvar/fechar + acervo), `envio_pva` (pré-checagem, envio, desfecho), `geracao_xml` (gerar pelos XMLs: aprender, gerar, decidir, salvar), `leitura_xml` (toda leitura de pasta de XMLs, em paralelo), `erp` (casos de uso do banco do ERP), `montagem` (**raiz de composição**) |
+| `sped_tables/aplicacao/` | domínio, infra | `sessao` (arquivo aberto: abrir/salvar/fechar + acervo), `envio_pva` (pré-checagem, envio, desfecho), `geracao_xml` (gerar pelos XMLs: aprender, gerar, decidir, salvar), `leitura_xml` (toda leitura de pasta de XMLs, em paralelo), `erp` (casos de uso do banco do ERP), `conexao_etrade` (acha o banco e a filial do E-Trade e liga a empresa), `montagem` (**raiz de composição**) |
 | `sped_tables/interface/` | todos | `app` (`main`), `janela`, **`acoes` (tabela única de ações)**, `controladores/` (mixins da janela por área; `outro_sped` abre o SPED do outro imposto para a ferramenta ↗), `grade`, `telas/` (`ferramentas`; `faixa_validacao`), `arranjo` (linhas, colunas e tamanho do cartão, sem Qt), `area_caixas` (as caixas), `cartao_ferramenta`, `cabecalho_tela` (o voltar), `dialogos/`, `formulario_empresa`, `comum`, `tema`, `icones`, `barra_titulo`, `janela_custom`, `estilo` (o que o QSS não alcança), `autoteste` (`--autoteste`: o roteiro 2.2 de dentro do executável) |
 
 Fora do `sped_tables/`, na raiz, o pacote **`consolidador/`** (`descritor`,
@@ -228,6 +228,8 @@ C190 de 2.000 NFC-e levava 25 s, e os C170 fictícios de um mês, minutos.
 No lote, a largura é medida uma vez por tipo (`_largura`), as remoções se
 acumulam e a renumeração e o bloco 9 saem uma vez, no fim. Dentro dele,
 navegue pela árvore (`filhos`): `registros` ainda traz os removidos.
+`importar_inventario_h010` grava em lote; nele as unidades novas (0190)
+nascem todas antes do primeiro 0200, porque a ordem só se refaz no fim.
 
 ### Muitos arquivos: `infra/paralelo.py`
 
@@ -1091,16 +1093,29 @@ com a senha cifrada pela DPAPI (`infra/segredos.py`).
   leitura traria todos os anos do banco.
 - O teste contra servidor de verdade roda quando o ambiente aponta um
   (`SPED_TABLES_ERP_FIREBIRD`, `_SQLSERVER`, `_MYSQL`, ver docs/TESTES.md).
-- **E-Trade tem perfil pronto** (`erp.perfil_etrade()`, ident `etrade`):
-  só o cadastro de produtos, por consulta própria (`Produto` +
-  `UnidadeMedida` + `Cest`). O `Estoque_Atual` fica de fora de propósito —
-  é a posição de hoje, não a da data do inventário —, e o `Tipo` do
-  produto não é o TIPO_ITEM. A conexão sai do `ArqID.txt` do E-Trade
-  (`infra/etrade.py`, caminho em `config.arqid_etrade()`; senha cifrada
-  pelo E-Trade é recusada) e o banco, da lista da instância
-  (`caso.bases`, `caso.base_provavel`); `caso.conexao_etrade` atualiza a
-  conexão do mesmo servidor em vez de duplicar. As instâncias locais saem
-  do registro (`bancos.instancias_sqlserver`).
+- **E-Trade tem perfil pronto** (`dominio/etrade.py`, ident `etrade`):
+  produtos, pessoas e estoque, um SELECT cada, com os marcadores
+  `:empresa` (a filial) e `:dia_seguinte` trocados por `erp.preencher`. O
+  adaptador os põe em `(...) q`: nada de `WITH`, `ORDER BY` nem `DECLARE`.
+  O `Tipo` do produto não é o TIPO_ITEM. `etrade.completar` põe o que falta
+  no perfil de versão anterior e não toca no que a pessoa mudou.
+- **A conexão se acha sozinha** (`aplicacao/conexao_etrade.py`): servidor,
+  usuário e senha do `ArqID.txt` (`infra/etrade.py`, caminho em
+  `config.arqid_etrade()`; senha cifrada pelo E-Trade é recusada); o banco é
+  o que tem `etrade.TABELAS`; a filial, a de mesmo CNPJ. **Nunca se escolhe
+  sozinho uma filial de outro CNPJ**, e conexão sem filial é recusada, não
+  suposta 1. Cada filial tem a sua conexão.
+- **O inventário do E-Trade é o do relatório oficial dele** (Relatórios de
+  estoque, *Modelo P7*): a posição de hoje com os movimentos posteriores à
+  data desfeitos, com os mesmos sinais — inclusive o componente de kit, que
+  volta a somar sempre. Conferido item a item no banco local, em seis datas:
+  mesmas quantidades e preços. A diferença de propósito é a composição
+  agrupada (com duas linhas, a junção do relatório multiplica o movimento).
+  `erp.posicao_do_inventario` decide o que entra (saldo maior que zero; o
+  inativo hoje, conforme *Não incluir produtos inativos*, marcado como lá) e
+  conta o resto para a prévia. O valor é o custo de hoje, e a prévia diz.
+  Data inválida ou futura é recusada antes de consultar: a consulta cairia
+  na posição de hoje.
 - **Inventário de planilha avulsa** (código, quantidade, valor): a
   unidade do H010 cai na do 0200; item fora do 0200 é completado pelo
   ERP (`caso.completar_inventario`, só nos itens novos, a planilha

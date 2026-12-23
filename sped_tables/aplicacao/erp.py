@@ -10,10 +10,10 @@ O perfil (`erp.Sistema`) diz de onde vem cada informação; o adaptador
 
 import datetime
 
-from sped_tables.dominio import erp
+from sped_tables.dominio import erp, etrade
 from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.dominio.empresas import dados_do_arquivo
-from sped_tables.infra import bancos, config, etrade, paralelo, sistemas_erp
+from sped_tables.infra import bancos, paralelo, sistemas_erp
 from sped_tables.infra.bancos import ErroDeBanco
 
 __all__ = ["ErroDeBanco"]
@@ -45,12 +45,21 @@ def tabelas(sistema, conexao):
     return bancos.adaptador(sistema, conexao).tabelas()
 
 
+def _preenchida(conexao, origem):
+    """A origem com os marcadores da consulta própria trocados."""
+    if origem.get("sql"):
+        return {"sql": erp.preencher(origem["sql"], conexao.empresa)}
+    return origem
+
+
 def colunas(sistema, conexao, origem):
-    return bancos.adaptador(sistema, conexao).colunas(origem)
+    return bancos.adaptador(sistema, conexao).colunas(
+        _preenchida(conexao, origem))
 
 
 def amostra(sistema, conexao, origem, n=bancos.AMOSTRA):
-    return bancos.adaptador(sistema, conexao).amostra(origem, n)
+    return bancos.adaptador(sistema, conexao).amostra(
+        _preenchida(conexao, origem), n)
 
 
 def previa(sistema, conexao, entidade, n=bancos.AMOSTRA):
@@ -83,53 +92,6 @@ def bases(sistema, conexao):
     return ad.bases()
 
 
-# ------------------------------------------------------- E-Trade
-def dados_etrade(caminho=None):
-    """O servidor, o usuário e a senha do `ArqID.txt` do E-Trade, ou
-    `ErroDeBanco` dizendo por que não deu."""
-    try:
-        d = etrade.ler_arqid(caminho)
-    except etrade.ArqIDInvalido as exc:
-        raise ErroDeBanco(str(exc)) from exc
-    if d is None:
-        raise ErroDeBanco(
-            "O E-Trade não está instalado neste computador: não há %s."
-            % (caminho or config.arqid_etrade()))
-    return d
-
-
-def conexao_etrade(cfg, dados, base="", cnpj=""):
-    """A conexão do E-Trade com os dados do ArqID, já com o perfil pronto
-    no `cfg`: a que já existe para o mesmo servidor é atualizada (senha
-    trocada no E-Trade chega aqui), senão nasce uma. O CNPJ, quando dado,
-    é vinculado. Não grava: quem chama decide (`salvar`)."""
-    if erp.ETRADE not in cfg.sistemas:
-        cfg.sistemas[erp.ETRADE] = erp.perfil_etrade()
-    servidor = dados["servidor"]
-    con = next((c for c in cfg.conexoes if c.sistema == erp.ETRADE
-                and c.host.lower() == servidor.lower()), None)
-    if con is None:
-        nome = cfg.nome_livre("E-Trade (%s)" % servidor,
-                              [c.nome for c in cfg.conexoes])
-        con = erp.Conexao(nome=nome, sistema=erp.ETRADE, host=servidor)
-        cfg.conexoes.append(con)
-    con.usuario, con.senha = dados["usuario"], dados["senha"]
-    if base:
-        con.base = base
-    if cnpj and not con.atende(cnpj):
-        con.cnpjs = sorted(set(con.cnpjs) | {cnpj})
-    return con
-
-
-def base_provavel(nomes):
-    """Entre os bancos da instância, o do E-Trade: o único, ou o que se
-    chama "ETrade"; None quando a pessoa tem de escolher."""
-    if len(nomes) == 1:
-        return nomes[0]
-    iguais = [n for n in nomes if n.replace("-", "").lower() == "etrade"]
-    return iguais[0] if len(iguais) == 1 else None
-
-
 # --------------------------------------------------- as entidades
 def ler(cfg, conexao, entidade, data_ini=None, data_fim=None, cancelar=None):
     """Linhas da entidade nas chaves canônicas."""
@@ -146,17 +108,48 @@ def participantes(cfg, conexao, cancelar=None):
     return ler(cfg, conexao, "participantes", cancelar=cancelar)
 
 
+def data_do_inventario(dt_inv):
+    """A data (DDMMAAAA) como `datetime.date`, ou `ErroDeBanco` se não
+    existe ou ainda não chegou. Sem a recusa, a consulta cairia na posição de
+    hoje, e o inventário sairia com ela sem ninguém saber."""
+    try:
+        dia = _data(dt_inv)
+    except ValueError:                      # 31/02
+        dia = None
+    if dia is None:
+        raise ErroDeBanco("Data do inventário inválida: \"%s\". Informe o "
+                          "dia, o mês e o ano, só com números (DDMMAAAA)."
+                          % (dt_inv or ""))
+    if dia > datetime.date.today():
+        raise ErroDeBanco("A data do inventário (%s) ainda não chegou: só dá "
+                          "para ler o estoque até hoje."
+                          % dia.strftime("%d/%m/%Y"))
+    return dia
+
+
 def estoque(cfg, conexao, dt_inv, cancelar=None):
     """O estoque de cada item na data do inventário (DDMMAAAA), completado
     com o cadastro de produtos quando o sistema o tiver mapeado — é dali que
-    saem descrição e NCM dos itens que o 0200 ainda não tem."""
+    saem descrição e NCM dos itens que o 0200 ainda não tem. Traz também os
+    zerados e os negativos: quem separa é `inventario`."""
+    fim = data_do_inventario(dt_inv)
     sistema, _ad = _par(cfg, conexao)
-    fim = _data(dt_inv)
     linhas = erp.estoque_na_data(
         ler(cfg, conexao, "estoque", data_fim=fim, cancelar=cancelar), dt_inv)
     if sistema.oferece("produtos"):
         linhas = erp.com_cadastro(linhas, produtos(cfg, conexao, cancelar))
     return linhas
+
+
+def inventario(cfg, conexao, dt_inv, cancelar=None, sem_inativos=False):
+    """A `erp.PosicaoDoInventario` na data (DDMMAAAA): as linhas que vão para
+    o bloco H e o que a prévia diz sobre elas."""
+    dia = data_do_inventario(dt_inv)
+    linhas = estoque(cfg, conexao, dt_inv, cancelar)
+    return erp.posicao_do_inventario(
+        linhas, dia, etrade.custo_de_hoje(cfg.sistema_da(conexao), dia,
+                                          datetime.date.today()),
+        sem_inativos)
 
 
 def completar_inventario(cfg, conexao, linhas, codigos_0200,

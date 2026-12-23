@@ -23,22 +23,23 @@ class ControladorERP:
         self._cadastro_pelo_erp("participantes", "0150")
 
     def _cadastro_pelo_erp(self, entidade, registro):
-        if not self.doc:
+        doc = self.doc
+        if not doc:
             return
         titulo = "Atualizar o %s pelo ERP" % registro
-        par = escolher_conexao(self, self.doc, entidade, titulo)
+        par = escolher_conexao(self, doc, entidade, titulo)
         if par is None:
             return
         cfg, conexao = par
         linhas = no_banco(self, titulo, "Lendo o cadastro do ERP…",
                           lambda: caso.ler(cfg, conexao, entidade))
-        if linhas is None:
-            return
+        if linhas is None or self.doc is not doc:
+            return              # cancelou, ou o arquivo já é outro
         if entidade == "produtos":
-            previa = self.doc.previa_atualizacao_0200(linhas)
-            avisos = self.doc.avisos_previa_0200(linhas, previa)
+            previa = doc.previa_atualizacao_0200(linhas)
+            avisos = doc.avisos_previa_0200(linhas, previa)
         else:
-            previa = participantes.previa(self.doc, linhas)
+            previa = participantes.previa(doc, linhas)
             avisos = participantes.avisos(previa)
         if not previa:
             informar(
@@ -46,7 +47,6 @@ class ControladorERP:
                 "ERP (%d registro(s) lido(s) de \"%s\")."
                 % (registro, len(linhas), conexao.nome))
             return
-        doc = self.doc
         dlg = DialogoAtualizar0200(
             previa, avisos, self, registro=registro, sujeito="O ERP",
             titulo=titulo, botao="Aplicar")

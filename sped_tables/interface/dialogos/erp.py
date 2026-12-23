@@ -8,6 +8,10 @@ próprio banco devolve, sem escrever SQL. **Conexão** é o banco de um
 cliente que usa aquele sistema, vinculada ao CNPJ da empresa: abrir o SPED
 da empresa já sabe de onde buscar.
 
+Para o E-Trade nada disso é preciso: *Conectar ao E-Trade* acha o banco e a
+filial sozinho (`dialogos/conexao_etrade.py`). Os sistemas e as conexões
+ficam em **Avançado**, para os outros ERPs.
+
 Falar com o banco pode demorar (servidor na rede, 10 s de espera para
 conectar): tudo passa por `comum.em_segundo_plano`, com Cancelar.
 """
@@ -22,12 +26,16 @@ from PyQt6.QtWidgets import (
 )
 
 from sped_tables.aplicacao import erp as caso
-from sped_tables.dominio import erp
+from sped_tables.dominio import erp, etrade
 from sped_tables.dominio.empresas import dados_do_arquivo
 from sped_tables.infra.paralelo import Cancelado
-from sped_tables.interface.comum import em_segundo_plano
-from sped_tables.interface.comum import abrir_janela, informar
+from sped_tables.interface import tema_tokens as megui
+from sped_tables.interface.comum import (abrir_janela, cartao, definir_papel,
+                                         em_segundo_plano, informar,
+                                         janela_de)
 from sped_tables.interface.aviso_embutido import Caixa, Pergunta
+from sped_tables.interface.dialogos.conexao_etrade import (conectar,
+                                                           tem_etrade, vigiar)
 
 NAO_USAR = "(não usar)"
 CODIFICACOES = ["", "WIN1252", "ISO8859_1", "UTF8", "NONE", "cp850",
@@ -39,9 +47,13 @@ def no_banco(pai, titulo, texto, trabalho):
     """Roda `trabalho()` fora da thread da interface. Devolve o resultado,
     ou None se a pessoa cancelou ou o banco recusou — o erro já foi
     mostrado."""
+    def rodar(_progresso, cancelar):
+        valor = trabalho()
+        if cancelar():          # o banco respondeu depois do Cancelar
+            raise Cancelado
+        return valor
     try:
-        return em_segundo_plano(pai, titulo, texto,
-                                lambda _p, _c: trabalho())
+        return em_segundo_plano(pai, titulo, texto, rodar)
     except Cancelado:
         return None
     except (caso.ErroDeBanco, ValueError) as exc:
@@ -49,82 +61,62 @@ def no_banco(pai, titulo, texto, trabalho):
         return None
 
 
-def escolher_conexao(pai, doc, entidade, titulo):
+def escolher_conexao(pai, doc, entidade, titulo, opcional=False):
     """A conexão do ERP vinculada à empresa do arquivo que oferece a
-    entidade: `(cfg, conexao)`, ou None — e aí a pessoa já sabe por quê."""
+    entidade: `(cfg, conexao)`, ou None — e aí a pessoa já sabe por quê.
+    Sem nenhuma, liga a empresa ao E-Trade na hora. `opcional`: quem chama
+    segue sem o ERP, e a pessoa só vê algo se houver um para conectar."""
+    modo = getattr(janela_de(pai), "modo", None)
+    if modo is not None and not modo.tem_erp:
+        informar(pai, titulo, "O %s não lê o banco de outros sistemas."
+                 % modo.rotulo)
+        return None
     cnpj = dados_do_arquivo(doc)[0] if doc is not None else ""
     cfg = caso.carregar()
-    candidatas = caso.conexoes_da_empresa(cfg, cnpj, entidade)
-    if not candidatas and entidade == "produtos" and _tem_etrade():
-        resp = Caixa.question(
-            pai, titulo,
-            "Nenhuma conexão de ERP está vinculada a esta empresa (CNPJ %s), "
-            "mas o E-Trade está instalado neste computador.\n\nLigar a "
-            "empresa ao banco do E-Trade? O servidor, o usuário e a senha "
-            "saem do ArqID.txt dele, e o programa só lê o banco."
-            % (cnpj or "?"),
-            Caixa.StandardButton.Yes | Caixa.StandardButton.No)
-        if resp == Caixa.StandardButton.Yes:
-            con = ligar_etrade(pai, cfg, cnpj, titulo)
-            if con is None:
-                return None
-            caso.salvar(cfg)
-            return cfg, con
-        return None
+    candidatas = [c for c in caso.conexoes_da_empresa(cfg, cnpj, entidade)
+                  if not _sem_filial(c)]
     if not candidatas:
-        informar(
-            pai, titulo,
-            "Nenhuma conexão de ERP vinculada a esta empresa (CNPJ %s) traz "
-            "%s.\n\nCadastre em Configurações → Conexões com sistemas: "
-            "a conexão do banco, "
-            "o CNPJ vinculado e, no sistema, a tabela e as colunas de \"%s\"."
-            % (cnpj or "?", erp.ENTIDADES[entidade].rotulo.lower(),
-               erp.ENTIDADES[entidade].rotulo))
-        return None
+        if opcional and not cfg.da_empresa(cnpj) and not tem_etrade():
+            return None
+        return _pelo_etrade(pai, cfg, cnpj, entidade, titulo)
     if len(candidatas) == 1:
         return cfg, candidatas[0]
+    continua = vigiar(pai)
     nomes = [c.nome for c in candidatas]
     nome, ok = Pergunta.getItem(pai, titulo, "Conexão:", nomes, 0, False)
-    if not ok or nome not in nomes:
+    if not ok or nome not in nomes or not continua():
         return None
     return cfg, candidatas[nomes.index(nome)]
 
 
-def _tem_etrade():
-    try:
-        caso.dados_etrade()
-    except caso.ErroDeBanco:
-        return False
-    return True
+def _sem_filial(conexao):
+    """A conexão do E-Trade gravada por versão anterior não diz a filial:
+    vale como não ligada, senão leria os dados de outra empresa."""
+    return conexao.sistema == etrade.IDENT and not conexao.empresa
 
 
-def ligar_etrade(pai, cfg, cnpj, titulo):
-    """A conexão do E-Trade deste computador, montada pelo ArqID: lê
-    servidor, usuário e senha, lista os bancos da instância e fica com o do
-    E-Trade (ou pergunta, se houver mais de um candidato). Vincula o CNPJ e
-    devolve a conexão — sem gravar —, ou None se não deu."""
-    try:
-        dados = caso.dados_etrade()
-    except caso.ErroDeBanco as exc:
-        informar(pai, titulo, str(exc))
-        return None
-    servidor = erp.Conexao(host=dados["servidor"], usuario=dados["usuario"],
-                           senha=dados["senha"])
-    nomes = no_banco(pai, titulo, "Conectando ao E-Trade…",
-                     lambda: caso.bases(erp.perfil_etrade(), servidor))
-    if nomes is None:
-        return None
-    base = caso.base_provavel(nomes)
-    if base is None:
-        if not nomes:
-            informar(pai, titulo, "A instância %s não tem nenhum banco."
-                     % dados["servidor"])
+def _pelo_etrade(pai, cfg, cnpj, entidade, titulo):
+    ent = erp.ENTIDADES[entidade]
+    continua = vigiar(pai)
+    if etrade.perfil().oferece(entidade):
+        con = conectar(pai, cfg, cnpj, titulo)
+        if con is not None:
+            faltam = erp.problemas(cfg.sistema_da(con), entidade)
+            if not faltam:
+                return cfg, con
+            informar(pai, titulo, "O E-Trade está conectado, mas a "
+                     "configuração dele foi alterada: %s.\n\nCorrija em "
+                     "Configurações → Conexões com sistemas → Avançado."
+                     % "; ".join(faltam))
             return None
-        base, ok = Pergunta.getItem(pai, titulo, "Banco do E-Trade em %s:"
-                                    % dados["servidor"], nomes, 0, False)
-        if not ok or base not in nomes:
-            return None
-    return caso.conexao_etrade(cfg, dados, base, cnpj)
+        if tem_etrade() or not continua():
+            return None         # cancelou, ou já viu o que deu errado
+    informar(
+        pai, titulo,
+        "Nenhuma conexão vinculada a esta empresa (CNPJ %s) traz %s.\n\n"
+        "Conecte o sistema dela em Configurações → Conexões com sistemas."
+        % (cnpj or "?", ent.rotulo.lower()))
+    return None
 
 
 # ============================================================ prévia
@@ -368,11 +360,8 @@ class DialogoSistemasERP(QDialog):
         self._inicial = self._serial()
         self._con_atual = self._sis_atual = None
         lay = QVBoxLayout(self)
-        aviso = QLabel(
-            "O programa só <b>lê</b> o banco do ERP. Mesmo assim, use um "
-            "usuário do banco com permissão só de leitura.")
-        aviso.setProperty("role", "dica")
-        lay.addWidget(aviso)
+        lay.setSpacing(megui.ESPACO["3"])
+        lay.addWidget(self._montar_etrade())
         if self.cfg.senhas_perdidas:
             perdida = QLabel(
                 "A senha destas conexões não pôde ser lida (configuração "
@@ -381,23 +370,129 @@ class DialogoSistemasERP(QDialog):
             perdida.setProperty("role", "aviso")
             perdida.setWordWrap(True)
             lay.addWidget(perdida)
-        self.abas = QTabWidget()
-        self.abas.addTab(self._montar_conexoes(), "Conexões")
-        self.abas.addTab(self._montar_sistemas(), "Sistemas (perfis de ERP)")
-        lay.addWidget(self.abas, 1)
+        self.b_avancado = QPushButton()
+        self.b_avancado.setCheckable(True)
+        self.b_avancado.toggled.connect(self._alternar_avancado)
+        linha = QHBoxLayout()
+        linha.addWidget(self.b_avancado)
+        linha.addStretch(1)
+        lay.addLayout(linha)
+        self.cx_avancado = self._montar_avancado()
+        lay.addWidget(self.cx_avancado, 1)
+        lay.addStretch(0)           # fechado, o que sobra fica embaixo
         rod = QHBoxLayout()
         self.lbl = QLabel("")
         rod.addWidget(self.lbl, 1)
-        b_salvar = QPushButton("Salvar")
-        b_salvar.clicked.connect(self.salvar)
+        self.b_salvar = QPushButton("Salvar")
+        self.b_salvar.clicked.connect(self.salvar)
         b_fechar = QPushButton("Fechar")
         b_fechar.clicked.connect(self.close)
-        rod.addWidget(b_salvar)
+        rod.addWidget(self.b_salvar)
         rod.addWidget(b_fechar)
         lay.addLayout(rod)
         self._listar()
         if not self.cfg.sistemas:
             self.abas.setCurrentIndex(1)
+        # quem já usa outro sistema encontra o que configurou à vista
+        aberto = any(k != etrade.IDENT for k in self.cfg.sistemas)
+        self.b_avancado.setChecked(aberto)
+        self._alternar_avancado(aberto)
+
+    # -------------------------------------------------------- E-Trade
+    def _montar_etrade(self):
+        quadro = cartao()
+        e = megui.ESPACO
+        lay = QVBoxLayout(quadro)
+        lay.setContentsMargins(e["4"], e["4"], e["4"], e["4"])
+        lay.setSpacing(e["2"])
+        nome = QLabel("E-Trade")
+        nome.setProperty("role", "cartaoNome")
+        lay.addWidget(nome)
+        texto = QLabel(
+            "O programa encontra o E-Trade e a filial do arquivo aberto "
+            "sozinho. Ele só lê os dados, nunca grava nada no sistema.")
+        texto.setProperty("role", "cartaoTexto")
+        texto.setWordWrap(True)
+        lay.addWidget(texto)
+        linha = QHBoxLayout()
+        linha.setSpacing(e["3"])
+        self.b_etrade = QPushButton("Conectar ao E-Trade")
+        self.b_etrade.setProperty("role", "primario")
+        self.b_etrade.clicked.connect(self.do_etrade)
+        linha.addWidget(self.b_etrade)
+        self.lbl_etrade = QLabel()
+        self.lbl_etrade.setWordWrap(True)
+        linha.addWidget(self.lbl_etrade, 1)
+        lay.addLayout(linha)
+        return quadro
+
+    def _cnpj(self):
+        return dados_do_arquivo(self.doc)[0] if self.doc else ""
+
+    def _mostrar_etrade(self, conectada=None):
+        """A linha do resultado: a conexão que acabou de ser feita ou, ao
+        abrir a tela, a que a empresa já tem."""
+        con = conectada or next(
+            (c for c in self.cfg.da_empresa(self._cnpj())
+             if c.sistema == etrade.IDENT and not _sem_filial(c)), None)
+        if con is None:
+            self.lbl_etrade.setText("Ainda não conectado.")
+            definir_papel(self.lbl_etrade, "dica")
+            return
+        self.lbl_etrade.setText("✔ %s: banco %s, filial %s" % (
+            "Conectado" if conectada else "Empresa já ligada", con.base,
+            con.empresa))
+        definir_papel(self.lbl_etrade, "ok")
+
+    def do_etrade(self):
+        self._guardar_conexao()
+        self._guardar_sistema()
+        # conectar grava a configuração inteira: o que está pela metade no
+        # Avançado não vai junto sem a pessoa saber
+        if self._serial() != self._inicial:
+            r = Caixa.question(
+                self, TITULO, "Há alterações não salvas em Avançado. Salvar "
+                "e conectar?",
+                Caixa.StandardButton.Yes | Caixa.StandardButton.Cancel)
+            if r != Caixa.StandardButton.Yes or not self.salvar():
+                return
+        cfg = caso.carregar()
+        con = conectar(self, cfg, self._cnpj(), TITULO)
+        if con is None:
+            return
+        self._con_atual = self._sis_atual = None
+        self.cfg = cfg
+        self._listar(con=cfg.conexoes.index(con),
+                     sis=self._sistemas_ordenados().index(
+                         cfg.sistema_da(con)))
+        self.abas.setCurrentIndex(0)        # a conexão nova, à vista
+        self._inicial = self._serial()
+        self._mostrar_etrade(con)
+
+    # ------------------------------------------------------- avançado
+    def _montar_avancado(self):
+        caixa = QWidget()
+        lay = QVBoxLayout(caixa)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(megui.ESPACO["2"])
+        aviso = QLabel(
+            "Para os outros sistemas: a conexão do banco e, em cada "
+            "sistema, a tabela e as colunas de cada informação. Prefira um "
+            "usuário do banco com permissão só de leitura.")
+        aviso.setProperty("role", "dica")
+        aviso.setWordWrap(True)
+        lay.addWidget(aviso)
+        self.abas = QTabWidget()
+        self.abas.addTab(self._montar_conexoes(), "Conexões")
+        self.abas.addTab(self._montar_sistemas(), "Sistemas (perfis de ERP)")
+        lay.addWidget(self.abas, 1)
+        return caixa
+
+    def _alternar_avancado(self, aberto):
+        self.b_avancado.setText("%s Avançado (outros sistemas)"
+                                % ("▾" if aberto else "▸"))
+        self.cx_avancado.setVisible(aberto)
+        self.b_salvar.setVisible(aberto)
 
     # ------------------------------------------------------- conexões
     def _montar_conexoes(self):
@@ -415,11 +510,6 @@ class DialogoSistemasERP(QDialog):
         bl.addWidget(b_nova)
         bl.addWidget(b_exc)
         le.addLayout(bl)
-        b_etrade = QPushButton("E-Trade deste computador")
-        b_etrade.setToolTip("Monta a conexão pelo ArqID.txt do E-Trade: "
-                            "servidor, usuário, senha e o banco")
-        b_etrade.clicked.connect(self.do_etrade)
-        le.addWidget(b_etrade)
         w.addWidget(esq)
 
         dir_ = QWidget()
@@ -504,18 +594,6 @@ class DialogoSistemasERP(QDialog):
                                     False)
         if ok and nome in nomes:
             self.c_host.setText(nome)
-
-    def do_etrade(self):
-        self._guardar_conexao()
-        cnpj = dados_do_arquivo(self.doc)[0] if self.doc else ""
-        con = ligar_etrade(self, self.cfg, cnpj, TITULO)
-        if con is None:
-            return
-        self._listar(con=self.cfg.conexoes.index(con),
-                     sis=self._sistemas_ordenados().index(
-                         self.cfg.sistema_da(con)))
-        informar(self, TITULO, "Conexão \"%s\" pronta, no banco %s. Salve "
-                 "para guardar." % (con.nome, con.base))
 
     def _escolher_base(self):
         sistema = self.cfg.sistemas.get(self.c_sistema.currentData())
@@ -825,6 +903,7 @@ class DialogoSistemasERP(QDialog):
         self._mostrar_conexao(self.lst_con.currentRow())
         self.lst_sis.setCurrentRow(sis if self.cfg.sistemas else -1)
         self._mostrar_sistema(self.lst_sis.currentRow())
+        self._mostrar_etrade()
 
     def _serial(self):
         return json.dumps({

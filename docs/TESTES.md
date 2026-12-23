@@ -56,6 +56,9 @@ equivalência a usa. Nenhum outro teste pula por falta de PVA.
 | `test_validacao` | Domínios de campo, sugestões (só com um dígito faltando), CST_ICMS e CFOP nunca sugeridos, normalização. |
 | `test_revisao` | Todas as regras nos dois leiautes sem exceção, e as que reproduzem mensagens do PVA. |
 | `test_diagnostico` | Diagnóstico nos dois leiautes e a pré-checagem do que o PVA recusa na importação. |
+| `test_etrade_perfil` | As consultas do E-Trade num SQLite: produtos, pessoas e a posição do estoque numa data, movimento a movimento. |
+| `test_conexao_etrade` | Achar o banco e a filial pelo CNPJ, e ligar a empresa sem duplicar conexão. |
+| `test_inventario_etrade` | O inventário lido do sistema: que linhas entram, data recusada sem consultar, a prévia na tela e o `VL_INV` igual à soma dos H010. |
 | `test_empresas_rotinas` | Alíquota normalizada, cadastro corrompido, rotinas por regime, `executar` sem propagar exceção. |
 | `test_arquivos` | Acervo: cópia por período, índice, abrir do histórico sem truncar, remover. |
 | `test_robustez` | Um teste por achado da revisão de código; configuração (`config`); JSON atômico; CSV com `;` e travessão. |
@@ -260,8 +263,11 @@ o SQL Server entra com a conta do Windows.
 
 O E-Trade instalado na máquina (pelo `C:\Etrade\ArqID.txt`, ou o arquivo de
 `SPED_TABLES_ETRADE_ARQID`): `set SPED_TABLES_ETRADE_REAL=1` e
-`python -m unittest tests.test_etrade` — acha o banco na instância e lê o
-cadastro de produtos com a unidade.
+`python -m unittest tests.test_etrade tests.test_inventario_etrade` — acha o
+banco na instância, lê o cadastro de produtos com a unidade e confere a
+posição do estoque: na véspera do primeiro movimento da filial, toda
+quantidade tem de dar zero. Só lê. Sem servidor, as mesmas consultas rodam
+num SQLite com as tabelas mínimas (`test_etrade_perfil`).
 
 ### 2.2 No executável
 

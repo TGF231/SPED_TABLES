@@ -391,7 +391,15 @@ Depois, refaça a apuração (*Recalcular crédito e débito ICMS(E110)* ou
 ### Integração com o ERP (Firebird, SQL Server, MySQL, DBF)
 
 *Configurações → Conexões com sistemas* liga o SPED Tables ao banco do sistema de gestão
-da empresa, **só para leitura**. A configuração tem duas partes:
+da empresa, **só para leitura**.
+
+**E-Trade: não há o que configurar.** *Conectar ao E-Trade* acha o banco e a
+filial de mesmo CNPJ do arquivo aberto, e *Obter produtos*, *Obter pessoas* e
+*Importar o inventário* conectam sozinhos na primeira vez. O programa só
+pergunta o que não dá para descobrir: qual filial, se nenhuma tem o CNPJ do
+arquivo, ou servidor, usuário e senha, se o E-Trade está noutro computador.
+
+**Os outros sistemas** se configuram em *Avançado*, em duas partes:
 
 1. **Sistema (perfil do ERP):** escolha o tipo de banco e, em cada aba
    (Produtos, Participantes, XMLs, Estoque), a tabela e a coluna de cada
@@ -412,7 +420,7 @@ Com a conexão pronta:
 - *Ferramentas → Cadastros → Obter produtos do sistema (0200)* e *Obter
   pessoas do sistema (0150)* mostram o que mudaria, campo a campo, antes de
   gravar;
-- *Importar inventário* ganha o botão *Ler do ERP…* (estoque na data);
+- *Importar inventário* lê o estoque na data com *Ler do sistema…*;
 - toda função que lê XMLs pergunta se eles vêm de uma pasta ou do banco
   do ERP (no período do arquivo).
 
@@ -1215,14 +1223,28 @@ listas separadas por **ponto e vírgula**). Clique em **Gerar relatório** para 
 e **Exportar CSV** para salvar o resultado (separador `;`, latin-1), que pode ser
 confrontado com a saída do mesmo relatório no banco.
 
-### Importar inventário (bloco H) de planilha
+### Importar inventário (bloco H)
 
-**Ferramentas → Inventário → Importar o inventário (bloco H)…** lê
-uma planilha **XLSX** ou **CSV** com o inventário e gera os registros do bloco H:
+**Ferramentas → Inventário → Importar o inventário (bloco H)…** lê o estoque
+do **sistema da empresa** numa data, ou
+uma planilha **XLSX** ou **CSV** com o inventário, e gera os registros do bloco H:
 **H001** (com movimento), **H005** (data, motivo e valor total), um **H010** por
 item — com unidade, quantidade, valor unitário, valor total, indicador de
 propriedade e, quando informados, participante, complemento, conta contábil e
 valor para IR — e o **H990** de encerramento.
+
+**Do sistema (Companion e Full).** Informe a data e clique em *Ler do
+sistema…*. Nada é gravado ainda: a tela mostra quantos itens têm saldo e o
+que conferir, e *Importar inventário* grava. Data futura é recusada, e mudar
+a data depois de ler pede uma leitura nova. No **E-Trade**, a posição de uma
+data passada é a de hoje com os movimentos posteriores desfeitos:
+
+- o valor é o **custo de hoje** (tabela *Custo1*), não o da data;
+- item inativo hoje que tinha saldo na data fica de fora, como no relatório
+  do E-Trade, e a prévia diz quantos são: desmarque *Não incluir produtos
+  inativos* para incluí-los;
+- item com saldo zero ou negativo fica de fora, e a prévia os conta;
+- item sem custo entra com valor zero, também contado.
 
 **Atualizar o cadastro dos itens que já existem.** Marcando a opção, a planilha
 também corrige o **0200** dos itens já cadastrados, e não só cria os ausentes —
@@ -1243,9 +1265,8 @@ Coluna não mapeada e célula vazia **nunca apagam** o que já está no cadastro
 sai do **0200** do arquivo. O item que ainda não está no 0200 precisa de
 descrição e unidade para ser cadastrado: o que a planilha não trouxer vem
 do **cadastro de produtos do ERP** da empresa (Companion e Full). Sem conexão de ERP e com o
-**E-Trade** instalado no computador, o programa oferece ligar a empresa a
-ele — servidor, usuário e senha saem do `C:\Etrade\ArqID.txt`, e o banco
-é achado na instância. Item que nem a planilha nem o ERP descrevem recusa a
+**E-Trade** instalado no computador, o programa se liga a ele sozinho:
+servidor, usuário e senha saem do `C:\Etrade\ArqID.txt`. Item que nem a planilha nem o ERP descrevem recusa a
 importação inteira, com a linha e o que falta: o 0200 em branco seria
 recusado pelo PVA.
 

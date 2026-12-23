@@ -164,8 +164,8 @@ ACOES = (
          descricao=(
              "Lê o cadastro de produtos do ERP e atualiza NCM, CEST, código "
              "de barras e tipo do item, mostrando antes o que muda. "
-             "* Configure antes a conexão em Configurações → Conexões com "
-             "sistemas."),
+             "* O E-Trade conecta sozinho; os outros, em "
+             "Configurações → Conexões com sistemas."),
          modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_0150_erp", "Obter pessoas do sistema* (0150)…",
          "atualizar_0150_erp", ARQUIVO, GRUPO_CADASTROS,
@@ -173,8 +173,8 @@ ACOES = (
              "Lê o cadastro de pessoas do sistema — clientes, fornecedores, "
              "funcionários e operadores — e atualiza nome, endereço e "
              "documentos, mostrando antes o que muda. "
-             "* Configure antes a conexão em Configurações → Conexões com "
-             "sistemas."),
+             "* O E-Trade conecta sozinho; os outros, em "
+             "Configurações → Conexões com sistemas."),
          modos=(_modos.COMPANION, _modos.FULL)),
     Acao("act_cod_gen", "Preencher (COD_GEN) pelo NCM (0200)…",
          "preencher_cod_gen", ICMS, GRUPO_CADASTROS, descricao=(

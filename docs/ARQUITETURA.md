@@ -83,6 +83,8 @@ O que o programa **sabe** de SPED, sem saber de mais nada.
 | `ncm.py` | Classificação do NCM (alíquota zero, monofásico) e o CST esperado. |
 | `empresas.py` | A entidade `Empresa`: regime, alíquotas, normalização. |
 | `xml_fiscal.py` | O modelo da NF-e/NFC-e e o parser. |
+| `erp.py` | O que o programa sabe receber de um ERP, o perfil de cada sistema e quais linhas do estoque entram no inventário. |
+| `etrade.py` | O perfil pronto do E-Trade (produtos, pessoas, estoque numa data) e a escolha da filial pelo CNPJ. |
 | `referencias.py` | **A porta** das tabelas oficiais (ver §3). |
 
 **Proibido aqui:** importar `infra`, `aplicacao`, `interface` ou `PyQt6`.
@@ -120,6 +122,8 @@ domínio e infraestrutura e decide o que acontece quando uma parte falha.
 |---|---|
 | `sessao.py` | O arquivo aberto: `abrir`, `salvar`, `fechar`, cópia de emergência. Arquivar no acervo nunca impede abrir nem salvar. |
 | `envio_pva.py` | Mandar ao PVA: pré-checagem (o que o PVA recusaria na importação), envio e como apresentar cada desfecho. |
+| `erp.py` | Ler cada entidade do banco do ERP: produtos, pessoas, XMLs e o inventário de uma data. |
+| `conexao_etrade.py` | Achar o banco e a filial do E-Trade e ligar a empresa a eles, sem gravar. |
 | `montagem.py` | **Raiz de composição**: liga a porta ao adaptador (ver §3). |
 
 **Proibido aqui:** `interface` e `PyQt6`. É isso que permite testar "abrir e

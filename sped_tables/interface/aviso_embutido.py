@@ -638,6 +638,7 @@ def executar(dlg, pai=None):
     area = area_de(pai if pai is not None else dlg.parentWidget())
     if area is None:
         return dlg.exec()
+    dlg.setProperty("embutido", True)       # não pinta a moldura no cartão
     cartao = _CartaoDialogo(dlg)
     veu = Veu(area, cartao)
     cartao.setParent(veu)

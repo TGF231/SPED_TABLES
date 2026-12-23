@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Inventário (bloco H) a partir de planilha, comparação e atualização do 0200."""
+"""Inventário (bloco H) a partir do sistema ou de planilha, comparação e
+atualização do 0200."""
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
@@ -9,6 +10,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from sped_tables.dominio import erp
 from sped_tables.interface.comum import exportar_csv
 from sped_tables.interface import tema
 from sped_tables.interface import tema_tokens as megui
@@ -25,20 +27,20 @@ class DialogoComparaInventario(QDialog):
     """Resultado da comparação entre o inventário escriturado (H010) e a
     planilha — por código e quantidade, sem alterar o arquivo."""
 
-    COLS = ["Situação", "Código do item", "Qtde. SPED", "Qtde. planilha",
+    COLS = ["Situação", "Código do item", "Qtde. SPED", "Qtde. lida",
             "Diferença"]
 
     def __init__(self, res, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Comparar inventário com a planilha")
+        self.setWindowTitle("Comparar com o inventário atual")
         self.resize(760, 560)
         lay = QVBoxLayout(self)
 
         resumo = QLabel(
             "Conferem: <b>%d</b> &nbsp;·&nbsp; Quantidade divergente: "
             "<b>%d</b> &nbsp;·&nbsp; Só no SPED: <b>%d</b> &nbsp;·&nbsp; "
-            "Só na planilha: <b>%d</b><br>Soma das quantidades — SPED: "
-            "<b>%s</b> &nbsp;|&nbsp; planilha: <b>%s</b>"
+            "Só nos dados lidos: <b>%d</b><br>Soma das quantidades — SPED: "
+            "<b>%s</b> &nbsp;|&nbsp; dados lidos: <b>%s</b>"
             % (res["iguais"], len(res["divergentes"]), len(res["so_sped"]),
                len(res["so_planilha"]), _br(res["tot_sped"]),
                _br(res["tot_planilha"])))
@@ -53,7 +55,7 @@ class DialogoComparaInventario(QDialog):
         for cod, q in res["so_sped"]:
             linhas.append(("Só no SPED", cod, _br(q), "—", "", pal.warn))
         for cod, q in res["so_planilha"]:
-            linhas.append(("Só na planilha", cod, "—", _br(q), "", pal.info))
+            linhas.append(("Só nos dados lidos", cod, "—", _br(q), "", pal.info))
 
         self.tab = QTableWidget(len(linhas), len(self.COLS))
         self.tab.setHorizontalHeaderLabels(self.COLS)
@@ -86,7 +88,7 @@ class DialogoComparaInventario(QDialog):
         self._linhas = linhas
         rod = QHBoxLayout()
         if not linhas:
-            ok = QLabel("Inventário e planilha conferem integralmente.")
+            ok = QLabel("O inventário atual e os dados lidos conferem integralmente.")
             ok.setProperty("role", "ok")
             rod.addWidget(ok)
         rod.addStretch(1)
@@ -117,11 +119,11 @@ class DialogoAtualizar0200(QDialog):
     COLS = ["", "Campo", "Itens", "Exemplo"]
 
     def __init__(self, previa, avisos=None, parent=None, registro="0200",
-                 sujeito="A planilha", titulo=None,
+                 sujeito="O inventário lido", titulo=None,
                  botao="Aplicar e importar"):
         super().__init__(parent)
-        self.setWindowTitle(titulo or "Atualizar o cadastro %s pela "
-                            "planilha" % registro)
+        self.setWindowTitle(titulo or "Atualizar o cadastro %s pelos "
+                            "dados lidos" % registro)
         self.resize(760, 460)
         self.previa = previa
         avisos = avisos or {}
@@ -192,8 +194,9 @@ class DialogoAtualizar0200(QDialog):
 
 
 class DialogoImportarInventario(QDialog):
-    """Importa uma planilha (XLSX/CSV) e gera o inventário do bloco H (H005 e
-    H010), criando no 0200 apenas os itens que ainda não estão cadastrados."""
+    """Lê o estoque do sistema da empresa numa data, ou uma planilha
+    (XLSX/CSV), e gera o inventário do bloco H (H005 e H010),
+    criando no 0200 apenas os itens que ainda não estão cadastrados."""
 
     # (chave canônica, rótulo, obrigatório, palavras-chave p/ auto-detecção)
     CAMPOS = [
@@ -244,18 +247,22 @@ class DialogoImportarInventario(QDialog):
         self.cabecalho = []
         self.linhas_brutas = []
         self.numeros_linha = []      # linha de cada uma na planilha
-        self.setWindowTitle("Importar inventário (bloco H) de planilha")
+        self.posicao = None          # a do sistema; None: veio de planilha
+        self.setWindowTitle("Importar inventário (bloco H)")
         self.resize(720, 640)
         lay = QVBoxLayout(self)
 
+        com_erp = self._tem_erp()
         info = QLabel(
-            "Selecione a planilha com o inventário (a primeira linha deve ser o "
+            ("Informe a data e clique em <b>Ler do sistema…</b>, ou selecione "
+             if com_erp else "Selecione ")
+            + "a planilha com o inventário (a primeira linha deve ser o "
             "cabeçalho). As colunas são reconhecidas automaticamente pelo nome; "
             "ajuste o mapeamento se necessário. Basta código, quantidade e "
             "valor: a unidade sai do <b>0200</b>, e o item que ainda não "
-            "está nele é cadastrado com a descrição e a unidade da planilha "
-            "ou, faltando, do cadastro do ERP (o E-Trade deste computador "
-            "é achado sozinho).")
+            "está nele é cadastrado com a descrição e a unidade da planilha"
+            + (" ou, faltando, do cadastro do sistema (o E-Trade deste "
+               "computador é achado sozinho)." if com_erp else "."))
         info.setWordWrap(True)
         lay.addWidget(info)
 
@@ -264,14 +271,16 @@ class DialogoImportarInventario(QDialog):
         self.ed_arq.setPlaceholderText("Planilha .xlsx / .csv")
         b_sel = QPushButton("Selecionar…")
         b_sel.clicked.connect(self._escolher)
-        b_erp = QPushButton("Ler do ERP…")
-        b_erp.setToolTip("O estoque do banco do ERP na data do inventário, "
-                         "com o cadastro dos produtos (Configurações → "
-                         "Conexões com sistemas)")
+        b_erp = QPushButton("Ler do sistema…")
+        b_erp.setToolTip("O estoque do sistema da empresa na data do "
+                         "inventário, com o cadastro dos produtos.\n"
+                         "O E-Trade deste computador é achado sozinho; os "
+                         "outros, em Configurações → Conexões com sistemas.")
         b_erp.clicked.connect(self._do_erp)
         lin.addWidget(self.ed_arq, 1)
         lin.addWidget(b_sel)
         lin.addWidget(b_erp)
+        b_erp.setVisible(com_erp)
         lay.addLayout(lin)
 
         cab = QHBoxLayout()
@@ -279,6 +288,7 @@ class DialogoImportarInventario(QDialog):
         self.ed_dt = QLineEdit(dt_padrao or "")
         self.ed_dt.setPlaceholderText("DDMMAAAA")
         self.ed_dt.setMaximumWidth(110)
+        self.ed_dt.textChanged.connect(self._data_mudou)
         cab.addWidget(self.ed_dt)
         cab.addSpacing(megui.ESPACO["3"])
         cab.addWidget(QLabel("Motivo:"))
@@ -295,15 +305,25 @@ class DialogoImportarInventario(QDialog):
 
         self.chk_atualizar = QCheckBox(
             "Atualizar o cadastro (0200) dos itens que já existem com os "
-            "dados da planilha")
+            "dados lidos")
         self.chk_atualizar.setToolTip(
             "Use quando o 0200 do arquivo é que está errado — NCM truncado, "
             "descrição velha, CEST ausente.\n"
-            "Só mexe nas colunas mapeadas acima, e célula vazia não apaga o "
+            "Só mexe nas colunas lidas, e célula vazia não apaga o "
             "que já está no cadastro.")
         lay.addWidget(self.chk_atualizar)
 
-        grupo = QGroupBox("Mapeamento das colunas")
+        # o nome e o padrão são os do relatório de estoque do E-Trade
+        self.chk_inativos = QCheckBox("Não incluir produtos inativos")
+        self.chk_inativos.setChecked(True)
+        self.chk_inativos.setVisible(False)
+        self.chk_inativos.setToolTip(
+            "Produto inativo hoje pode ter tido estoque na data do "
+            "inventário.\nDesmarque para incluir os que tinham saldo.")
+        self.chk_inativos.toggled.connect(self._inativos_mudou)
+        lay.addWidget(self.chk_inativos)
+
+        self.grupo = QGroupBox("Mapeamento das colunas")
         scr = QScrollArea()
         scr.setWidgetResizable(True)
         interno = QWidget()
@@ -315,11 +335,12 @@ class DialogoImportarInventario(QDialog):
             self.combos[chave] = cb
             form.addRow(rotulo + (" *" if obrig else ""), cb)
         scr.setWidget(interno)
-        gl = QVBoxLayout(grupo)
+        gl = QVBoxLayout(self.grupo)
         gl.addWidget(scr)
-        lay.addWidget(grupo, 1)
+        lay.addWidget(self.grupo, 1)
 
-        self.lbl = QLabel("Selecione uma planilha para começar.")
+        self.lbl = QLabel(("Leia do sistema ou selecione" if com_erp
+                           else "Selecione") + " uma planilha para começar.")
         self.lbl.setWordWrap(True)
         lay.addWidget(self.lbl)
 
@@ -342,6 +363,26 @@ class DialogoImportarInventario(QDialog):
         rod.addWidget(b_fechar)
         lay.addLayout(rod)
 
+    def _tem_erp(self):
+        """O Quick Support não fala com o ERP (`Modo.tem_erp`)."""
+        modo = getattr(janela_de(self), "modo", None)
+        return modo is None or modo.tem_erp
+
+    def _definir_posicao(self, posicao):
+        """A origem das linhas: a posição lida do sistema, ou None, a
+        planilha. Do sistema não há coluna a mapear, e a prévia fica no
+        lugar do mapeamento."""
+        self.posicao = posicao
+        self.grupo.setVisible(posicao is None)
+        self.chk_inativos.setVisible(posicao is not None)
+        self.layout().setStretchFactor(self.lbl, 0 if posicao is None else 1)
+        self.lbl.setContentsMargins(
+            0, 0 if posicao is None else megui.ESPACO["3"], 0, 0)
+        self.lbl.setAlignment(
+            Qt.AlignmentFlag.AlignLeft
+            | (Qt.AlignmentFlag.AlignVCenter if posicao is None
+               else Qt.AlignmentFlag.AlignTop))
+
     # ------------------------------------------------------------ leitura
     def _escolher(self):
         caminho, _ = QFileDialog.getOpenFileName(
@@ -363,35 +404,46 @@ class DialogoImportarInventario(QDialog):
             for h in self.cabecalho:
                 cb.addItem(str(h))
         self._auto_mapear()
+        self._definir_posicao(None)
         self.lbl.setText("Planilha lida: %d linha(s), %d coluna(s)."
                          % (len(self.linhas_brutas), len(self.cabecalho)))
         self.b_imp.setEnabled(True)
 
     def _do_erp(self):
-        """O estoque do ERP no lugar da planilha: as linhas já chegam nas
-        chaves canônicas, e cada combo aponta para a sua."""
+        """O estoque do sistema no lugar da planilha: as linhas já chegam
+        nas chaves canônicas, e cada combo aponta para a sua. Só lê: quem
+        grava é o *Importar inventário*, depois da prévia."""
         from sped_tables.aplicacao import erp as caso
         from sped_tables.interface.dialogos.erp import (escolher_conexao,
                                                         no_banco)
-        titulo = "Inventário pelo ERP"
+        titulo = "Inventário pelo sistema"
         dt = self.ed_dt.text().strip()
-        if len(dt) != 8 or not dt.isdigit():
-            Caixa.warning(self, titulo, "Informe antes a data do "
-                                "inventário (DDMMAAAA): é a posição do "
-                                "estoque que será lida.")
+        try:
+            caso.data_do_inventario(dt)
+        except caso.ErroDeBanco as exc:
+            Caixa.warning(self, titulo, str(exc))
             return
         par = escolher_conexao(self, self.doc, "estoque", titulo)
         if par is None:
             return
         cfg, conexao = par
-        linhas = no_banco(self, titulo, "Lendo o estoque do ERP…",
-                          lambda: caso.estoque(cfg, conexao, dt))
-        if linhas is None:
+        posicao = no_banco(self, titulo, "Lendo o estoque do sistema…",
+                           lambda: caso.inventario(
+                               cfg, conexao, dt,
+                               sem_inativos=self.chk_inativos.isChecked()))
+        if posicao is None:
             return
-        if not linhas:
-            informar(self, titulo, "O ERP não devolveu "
-                     "nenhum item de estoque.")
+        if not posicao.linhas and not posicao.inativos:
+            informar(self, titulo, "\n".join(
+                ["Nenhum item com saldo em %s."
+                 % posicao.dia.strftime("%d/%m/%Y")]
+                + self._avisos_da_posicao(posicao)))
             return
+        self.ed_arq.setText("Sistema: %s" % conexao.nome)
+        self._mostrar_posicao(posicao)
+
+    def _mostrar_posicao(self, posicao):
+        linhas = posicao.linhas
         chaves = [c for c, _r, _o, _k in self.CAMPOS]
         self.cabecalho = chaves
         self.linhas_brutas = [[ln.get(k) for k in chaves] for ln in linhas]
@@ -402,10 +454,63 @@ class DialogoImportarInventario(QDialog):
             cb.addItems(chaves)
             tem = any(ln.get(chave) not in (None, "") for ln in linhas)
             cb.setCurrentIndex(chaves.index(chave) + 1 if tem else 0)
-        self.ed_arq.setText("ERP: %s" % conexao.nome)
-        self.lbl.setText("Estoque do ERP em %s: %d item(ns)."
-                         % (dt, len(linhas)))
-        self.b_imp.setEnabled(True)
+        self._definir_posicao(posicao)
+        self._data_mudou(self.ed_dt.text())
+
+    def _inativos_mudou(self, marcado):
+        p = self.posicao
+        if p is not None:
+            self._mostrar_posicao(erp.posicao_do_inventario(
+                p.registros, p.dia, p.custo_de_hoje, marcado))
+
+    @staticmethod
+    def _avisos_da_posicao(p):
+        """O que a pessoa precisa saber antes de gravar, uma frase cada."""
+        avisos = []
+        if p.linhas and p.custo_de_hoje:
+            avisos.append("O valor é o custo de hoje, não o da data.")
+        if p.inativos:
+            avisos.append(
+                ("%d item(ns) inativos hoje tinham saldo na data e ficaram "
+                 "de fora. Para incluí-los, desmarque \"Não incluir produtos "
+                 "inativos\"." if p.sem_inativos else
+                 "%d item(ns) inativos hoje entram: tinham saldo na data.")
+                % p.inativos)
+        if p.sem_custo:
+            avisos.append("%d item(ns) sem custo entram com valor zero."
+                          % p.sem_custo)
+        fora = ["%d %s" % (n, texto) for n, texto in (
+            (p.negativos, "com quantidade negativa"),
+            (p.zerados, "com saldo zero")) if n]
+        if fora:
+            avisos.append("Ficaram de fora: %s." % " e ".join(fora))
+        return avisos
+
+    def _previa(self):
+        p = self.posicao
+        texto = ("Estoque em <b>%s</b>: <b>%d</b> item(ns) com saldo."
+                 % (p.dia.strftime("%d/%m/%Y"), len(p.linhas)))
+        if p.linhas:
+            texto += (" Nada foi gravado ainda: confira e clique em "
+                      "<b>Importar inventário</b>.")
+        avisos = self._avisos_da_posicao(p)
+        if avisos:
+            texto += ("<br><span style='color:%s'>%s</span>"
+                      % (tema.atual().warn, "<br>".join(avisos)))
+        return texto
+
+    def _data_mudou(self, texto):
+        """A quantidade lida do sistema é a de um dia: com outra data no
+        campo, o H005 diria um dia e os itens, outro."""
+        if self.posicao is None:
+            return
+        dia = self.posicao.dia
+        igual = texto.strip() == dia.strftime("%d%m%Y")
+        self.b_imp.setEnabled(igual and bool(self.posicao.linhas))
+        self.lbl.setText(self._previa() if igual else
+                         "A data mudou: o estoque lido é o de <b>%s</b>. "
+                         "Clique em <b>Ler do sistema…</b> para ler o da "
+                         "data nova." % dia.strftime("%d/%m/%Y"))
 
     @staticmethod
     def _ler(caminho):
@@ -510,15 +615,15 @@ class DialogoImportarInventario(QDialog):
         from sped_tables.aplicacao import erp as caso
         from sped_tables.interface.dialogos.erp import (escolher_conexao,
                                                         no_banco)
-        modo = getattr(janela_de(self), "modo", None)
-        if modo is not None and not modo.tem_erp:
-            return linhas           # o Quick Support não fala com o ERP
+        if not self._tem_erp():
+            return linhas
         codigos = self.doc.codigos_0200()
         if not any(str(ln.get("cod_item") or "").strip() not in codigos
                    and self.doc.falta_no_cadastro(ln) for ln in linhas):
             return linhas
         titulo = "Completar pelo ERP"
-        par = escolher_conexao(self, self.doc, "produtos", titulo)
+        par = escolher_conexao(self, self.doc, "produtos", titulo,
+                               opcional=True)
         if par is None:
             return linhas
         cfg, conexao = par
@@ -536,12 +641,12 @@ class DialogoImportarInventario(QDialog):
         c = self.doc.conferir_itens_inventario(linhas)
         div = c["divergentes"]
         pal = tema.atual()
-        texto = ("<b>%d</b> item(ns) na planilha · <b>%d</b> já cadastrados no "
+        texto = ("<b>%d</b> item(ns) lidos · <b>%d</b> já cadastrados no "
                  "0200 · <b>%d</b> serão criados."
                  % (len(linhas), len(c["existentes"]), len(c["novos"])))
         if c["duplicados"]:
-            texto += ("<br><span style='color:%s'>%d código(s) repetido(s) na "
-                      "planilha — só a primeira ocorrência será usada.</span>"
+            texto += ("<br><span style='color:%s'>%d código(s) repetido(s) nos "
+                      "dados lidos — só a primeira ocorrência será usada.</span>"
                       % (pal.warn, len(c["duplicados"])))
         if c.get("sem_qtd") or c.get("sem_valor"):
             texto += ("<br><span style='color:%s'>%d item(ns) com quantidade "
@@ -549,18 +654,20 @@ class DialogoImportarInventario(QDialog):
                       "</span>" % (pal.warn, c.get("sem_qtd", 0), c.get("sem_valor", 0)))
         if c.get("sem_cadastro"):
             texto += ("<br><span style='color:%s'>%d item(ns) fora do 0200 "
-                      "sem descrição ou unidade (nem na planilha, nem no "
-                      "ERP) — a importação os recusa: %s%s</span>"
+                      "sem descrição ou unidade%s — a importação os "
+                      "recusa: %s%s</span>"
                       % (pal.bad, len(c["sem_cadastro"]),
+                         " (nem na planilha, nem no ERP)"
+                         if self._tem_erp() else "",
                          ", ".join(c["sem_cadastro"][:5]),
                          " …" if len(c["sem_cadastro"]) > 5 else ""))
         if c.get("ncm_truncado"):
             texto += ("<br><span style='color:%s'>%d item(ns) com NCM de 7 "
                       "dígitos no <b>0200 deste arquivo</b> (zero à esquerda "
-                      "perdido) — o NCM da planilha confere; corrija o cadastro."
+                      "perdido) — o NCM lido confere; corrija o cadastro."
                       "</span>" % (pal.warn, len(c["ncm_truncado"])))
         if div:
-            amostra = "; ".join("%s: %s (0200) ≠ %s (planilha)"
+            amostra = "; ".join("%s: %s (0200) ≠ %s (lido)"
                                 % (d[0], d[2][:24], d[3][:24]) for d in div[:3])
             texto += ("<br><span style='color:%s'>%d divergência(s) com o "
                       "cadastro 0200 — o cadastro atual é mantido. %s%s</span>"
@@ -584,7 +691,7 @@ class DialogoImportarInventario(QDialog):
         self.lbl.setText(
             "Comparação com o inventário atual: <b>%d</b> item(ns) conferem, "
             "<b>%d</b> com quantidade diferente, <b>%d</b> só no SPED, "
-            "<b>%d</b> só na planilha."
+            "<b>%d</b> só nos dados lidos."
             % (res["iguais"], len(res["divergentes"]), len(res["so_sped"]),
                len(res["so_planilha"])))
         abrir_janela(self, DialogoComparaInventario(res, self))
@@ -606,7 +713,7 @@ class DialogoImportarInventario(QDialog):
             resp = Caixa.question(
                 self, "Inventário existente",
                 "Já existem %d registro(s) H005/H010 no arquivo. Eles serão "
-                "substituídos pelo inventário da planilha. Continuar?" % n_h,
+                "substituídos pelo inventário lido. Continuar?" % n_h,
                 Caixa.StandardButton.Yes | Caixa.StandardButton.No)
             if resp != Caixa.StandardButton.Yes:
                 return
@@ -617,8 +724,8 @@ class DialogoImportarInventario(QDialog):
             if not previa:
                 informar(
                     self, "Atualizar o cadastro 0200",
-                    "O cadastro dos itens já existentes está igual à "
-                    "planilha — nada a corrigir.")
+                    "O cadastro dos itens já existentes está igual aos "
+                    "dados lidos — nada a corrigir.")
             else:
                 avisos = self.doc.avisos_previa_0200(linhas, previa)
                 dlg = DialogoAtualizar0200(previa, avisos, self)
@@ -646,7 +753,7 @@ class DialogoImportarInventario(QDialog):
                 "%s (%d)" % (c, n)
                 for c, n in sorted(res["campos_0200"].items(),
                                    key=lambda x: -x[1]))
-            extra += ("\n• %d cadastro(s) do 0200 corrigido(s) pela planilha"
+            extra += ("\n• %d cadastro(s) do 0200 corrigido(s) pelos dados lidos"
                       "\n   %s" % (res["atualizados_0200"], por_campo))
         if res["ignorados"]:
             extra += ("\n• %d código(s) repetido(s) ignorado(s)"

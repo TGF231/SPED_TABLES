@@ -47,10 +47,10 @@ encontra as tabelas e liga a empresa sozinho; a pessoa só pede "produtos",
   vezes a do relacionado (0). As grades do mesmo produto se somam.
 - **Valor:** a tabela de preço `Custo1`, a mesma do script. É o custo de
   hoje, não o da data: a prévia diz isso.
-- **Item inativo com estoque na data entra no inventário.** O script o
-  deixava de fora (`Inativo <> 1`), mas ele estava no estoque; na base de
-  teste, os 46 itens com saldo em 30/11/2026 estão inativos hoje, e o
-  inventário sairia vazio. A prévia diz quantos são.
+- **Item inativo com estoque na data:** fica de fora por padrão, como no
+  script e no relatório oficial do E-Trade (*Modelo P7*), pela caixa *Não
+  incluir produtos inativos*. A prévia diz quantos tinham saldo, e desmarcar
+  os inclui. (Mudou em 23/12/2026, a pedido: antes entravam sempre.)
 - **O que não entra é dito:** itens com quantidade negativa ficam de fora e
   a prévia os conta; item sem custo entra com valor zero e é contado.
 - O perfil pronto gravado por versão anterior (só produtos) ganha pessoas e

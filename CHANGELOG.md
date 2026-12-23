@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.1.0-dev.56] — 2026-12-23
+
+### Adicionado
+
+- **Conexão automática com o E-Trade.** Um botão, *Conectar ao E-Trade*: o
+  servidor, o usuário e a senha saem do E-Trade deste computador, o banco é
+  o da instância que tem as tabelas dele, e a filial, a de mesmo CNPJ do
+  arquivo aberto. Nenhuma filial com esse CNPJ, a pessoa escolhe, avisada de
+  que o CNPJ é outro. *Obter produtos*, *Obter pessoas* e *Importar o
+  inventário* conectam sozinhos na primeira vez. Com o E-Trade noutro
+  computador, a tela pede só servidor, usuário e senha.
+- **Pessoas e estoque do E-Trade**, além dos produtos, que ganharam a
+  alíquota de ICMS da venda na UF da filial. O perfil gravado por versão
+  anterior é completado; o que a pessoa mapeou não é tocado.
+- **Inventário do E-Trade em qualquer data passada:** a posição é a de hoje
+  com os movimentos posteriores desfeitos, só da filial. A prévia diz
+  quantos itens têm saldo, quantos estão inativos hoje, quantos não têm
+  custo e quantos ficaram de fora por saldo negativo ou zero, e que o valor
+  é o custo **de hoje**, não o da data. As quantidades são as do relatório
+  de estoque do próprio E-Trade (*Modelo P7*), e *Não incluir produtos
+  inativos* vem marcado como lá: desmarcar inclui, sem ler de novo, os
+  inativos de hoje que tinham saldo na data.
+
+### Alterado
+
+- *Ler do ERP…* do inventário se chama **Ler do sistema…**, e só entra no
+  bloco H o item com saldo maior que zero, em qualquer ERP. Mudar a data
+  depois de ler exige ler de novo: o arquivo diria um dia, e as
+  quantidades, outro. Com o estoque lido do sistema, o mapeamento das colunas
+  some e a prévia fica no lugar. No Quick Support, que não fala com o
+  sistema da empresa, o botão não aparece.
+- Em *Conexões com sistemas*, as telas de tabelas e colunas ficam em
+  **Avançado**, para os outros sistemas.
+
+### Corrigido
+
+- **Data do inventário inexistente (31/02) ou futura** é recusada antes de
+  consultar o sistema.
+- **Quantidade ou valor guardado como texto** (`1.234,56`) no banco do ERP
+  era somado como zero quando o item se repetia (um por depósito). Agora
+  soma certo, e o que não é número recusa a importação, dizendo qual é.
+
 ## [1.1.0-dev.55] — 2026-12-23
 
 ### Alterado
