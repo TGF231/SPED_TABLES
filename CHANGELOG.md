@@ -11,13 +11,16 @@
   motivo.
 - **Arquivo assinado** era lido como se tivesse linhas fora do formato, e
   salvar perguntava se podia descartá-las. A assinatura é reconhecida, e o
-  Diagnóstico avisa que alterar e salvar a remove.
+  Diagnóstico avisa que alterar e salvar a remove; depois de salvar, o aviso
+  some.
 - **Registros depois do encerramento (9999).** Há exportação que repete
   registros no fim do arquivo, agrupados por tipo, sem ligação com as notas.
   Os resumos caíam todos na última nota, e *Juntar resumos repetidos* e
   *Recalcular totalizadores (C190)* somariam valores de notas diferentes.
   Agora o Diagnóstico diz só para exportar o arquivo de novo, e os cálculos
-  que gravam se recusam.
+  que gravam se recusam. Salvar também: gravado, esse arquivo pareceria
+  inteiro ao reabrir. Dá para fechá-lo sem salvar, e apagar esses registros
+  na grade libera tudo na mesma hora.
 
 ### Adicionado
 

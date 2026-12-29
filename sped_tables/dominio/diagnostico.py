@@ -284,11 +284,8 @@ def verificar(doc):
     if doc.depois_do_9999:
         # os registros soltos caem todos na última nota: as outras
         # verificações acusariam milhares de casos que não existem
-        regs = iter(doc.registros)
-        any(r.reg == "9999" for r in regs)          # para logo depois dele
-        solto = next(regs, None)
         return [Achado("depois_do_9999", "", "", doc.orientacao_da_sobra(),
-                       uid=solto.uid if solto else None)], info
+                       uid=doc.primeiro_depois_do_9999().uid)], info
     if doc.assinatura:
         achados.append(Achado(
             "assinado", "", "", "Arquivo assinado: alterar e salvar remove a "

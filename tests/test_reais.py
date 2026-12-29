@@ -94,6 +94,10 @@ class TestArquivosReais(unittest.TestCase):
                 doc = SpedDocument.carregar(caminho)
                 fora_do_9 = sum(1 for r in doc.registros if r.bloco != "9")
                 copia = os.path.join(p, "copia.txt")
+                if self._recusou_a_sobra(doc, lambda d=doc, c=copia:
+                                         d.salvar(c)):
+                    self.assertEqual(os.listdir(p), [])
+                    continue
                 doc.salvar(copia)
                 relido = SpedDocument.carregar(copia)
                 self.assertEqual(

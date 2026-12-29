@@ -345,6 +345,9 @@ def gerar(reais, saida, somente=None):
     for k, cam in enumerate(_reais(reais), 1):
         base = SpedDocument.carregar(cam)
         rotulo = "arq%02d_%s" % (k, base.layout)
+        if base.depois_do_9999:
+            print("  %s fora: %s" % (rotulo, base.orientacao_da_sobra()))
+            continue
         series = [(rotulo, None, None)]
         # arquivo que o PVA recusa na importação ganha uma segunda série,
         # sobre a régua importável: na primeira, toda correção esbarra no

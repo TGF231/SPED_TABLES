@@ -460,10 +460,11 @@ class CamposInvalidos(EntradaInvalida):
 class SobraDepoisDoFim(EntradaInvalida):
     """O arquivo tem registros depois do 9999, sem ligação com as notas: a
     leitura os pendura na última nota, e um cálculo que grava somaria valores
-    de notas diferentes. Nada foi alterado."""
+    de notas diferentes. Gravado, ele perderia a marca: a sobra entra antes do
+    bloco 9 e o arquivo reaberto parece inteiro. Nada foi alterado."""
 
-    def __init__(self, orientacao):
-        super().__init__("O cálculo não foi feito. %s." % orientacao)
+    def __init__(self, orientacao, recusa="O cálculo não foi feito"):
+        super().__init__("%s. %s." % (recusa, orientacao))
 
 
 # começo da assinatura que o PVA grava depois do 9999 (dados binários)
@@ -532,7 +533,7 @@ class SpedDocument:
         self.linhas_invalidas = []   # [(nº da linha, texto)] sem o | inicial
         self.sem_pipe_final = []     # [(nº da linha, REG)]
         self.assinatura = ""         # do 9999 ao fim, no arquivo assinado
-        self.depois_do_9999 = 0      # registros lidos depois do 9999
+        self._soltos = set()         # uid dos lidos depois do 9999
         self._lote = None            # ver `lote()`
 
     # ------------------------------------------------------------------ load
@@ -596,14 +597,14 @@ class SpedDocument:
         e não vai para o arquivo gravado (alterado o conteúdo, ela não vale
         mais). Registro depois do 9999 é lido como os outros e contado em
         `depois_do_9999`: veio sem a nota de origem, e quem soma por nota se
-        recusa (`_exigir_sem_sobra`).
+        recusa (`_exigir_sem_sobra`), como o `salvar`.
         """
         self.registros.clear()
         self.raizes.clear()
         self.linhas_invalidas = []
         self.sem_pipe_final = []
         self.assinatura = ""
-        self.depois_do_9999 = 0
+        self._soltos = set()
         encerrado = False
         # pilha de ancestrais (apenas dentro do MESMO bloco)
         pilha = []
@@ -622,7 +623,7 @@ class SpedDocument:
             r = Registro(partes, self.layout, i)
             self.registros.append(r)
             if encerrado:
-                self.depois_do_9999 += 1
+                self._soltos.add(r.uid)
             elif r.reg == "9999":
                 encerrado = True
 
@@ -642,6 +643,17 @@ class SpedDocument:
                 self.raizes.append(r)
             pilha.append(r)
 
+    @property
+    def depois_do_9999(self):
+        """Quantos dos registros lidos depois do 9999 ainda estão no
+        documento: apagados todos, os cálculos e o salvar voltam."""
+        return len(self._soltos)
+
+    def primeiro_depois_do_9999(self):
+        """O primeiro registro da sobra, ou None sem ela."""
+        return next((r for r in self.registros if r.uid in self._soltos),
+                    None)
+
     def orientacao_da_sobra(self):
         """O que fazer com os registros depois do 9999, ou "" sem eles."""
         n = self.depois_do_9999
@@ -651,10 +663,10 @@ class SpedDocument:
                 "encerramento, sem ligação com as notas"
                 % (n, "" if n == 1 else "s"))
 
-    def _exigir_sem_sobra(self):
+    def _exigir_sem_sobra(self, **recusa):
         """Levanta `SobraDepoisDoFim` antes de qualquer alteração."""
-        if self.depois_do_9999:
-            raise SobraDepoisDoFim(self.orientacao_da_sobra())
+        if self._soltos:
+            raise SobraDepoisDoFim(self.orientacao_da_sobra(), **recusa)
 
     # ---------------------------------------------------------------- estrutura
     @staticmethod
@@ -4810,6 +4822,7 @@ class SpedDocument:
             r.pai.filhos = [c for c in r.pai.filhos if c.uid != r.uid]
         else:
             self.raizes = [c for c in self.raizes if c.uid != r.uid]
+        self._soltos -= remover
         if self._lote is not None:
             # a lista inteira é refeita uma vez, no fim do lote
             self._lote["remover"] |= remover
@@ -4834,6 +4847,7 @@ class SpedDocument:
             while pilha:
                 r = pilha.pop()
                 self._lote["remover"].add(r.uid)
+                self._soltos.discard(r.uid)
                 pilha.extend(r.filhos)
         self._cad_itens = None
 
@@ -4904,13 +4918,22 @@ class SpedDocument:
             visitar(raiz)
         return out
 
-    def gerar_texto(self):
+    def gerar_texto(self, sobra_no_fim=False):
         """
         Gera o conteúdo textual completo do SPED, recriando o bloco 9
         (9001, 9900 por tipo, 9990, 9999) de forma consistente.
+
+        O que veio depois do 9999 entra antes do bloco 9, como qualquer
+        registro (a geração pelos XMLs conta com isso). `sobra_no_fim=True`
+        o devolve ao lugar em que estava, para o texto relido continuar
+        acusando a sobra: é o da cópia de trabalho e o da de emergência.
         """
+        em_ordem = self._linhas_em_ordem()
+        sobra = [r for r in em_ordem
+                 if r.uid in self._soltos] if sobra_no_fim else []
+        fora = {r.uid for r in sobra}
         # registros que NÃO pertencem ao bloco 9 (serão regravados como estão)
-        base = [r for r in self._linhas_em_ordem() if r.bloco != "9"]
+        base = [r for r in em_ordem if r.bloco != "9" and r.uid not in fora]
 
         # recalcula X990 dos demais blocos
         cont_bloco = {}
@@ -4955,6 +4978,7 @@ class SpedDocument:
         total = len(linhas) + 1  # +1 do próprio 9999
         linhas.append("|9999|%d|" % total)
 
+        linhas += [r.linha_sped() for r in sobra]
         return "\r\n".join(linhas) + "\r\n"
 
     def salvar(self, caminho=None, descartar_invalidas=False):
@@ -4963,7 +4987,8 @@ class SpedDocument:
         Linha que a leitura não reconheceu como registro (`linhas_invalidas`)
         não tem como ir para o arquivo gravado: salvar é recusado com
         `LinhasInvalidas`, a menos que quem chama tenha perguntado ao usuário
-        e passe `descartar_invalidas=True`.
+        e passe `descartar_invalidas=True`. Registros depois do 9999 também
+        não: `SobraDepoisDoFim`, sem opção de gravar assim mesmo.
 
         O modo `"w"` trunca o arquivo no momento em que é aberto: qualquer
         falha depois disso — disco cheio, ou um caractere fora do latin-1
@@ -4973,6 +4998,7 @@ class SpedDocument:
         (`os.replace`, que é atômico no mesmo volume).
         """
         caminho = caminho or self.caminho
+        self._exigir_sem_sobra(recusa="O arquivo não foi gravado")
         if self.linhas_invalidas and not descartar_invalidas:
             raise LinhasInvalidas(self.linhas_invalidas)
         texto = self.gerar_texto()

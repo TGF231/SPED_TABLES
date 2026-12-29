@@ -8,7 +8,7 @@ from unittest import mock
 from sped_tables.aplicacao import comparacao_impostos as app
 from sped_tables.aplicacao.sessao import ArquivoMudouPorFora, Sessao
 from sped_tables.dominio import comparacao_impostos as ci
-from sped_tables.dominio.sped_model import SpedDocument
+from sped_tables.dominio.sped_model import SobraDepoisDoFim, SpedDocument
 from sped_tables.infra import arquivos, versoes
 from tests import fabrica
 from tests.fabrica import CNPJ_TESTE, PastaTemporaria
@@ -98,6 +98,19 @@ class TestLevar(Base):
         o, = app.outros(CNPJ_TESTE, "ICMS", "202608")
         with self.assertRaises(app.OutroIndisponivel):
             app.levar(o, o.estab, [MUD], cc, ROTULO)
+
+    def test_levar_recusa_outro_com_sobra_depois_do_9999(self):
+        cc = _contrib_par().gravar(self.pasta, "contrib.txt")
+        with open(cc, encoding="latin-1", newline="") as fh:
+            c100 = next(l for l in fh if l.startswith("|C100|"))
+        with open(cc, "ab") as fh:
+            fh.write(c100.encode("latin-1"))
+        Sessao().abrir(cc)
+        antes = _ler(cc)
+        o, = app.outros(CNPJ_TESTE, "ICMS", "202608")
+        with self.assertRaises(SobraDepoisDoFim):
+            app.levar(o, o.estab, [MUD], "", ROTULO)
+        self.assertEqual(_ler(cc), antes)
 
     def test_sem_aplicadas_nao_grava(self):
         _, (_sc, cc) = self.par()

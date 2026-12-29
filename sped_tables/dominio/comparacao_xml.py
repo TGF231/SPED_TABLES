@@ -381,9 +381,7 @@ def _nfce(doc, nfes):
     if doc.layout not in _RESUMO_NFCE or not any(
             xf.norm(n.mod) == "65" for n in nfes):
         return [], []
-    copia = SpedDocument.de_texto(doc.gerar_texto())
-    # o texto gerado põe o bloco 9 no fim, e a cópia perderia a recusa
-    copia.depois_do_9999 = doc.depois_do_9999
+    copia = SpedDocument.de_texto(doc.gerar_texto(sobra_no_fim=True))
     try:
         res = refazer_resumo_nfce(copia, nfes)
     except EntradaInvalida as exc:

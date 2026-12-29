@@ -292,6 +292,94 @@ class TestDepoisDoEncerramento(unittest.TestCase):
             doc.refazer_c190(ultima)
         self.assertEqual(ultima.valor(doc._ix("C100", "VL_ICMS")), "0")
 
+    def test_com_sobra_salvar_recusa_antes_de_tocar_em_disco(self):
+        """Gravada, a sobra entraria antes do bloco 9 e o arquivo reaberto
+        pareceria inteiro."""
+        from sped_tables.dominio.sped_model import SobraDepoisDoFim
+        with PastaTemporaria() as p:
+            caminho = os.path.join(p, "sobra.txt")
+            with open(caminho, "wb") as fh:
+                fh.write(com_sobra_depois_do_9999().encode("latin-1"))
+            antes = ler(caminho)
+            doc = SpedDocument.carregar(caminho)
+            outro = os.path.join(p, "outro.txt")
+            for destino in (None, outro):
+                with self.subTest(destino=bool(destino)), \
+                        self.assertRaises(SobraDepoisDoFim) as ctx:
+                    doc.salvar(destino, descartar_invalidas=True)
+                self.assertIn("O arquivo não foi gravado",
+                              str(ctx.exception))
+                self.assertIn("Exporte o arquivo de novo",
+                              str(ctx.exception))
+            self.assertEqual(ler(caminho), antes)
+            self.assertEqual(os.listdir(p), ["sobra.txt"])
+            self.assertEqual(doc.caminho, caminho)
+
+    def test_apagada_a_sobra_tudo_volta(self):
+        """Conta o que ainda está no documento: apagados os registros
+        soltos, um a um ou em lote, os cálculos, o Diagnóstico e o salvar
+        voltam na mesma sessão."""
+        from sped_tables.dominio import diagnostico
+
+        def um_a_um(doc, soltos):
+            for i, r in enumerate(soltos):
+                doc.remover_registro(r)
+                self.assertEqual(doc.depois_do_9999, 3 - i)
+
+        def no_lote(doc, soltos):
+            with doc.lote():
+                for r in soltos:
+                    doc.remover_registro(r)
+            doc.remover_registros(soltos)       # já fora: não desconta
+
+        for nome, apagar in (
+                ("um a um", um_a_um), ("no lote", no_lote),
+                ("juntos", lambda d, s: d.remover_registros(s)),
+                # os C190 vão com a nota em que a leitura os pendurou
+                ("só as notas", lambda d, s: d.remover_registros(
+                    [r for r in s if r.reg == "C100"]))):
+            with self.subTest(nome), PastaTemporaria() as p:
+                doc = SpedDocument.de_texto(com_sobra_depois_do_9999())
+                soltos = doc.registros[-4:]
+                apagar(doc, soltos if nome != "um a um" else soltos[::-1])
+                self.assertEqual(doc.depois_do_9999, 0)
+                self.assertEqual(doc.orientacao_da_sobra(), "")
+                doc.consolidar_c190_em_massa()
+                achados, info = diagnostico.verificar(doc)
+                self.assertNotIn("depois_do_9999", [a.tipo for a in achados])
+                self.assertFalse(info["depois_do_9999"])
+                caminho = doc.salvar(os.path.join(p, "limpo.txt"))
+                self.assertEqual(SpedDocument.carregar(caminho)
+                                 .depois_do_9999, 0)
+
+    def test_registro_da_nota_apagado_nao_libera(self):
+        doc = SpedDocument.de_texto(com_sobra_depois_do_9999())
+        nota = next(r for r in doc.registros if r.reg == "C100")
+        doc.remover_registro(nota)
+        self.assertEqual(doc.depois_do_9999, 4)
+
+    def test_sobra_com_o_9999_apagado_continua_acusada(self):
+        from sped_tables.dominio import diagnostico
+        doc = SpedDocument.de_texto(com_sobra_depois_do_9999())
+        solto = doc.registros[-4]
+        doc.remover_registro(next(r for r in doc.registros
+                                  if r.reg == "9999"))
+        achados, _ = diagnostico.verificar(doc)
+        self.assertEqual([(a.tipo, a.uid) for a in achados],
+                         [("depois_do_9999", solto.uid)])
+
+    def test_texto_com_a_sobra_no_fim_guarda_a_marca(self):
+        """A cópia de trabalho e a de emergência não podem esconder a
+        sobra; o texto comum continua levando tudo para antes do bloco 9."""
+        texto = com_sobra_depois_do_9999()
+        doc = SpedDocument.de_texto(texto)
+        self.assertEqual(doc.gerar_texto(sobra_no_fim=True), texto)
+        self.assertEqual(SpedDocument.de_texto(doc.gerar_texto())
+                         .depois_do_9999, 0)
+        limpo = SpedDocument.de_texto(icms_basico().texto())
+        self.assertEqual(limpo.gerar_texto(sobra_no_fim=True),
+                         limpo.gerar_texto())
+
 
 if __name__ == "__main__":
     unittest.main()

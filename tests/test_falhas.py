@@ -9,7 +9,8 @@ import unittest
 
 from sped_tables.infra import falhas
 from sped_tables.dominio.sped_model import SpedDocument
-from tests.fabrica import PastaTemporaria, icms_basico
+from tests.fabrica import (PastaTemporaria, com_sobra_depois_do_9999,
+                           icms_basico)
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -64,6 +65,15 @@ class TestTratar(unittest.TestCase):
         self.assertIn("ARQUIVO_", os.path.basename(destino))
         with open(destino, "rb") as fh:
             self.assertTrue(fh.read().startswith(b"|0000|"))
+
+    def test_copia_de_emergencia_do_arquivo_com_sobra(self):
+        """Salvar recusa registros depois do 9999; a cópia de emergência
+        não: ela guarda tudo, com a sobra no lugar em que estava, para ser
+        acusada ao reabrir."""
+        doc = SpedDocument.de_texto(com_sobra_depois_do_9999())
+        destino = falhas.gravar_emergencia(doc, "C:/clientes/SOBRA.txt")
+        self.assertIsNotNone(destino)
+        self.assertEqual(SpedDocument.carregar(destino).depois_do_9999, 4)
 
 
 class TestProcessoSobrevive(unittest.TestCase):

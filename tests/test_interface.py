@@ -1883,6 +1883,98 @@ class TestJanela(unittest.TestCase):
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 
+    def _aberto(self, pasta, texto, modo="quick"):
+        caminho = os.path.join(pasta, "arquivo.txt")
+        with open(caminho, "wb") as fh:
+            fh.write(texto.encode("latin-1"))
+        j = self._janela_no_modo(modo, pasta)
+        self.assertTrue(j.abrir_caminho(caminho))
+        _esperar(700)
+        return j, caminho
+
+    def test_com_sobra_salvar_diz_o_que_fazer_e_da_para_fechar(self):
+        """O arquivo com registros depois do 9999 não se grava: *Salvar* e
+        *Salvar como* dizem a orientação (sem pedir o nome do arquivo), e o
+        fechar com alterações também — sem oferecer um Salvar que seria
+        recusado, e deixando sair sem gravar."""
+        from sped_tables.interface.controladores import arquivo
+        orientacao = "há 4 registros depois do encerramento"
+        with PastaTemporaria() as p:
+            j, caminho = self._aberto(p, com_sobra_depois_do_9999())
+            antes = ler(caminho)
+            j._marcar_alterado()
+            for metodo in (j.salvar, j.salvar_como):
+                with self.subTest(metodo=metodo.__name__), \
+                        mock.patch.object(arquivo.Caixa, "warning") as aviso, \
+                        mock.patch.object(arquivo.QFileDialog,
+                                          "getSaveFileName") as nome:
+                    metodo()
+                    self.assertIn(orientacao, aviso.call_args[0][2])
+                    self.assertIn("não foi gravado", aviso.call_args[0][2])
+                    nome.assert_not_called()
+            self.assertTrue(j.alterado)
+            vistas = []
+
+            def responder(rotulo):
+                def exec_(cx):
+                    vistas.append((cx.text(),
+                                   [b.text() for b in cx.buttons()]))
+                    cx._clicado = next(b for b in cx.buttons()
+                                       if b.text() == rotulo)
+                return exec_
+            for rotulo, fechou in (("Cancelar", False), ("Descartar", True)):
+                with mock.patch.object(arquivo.Caixa, "exec",
+                                       responder(rotulo)), \
+                        mock.patch.object(arquivo.Caixa, "clickedButton",
+                                          lambda cx: cx._clicado):
+                    self.assertEqual(j.fechar_arquivo(), fechou)
+            for texto, botoes in vistas:
+                self.assertIn(orientacao, texto)
+                self.assertEqual(botoes, ["Descartar", "Cancelar"])
+            self.assertIsNone(j.doc)
+            self.assertEqual(ler(caminho), antes)
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_apagada_a_sobra_salva_e_confere_inteiro(self):
+        from sped_tables.interface.controladores import arquivo
+        with PastaTemporaria() as p:
+            j, caminho = self._aberto(p, com_sobra_depois_do_9999())
+            j.doc.remover_registros(j.doc.registros[-4:])
+            j._marcar_alterado()
+            _esperar(700)
+            est = j._estado_do_assistente()
+            self.assertNotIn("depois_do_9999",
+                             [a.tipo for a in est["achados"]])
+            with mock.patch.object(arquivo.Caixa, "exec"):
+                j.salvar()
+            self.assertFalse(j.alterado)
+            self.assertNotEqual(ler(caminho),
+                                com_sobra_depois_do_9999().encode("latin-1"))
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_salvar_o_assinado_tira_o_aviso_da_assinatura(self):
+        """Salvar remove a assinatura: a conferência que segue o salvar já
+        não a acusa, com e sem assistente."""
+        from sped_tables.interface.controladores import arquivo
+        for modo in ("quick", "full"):
+            with self.subTest(modo=modo), PastaTemporaria() as p:
+                j, _caminho = self._aberto(
+                    p, icms_basico().texto() + "SBRCAAEPDR0\x80lixo", modo)
+
+                def tipos(j=j):
+                    return [a.tipo for a in
+                            j._estado_do_assistente()["achados"]]
+                self.assertIn("assinado", tipos())
+                with mock.patch.object(arquivo.Caixa, "exec"):
+                    j.salvar()
+                _esperar(700)
+                self.assertEqual(j.doc.assinatura, "")
+                self.assertNotIn("assinado", tipos())
+                j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
     def test_diagnostico_automatico_sem_achados_diz_o_que_rodou(self):
         """Ao abrir o arquivo o Diagnóstico roda sozinho e, sem achados, só
         fala pela barra de status. Sem a base (ou com a versão do arquivo

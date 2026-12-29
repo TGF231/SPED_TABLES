@@ -40,9 +40,18 @@ class ControladorArquivo:
         quando o usuário desistiu. Um "Salvar" que acabe cancelado — o diálogo
         de *Salvar como* fechado no X, por exemplo — também devolve False: a
         intenção era guardar, e seguir em frente perderia o trabalho.
+
+        Arquivo com registros depois do 9999 não se grava: a pergunta diz o
+        que fazer e só oferece descartar ou ficar.
         """
         if not self.alterado or self.doc is None:
             return True
+        orientacao = self.doc.orientacao_da_sobra()
+        if orientacao:
+            return self._perguntar_salvar(
+                titulo, "O arquivo não pode ser gravado. %s.<br><br>"
+                "Descartar as alterações e continuar?" % orientacao,
+                pode_salvar=False) == "descartar"
         escolha = self._perguntar_salvar(titulo, texto)
         if escolha == "cancelar":
             return False
@@ -51,8 +60,9 @@ class ControladorArquivo:
             return not self.alterado
         return True
 
-    def _perguntar_salvar(self, titulo, texto):
+    def _perguntar_salvar(self, titulo, texto, pode_salvar=True):
         """Mostra a pergunta e devolve 'salvar', 'descartar' ou 'cancelar'.
+        Com `pode_salvar=False` o botão *Salvar* não aparece.
 
         Os rótulos são escritos à mão em vez de usar os botões padrão do Qt:
         a tradução pt-BR vem de arquivos .qm que podem não ser empacotados no
@@ -67,15 +77,17 @@ class ControladorArquivo:
         caixa.setTextFormat(Qt.TextFormat.RichText)
         caixa.setText(texto)
         caixa.setIcon(Caixa.Icon.Question)
-        b_salvar = caixa.addButton("Salvar",
-                                   Caixa.ButtonRole.AcceptRole)
+        b_salvar = None
+        if pode_salvar:
+            b_salvar = caixa.addButton("Salvar",
+                                       Caixa.ButtonRole.AcceptRole)
         b_descartar = caixa.addButton("Descartar",
                                       Caixa.ButtonRole.DestructiveRole)
-        caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
-        caixa.setDefaultButton(b_salvar)
+        b_cancelar = caixa.addButton("Cancelar", Caixa.ButtonRole.RejectRole)
+        caixa.setDefaultButton(b_salvar or b_cancelar)
         caixa.exec()
         clicado = caixa.clickedButton()
-        if clicado is b_salvar:
+        if b_salvar is not None and clicado is b_salvar:
             return "salvar"
         if clicado is b_descartar:
             return "descartar"
@@ -204,15 +216,25 @@ class ControladorArquivo:
         QTimer.singleShot(200, lambda: self._depois_de_carregar(resultado))
 
     # ------------------------------------------------------------ salvar
+    def _nao_se_grava(self):
+        """Com registros depois do 9999, diz o que fazer e devolve True —
+        antes de perguntar nome ou o que quer que seja."""
+        orientacao = self.doc.orientacao_da_sobra()
+        if orientacao:
+            Caixa.warning(self, "Salvar",
+                          "O arquivo não foi gravado. %s." % orientacao)
+        return bool(orientacao)
+
     def salvar(self):
         if not self.doc:
             return
         if not self.doc.caminho:
             return self.salvar_como()
-        self._gravar(self.doc.caminho)
+        if not self._nao_se_grava():
+            self._gravar(self.doc.caminho)
 
     def salvar_como(self):
-        if not self.doc:
+        if not self.doc or self._nao_se_grava():
             return
         caminho, _ = QFileDialog.getSaveFileName(
             self, "Salvar arquivo SPED",
@@ -281,6 +303,9 @@ class ControladorArquivo:
     def _gravar(self, caminho):
         if not self._ficticios_antes_de_gravar():
             return
+        # o que a leitura estranhou e a gravação deixa para trás
+        fica_para_tras = bool(self.doc.assinatura
+                              or self.doc.linhas_invalidas)
         sobrescrever = False
         while True:
             try:
@@ -309,6 +334,8 @@ class ControladorArquivo:
         self.setWindowTitle(self.windowTitle().removesuffix(" *"))
         self.statusBar().showMessage(resultado.aviso or "Salvo em %s." % nome)
         self.sincronizar_barra()
+        if fica_para_tras:
+            self._agendar_conferencia()      # o aviso dela some da tela
         # correções de campo em comum: oferece levá-las ao SPED do outro
         # imposto do mesmo mês (janela solta, ao lado do aviso de salvo)
         self._levar_depois_de_salvar()

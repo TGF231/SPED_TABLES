@@ -376,6 +376,16 @@ class TestNfce(unittest.TestCase):
                                      notas={("65", "1", "999", "")})
         self.assertEqual(res["documentos"], 0)
 
+    def test_com_sobra_depois_do_9999_a_copia_tambem_recusa(self):
+        from tests.fabrica import com_sobra_depois_do_9999
+        from tests.test_conferencia import icms_nfce, xml_nfce_st
+        doc = SpedDocument.de_texto(com_sobra_depois_do_9999(icms_nfce()))
+        c = _comparar(doc, xml_nfce_st())
+        self.assertEqual(c.da_secao(cx.NFCE), [])
+        self.assertTrue([a for a in c.avisos
+                         if "Resumo da NFC-e não conferido" in a
+                         and "depois do encerramento" in a], c.avisos)
+
 
 if __name__ == "__main__":
     unittest.main()

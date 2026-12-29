@@ -106,11 +106,13 @@ def gravar_emergencia(doc, nome_original=None):
 
     Nunca sobrescreve o arquivo do usuário: o estado da memória pode estar
     inconsistente justamente por causa do erro, e decidir se a cópia presta
-    é com ele. Devolve o caminho, ou None se não deu para gravar.
+    é com ele. Por isso ela não passa pelo `salvar`, que recusa registros
+    depois do 9999: a cópia os guarda no lugar em que estavam, e reaberta
+    volta a acusá-los. Devolve o caminho, ou None se não deu para gravar.
     """
     try:
         destino = caminho_recuperacao(nome_original or doc.caminho)
-        texto = doc.gerar_texto()
+        texto = doc.gerar_texto(sobra_no_fim=True)
         with open(destino, "wb") as fh:
             fh.write(texto.encode(doc.encoding, errors="replace"))
         return destino
