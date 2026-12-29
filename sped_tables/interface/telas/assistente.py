@@ -200,7 +200,7 @@ class PainelAssistente(QWidget):
         self.etapas, self.resumo = [], {}
         self.atual = 0
         self.botoes = {}              # ação da tarefa -> botão (etapa à vista)
-        self._avisos_abertos = False  # "Avisos (opcional)" começa recolhido
+        self._avisos_abertos = False  # "Conferir (opcional)" começa recolhido
         self.b_avisos = self.cx_avisos = None
         self._rediagnosticar = False
         lay = QVBoxLayout(self)
@@ -414,7 +414,7 @@ class PainelAssistente(QWidget):
             def alternar(aberto, b=self.b_avisos, cx=self.cx_avisos,
                          n=len(avisos)):
                 self._avisos_abertos = aberto
-                b.setText("%s Avisos (opcional) — %d" % (
+                b.setText("%s Conferir (opcional) — %d" % (
                     "▾" if aberto else "▸", n))
                 cx.setVisible(aberto)
             self.b_avisos.toggled.connect(alternar)

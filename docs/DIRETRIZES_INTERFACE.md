@@ -341,12 +341,14 @@ Tela com 1600 × 960 px livres ou mais: abre com 88% da tela (até
   **Erros** (`●` em `bad`) e **Conferir** (`○` em `warn`), nesta ordem; o
   título vazio não aparece e a linha dele não se escolhe. Grupo com os dois
   fica em *Erros*, com o resto por extenso ("3 (+2 a conferir)"). Na tela, a
-  gravidade `"aviso"` se chama *Conferir*. O cabeçalho sai de
+  gravidade `"aviso"` se chama *Conferir* — também na faixa ("9 a conferir")
+  e no assistente. O cabeçalho sai de
   `diagnostico.texto_dos_niveis`.
 - **Está certo** só existe na lista de ocorrências, vale para os casos a
   conferir da seleção e fica desabilitado sem nenhum. Resposta guardada tem
   sempre volta à vista: *Mostrar de novo*, ao lado de quantos casos ficaram
-  de fora, com confirmação.
+  de fora, com confirmação. Tela que mostra também os aceitos (a Revisão)
+  diz isso na dica.
 
 ## 8. Tela de passo a passo (assistente de correção)
 

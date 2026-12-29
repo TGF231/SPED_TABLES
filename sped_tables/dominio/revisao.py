@@ -20,19 +20,21 @@ from sped_tables.dominio.sped_model import (CST_CREDITO, TIPOS_ITEM_0200,
 
 class Problema:
     __slots__ = ("uid", "reg", "bloco", "regra", "descricao", "gravidade",
-                 "chave")
+                 "chave", "valores")
 
     def __init__(self, uid, reg, bloco, regra, descricao, gravidade="erro",
-                 chave=""):
+                 chave="", valores=()):
         self.uid = uid
         self.reg = reg
         self.bloco = bloco
         self.regra = regra
         self.descricao = descricao
         self.gravidade = gravidade
-        # com que o *Está certo* reconhece o caso (vazia: a padrão, de
-        # `regras_base.chave_de_aceite`)
+        # com que o *Está certo* reconhece o caso. Vazia, o Diagnóstico a
+        # monta: com `valores` (o campo, o declarado e o calculado), por
+        # `regras_base.chave_de_valor`; sem, por `chave_de_aceite`
         self.chave = chave
+        self.valores = tuple(valores)
 
 
 # --------------------------------------------------------------------- regras
@@ -397,7 +399,8 @@ def _problemas_apuracao(doc, chave, campo, rotulo):
                           % (d["registro"], campo, _fmt_val(dec),
                              _fmt_val(calc), _fmt_val(round(dec - calc, 2)),
                              obs),
-                gravidade="aviso" if parcial else "erro"))
+                gravidade="aviso" if parcial else "erro",
+                valores=(campo, dec, calc)))
     return problemas
 
 
@@ -448,7 +451,8 @@ def verificar_m400_sem_lastro(doc):
             grav = "aviso"
         problemas.append(Problema(uid=r.uid, reg=r.reg, bloco=r.bloco,
                                   regra="M400/M800 sem lastro",
-                                  descricao=texto, gravidade=grav))
+                                  descricao=texto, gravidade=grav,
+                                  valores=("VL_TOT_REC", dec, calc)))
     return problemas
 
 

@@ -203,10 +203,18 @@ class ControladorGerais:
         if emp is None:
             emp, _ja = emp_mod.obter_ou_criar(cadastro.carregar_empresas(),
                                               self.doc)
-        doc, aceitos = getattr(self, "_aceitos_sem_cadastro", (None, ()))
-        if emp is not None and doc is self.doc:
-            emp.aceitos = list(dict.fromkeys([*emp.aceitos, *aceitos]))
+        if emp is not None:
+            self.juntar_respostas_da_sessao({emp.cnpj: emp})
         return emp
+
+    def juntar_respostas_da_sessao(self, mapa):
+        """Soma à empresa do arquivo aberto, se ela está em `mapa`, o que se
+        marcou como certo enquanto ela não estava no cadastro."""
+        doc, cnpj, aceitos = getattr(self, "_aceitos_sem_cadastro",
+                                     (None, "", ()))
+        emp = mapa.get(cnpj) if doc is self.doc else None
+        if emp is not None:
+            emp.aceitos = list(dict.fromkeys([*emp.aceitos, *aceitos]))
 
     def aceitar_ocorrencias(self, chaves):
         """*Está certo*: guarda na empresa da sessão as chaves dos casos de
@@ -255,7 +263,8 @@ class ControladorGerais:
                     Caixa.critical(self, "Cadastro", str(exc))
                     return False
             self._aceitos_sem_cadastro = (
-                (self.doc, aceitos) if na_sessao else (None, ()))
+                (self.doc, empresa.cnpj, aceitos) if na_sessao
+                else (None, "", ()))
         # módulo que some por ter sido aceito não foi "corrigido"
         est = self._estado_do_assistente()
         so_conferir = {g[0] for g in
@@ -265,7 +274,7 @@ class ControladorGerais:
         if aceitos and na_sessao and self.modo.tem_cadastro:
             informar(self, "Está certo", "A empresa deste arquivo não está "
                      "no cadastro: a resposta vale enquanto ele estiver "
-                     "aberto. Cadastrada, as próximas ficam guardadas.",
+                     "aberto. Ao cadastrar a empresa, ela fica guardada.",
                      proximos=(proximo(self, "act_empresa"),))
         return True
 

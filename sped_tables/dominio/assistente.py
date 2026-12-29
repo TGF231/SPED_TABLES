@@ -170,7 +170,8 @@ def _conferencia(achados, info, ctx):
         diag = Tarefa(
             "diagnostico", "Arquivo conferido",
             "%s%s em %s." % (_plural(total, "problema", "problemas"),
-                             " e " + _plural(avisos, "aviso", "avisos")
+                             " e " + _plural(avisos, "caso a conferir",
+                                             "casos a conferir")
                              if avisos else "",
                              _plural(len(achados), "verificação",
                                      "verificações"))
@@ -211,7 +212,7 @@ def _correcao(achados, ctx):
             # o PVA não recusa: não é cobrado, só oferecido
             tarefas.append(Tarefa(
                 mod, mod, "%s — o PVA não recusa o arquivo por isso."
-                % _plural(n, "aviso", "avisos"), OPCIONAL,
+                % _plural(n, "caso a conferir", "casos a conferir"), OPCIONAL,
                 mod if mod in com_acao else revisar(mod),
                 "Corrigir…" if mod in com_acao else "Ver ocorrências…", n,
                 GRUPO_AVISOS))

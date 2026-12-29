@@ -907,16 +907,27 @@ reais (modelo 55) sumiam no meio.
 **Erro e Conferir.** A gravidade interna é `"erro"` ou `"aviso"`; na tela, o
 aviso se chama *Conferir*. Cada `Achado` tem um nível só
 (`_Aceites.separar`): verificação com os dois vira dois achados. Todo aviso
-com registro leva em `Achado.chaves` a chave do *Está certo*
-(`regras_base.chave_de_aceite`, ou a que a regra passar em
-`Regra.problema(..., chave=…)`), guardada em `Empresa.aceitos`.
+com registro leva a chave do *Está certo*, uma por ocorrência
+(`Achado.chaves_dos_casos`; `Achado.chaves` é o `{uid: chave}`, com a primeira
+do registro acusado mais de uma vez), guardada em `Empresa.aceitos`.
+**O aceite vale para o caso visto e os iguais naquilo que a regra acusa:**
+- tributação e cadastro: `regras_base.chave_de_aceite` — produto + CST, CFOP e
+  alíquota, em qualquer nota e mês; sem produto, a nota (e o filho dela) ou o
+  registro com os pais;
+- **declarado × calculado: passe `valores=(campo, declarado, calculado)`** em
+  `Regra.problema` (ou no `Problema`); a chave vira a `chave_de_valor`, com a
+  nota e o item, ou o período e o registro, mais os números. Sem isso, aceitar
+  R$ 1 num mês cala R$ 9.000 no outro.
+
+O formato está gravado no cadastro das pessoas: mudá-lo desfaz as respostas.
 `verificar(doc, empresa)` omite os aceitos e os conta em `info["aceitos"]`;
 erro nunca se omite, e o `envio_pva` não passa empresa. O id da regra (ou o
 tipo da verificação própria) abre a chave: renomeá-lo desfaz as respostas.
 Quem guarda é `ControladorGerais.aceitar_ocorrencias`: no Quick, e com a
 empresa fora do cadastro, só na sessão. Tela que grava um mapa de empresas
 lido antes chama `cadastro.manter_respostas`, senão apaga as respostas dadas
-nesse meio-tempo.
+nesse meio-tempo, e depois `comum.respostas_da_sessao`, que leva ao cadastro
+as da empresa recém-cadastrada.
 
 **Tela de resultado aberta acompanha o arquivo.** Toda alteração passa por
 `_marcar_alterado`, que agenda `_conferir_achados`; ele chama

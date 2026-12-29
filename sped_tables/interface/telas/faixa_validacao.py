@@ -276,7 +276,7 @@ class FaixaValidacao(QWidget):
                 ("%d %s que o PVA recusa"
                  % (erros, "erro" if erros == 1 else "erros"),
                  "erro" if erros else "dica"),
-                ("%d %s" % (avisos, "aviso" if avisos == 1 else "avisos"),
+                ("%d a conferir" % avisos,
                  "aviso" if avisos else "dica"))
         elif not ressalva:
             frase = ("Nenhum problema nas verificações automáticas", "ok")

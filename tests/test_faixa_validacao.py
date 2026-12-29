@@ -46,10 +46,10 @@ class TestFaixaValidacao(unittest.TestCase):
         f = self.f
         f.mostrar(3, 9, [(2, "erro", "C190: x")])
         self.assertEqual(f.lbl_totais.text(),
-                         "3 erros que o PVA recusa · 9 avisos")
+                         "3 erros que o PVA recusa · 9 a conferir")
         f.mostrar(1, 1, [])
         self.assertEqual(f.lbl_totais.text(),
-                         "1 erro que o PVA recusa · 1 aviso")
+                         "1 erro que o PVA recusa · 1 a conferir")
         f.mostrar(0, 0, [])
         self.assertEqual(f.lbl_totais.text(),
                          "Nenhum problema nas verificações automáticas")
@@ -96,7 +96,7 @@ class TestFaixaValidacao(unittest.TestCase):
         f.mostrar(2, 0, [], "base de referência indisponível.")
         self.assertEqual(
             f.lbl_totais.text(), "Conferência parcial: base de referência "
-            "indisponível · 2 erros que o PVA recusa · 0 avisos")
+            "indisponível · 2 erros que o PVA recusa · 0 a conferir")
 
     def test_falha_oferece_tentar_de_novo(self):
         f = self.f

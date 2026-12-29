@@ -136,6 +136,26 @@ class TestEstaCerto(unittest.TestCase):
         dlg.gravar()
         self.assertFalse(dlg.b_certo.isEnabled())
 
+    def test_aceitar_outro_caso_nao_apaga_o_corrigido(self):
+        dlg = self._dialogo("a", "b", "c")
+        dict(dlg._editores)[self.doc._ix("C170", "CST_ICMS")].setText("020")
+        dlg.gravar()
+        dlg.tab.selectRow(1)
+        dlg.b_certo.click()
+        self.assertEqual(self._textos(dlg), [
+            "Corrigido (1 campo(s)). Era: caso 0", "caso 2"])
+
+
+class TestDicaDaRevisao(unittest.TestCase):
+    def test_diz_que_mostra_tambem_o_aceito(self):
+        _app()
+        from PyQt6.QtWidgets import QLabel
+        from sped_tables.interface.dialogos.verificacao import DialogoRevisao
+        dlg = DialogoRevisao([], None)
+        dicas = [w.text() for w in dlg.findChildren(QLabel)
+                 if w.property("role") == "dica"]
+        self.assertTrue(any("Está certo" in t for t in dicas), dicas)
+
 
 class TestIrAoRegistroNoQuick(unittest.TestCase):
     def test_quick_troca_para_a_grade(self):

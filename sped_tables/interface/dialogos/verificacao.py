@@ -586,6 +586,7 @@ class DialogoOcorrencias(QDialog):
         self.problemas = list(problemas)
         self._editores = []          # [(índice do campo, QLineEdit)]
         self._registro = None
+        self._corrigidos = {}        # {(uid, descrição): texto da linha}
         self.setWindowTitle(titulo)
         self.resize(860, 620)
         lay = QVBoxLayout(self)
@@ -651,8 +652,8 @@ class DialogoOcorrencias(QDialog):
         self.b_certo = QPushButton("Está certo")
         self.b_certo.setToolTip(
             "Tira da lista os casos a conferir da seleção e os iguais a eles "
-            "(o mesmo produto com a mesma tributação, ou a mesma nota). Erro "
-            "não se aceita: precisa de correção.")
+            "(o mesmo produto com a mesma tributação; diferença de valor, só "
+            "aquele valor). Erro não se aceita: precisa de correção.")
         self.b_certo.clicked.connect(self.aceitar)
         self.b_certo.setVisible(ao_aceitar is not None
                                 and any(p.chave for p in problemas))
@@ -674,7 +675,8 @@ class DialogoOcorrencias(QDialog):
     def _preencher(self):
         self.tab.setRowCount(len(self.problemas))
         for i, p in enumerate(self.problemas):
-            for j, v in enumerate((p.bloco, p.reg, p.descricao)):
+            texto = self._corrigidos.get((p.uid, p.descricao), p.descricao)
+            for j, v in enumerate((p.bloco, p.reg, texto)):
                 it = QTableWidgetItem(v)
                 if j == 0:
                     it.setData(Qt.ItemDataRole.UserRole, p.uid)
@@ -817,8 +819,11 @@ class DialogoOcorrencias(QDialog):
         linha = self.tab.currentRow()
         it = self.tab.item(linha, 2)
         if it is not None:
-            it.setText("Corrigido (%d campo(s)). Era: %s"
-                       % (mudou, self.problemas[linha].descricao))
+            p = self.problemas[linha]
+            texto = "Corrigido (%d campo(s)). Era: %s" % (mudou, p.descricao)
+            # guardado: o *Está certo* noutra linha refaz a lista
+            self._corrigidos[(p.uid, p.descricao)] = texto
+            it.setText(texto)
         # o registro já não é o que a chave descreve
         for p in self.problemas:
             if p.uid == reg.uid:
@@ -865,7 +870,9 @@ class DialogoRevisao(QDialog):
         lay.addWidget(self.lbl)
         dica = QLabel("Cada linha mostra quantos erros a verificação achou e "
                       "qual função resolve. Sem correção automática, "
-                      "\"Ver ocorrências\" abre a lista para corrigir na grade.")
+                      "\"Ver ocorrências\" abre a lista para corrigir na "
+                      "grade. Aqui aparecem também os casos marcados como "
+                      "Está certo no Diagnóstico.")
         dica.setWordWrap(True)
         dica.setProperty("role", "dica")
         lay.addWidget(dica)

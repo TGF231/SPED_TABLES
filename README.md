@@ -732,7 +732,8 @@ documento; nas demais (ex.: **0200**, **H010**) pesquisa em **todas as colunas**
 útil para localizar um item, um produto ou um saldo entre milhares de linhas.
 
 ### Revisão de erros
-O botão **Revisar ocorrências…** do Diagnóstico abre um **painel de resumo**: uma linha por
+O botão **Revisar ocorrências…** do Diagnóstico abre um **painel de resumo**,
+que mostra também os casos marcados como *Está certo*: uma linha por
 verificação, com quantos erros ela achou e o **atalho para a função que
 corrige**. Verificação sem correção automática traz *Ver ocorrências*, que
 abre a lista item a item para corrigir na grade.
@@ -1008,7 +1009,7 @@ colado de outro programa) **não é trocado por outro em silêncio**: a gravaç�
 
 Ao abrir um SPED, o programa passa o arquivo pelas camadas de verificação do
 PVA e resume o resultado na faixa da tela das ferramentas: quantos erros o PVA
-recusa, quantos avisos e os três achados principais. *Ver diagnóstico* mostra
+recusa, quantos casos há a conferir e os três achados principais. *Ver diagnóstico* mostra
 os problemas **agrupados pelo módulo que os corrige** — cada linha tem o botão
 que abre a função certa — e separados em dois níveis:
 
@@ -1030,10 +1031,13 @@ pode estar certa: não impede a validação.
 Abaixo, o detalhe por registro e campo, com o nível de cada linha. Duplo-clique
 leva ao registro; quando há vários casos, ou o caso é a conferir, abre a lista
 deles. Nela, escolha uma ou mais linhas e use **Está certo**: os casos a
-conferir saem do Diagnóstico, junto dos iguais a eles (o mesmo produto com o
-mesmo CST, CFOP e alíquota, ou a mesma nota). A resposta fica no cadastro da
-empresa. No Quick Support, ou com a empresa ainda fora do cadastro, vale
-enquanto o arquivo estiver aberto. **Mostrar de novo**, embaixo no
+conferir saem do Diagnóstico, junto dos iguais a eles. Em tributação, iguais
+são os do mesmo produto com o mesmo CST, CFOP e alíquota, em qualquer nota e
+mês. Em diferença de valor (o declarado contra o calculado), a resposta vale só
+para aquele valor, naquela nota e item ou naquele registro e período. A
+resposta fica no cadastro da empresa. No Quick Support, vale enquanto o arquivo
+estiver aberto; com a empresa ainda fora do cadastro também, e cadastrá-la com
+o arquivo aberto guarda as respostas. **Mostrar de novo**, embaixo no
 Diagnóstico, desfaz as respostas da empresa. Erro não se aceita. Se o
 arquivo estiver limpo, a faixa diz que as verificações automáticas não acharam
 nada; se a conferência não rodou inteira (sem a base de referência, ou com o

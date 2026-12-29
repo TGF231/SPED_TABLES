@@ -347,9 +347,15 @@ class TestChaveDeAceite(unittest.TestCase):
         chave = "x|nota|31260811444777000161550010000001231000001238"
         doc = _doc(m)
         self.assertEqual(self._chave(doc, "C100"), chave)
-        self.assertEqual(self._chave(doc, "C190"), chave)     # o filho dela
+        # o filho leva também o que o distingue dos irmãos
+        self.assertEqual(self._chave(doc, "C190"),
+                         chave + "|C190|000|1102|18")
         m.alterar("C100", CHV_NFE="")
-        self.assertEqual(self._chave(_doc(m), "C190"), "x|nota|55|1|123|F1")
+        doc = _doc(m)
+        self.assertEqual(self._chave(doc, "C100"),
+                         "x|nota|1|55|1||123|F1")
+        self.assertTrue(self._chave(doc, "C190").startswith(
+            "x|nota|1|55|1||123|F1|C190|"))
 
     def test_fora_de_nota_pela_chave_do_leiaute(self):
         doc = _doc(icms_basico())
@@ -370,6 +376,140 @@ class TestChaveDeAceite(unittest.TestCase):
         anterior = referencias.definir(None)
         self.addCleanup(referencias.definir, anterior)
         self.assertIn("PRODUTO P1", self._chave(_doc(icms_basico()), "0200"))
+
+    def test_item_do_bloco_a_tambem_e_produto(self):
+        m = contrib_basico(bloco_m=False)
+        m.reg("A100", IND_OPER="1", IND_EMIT="0", COD_PART="F1",
+              COD_SIT="00", NUM_DOC="9")
+        m.reg("A170", NUM_ITEM="1", COD_ITEM="S1", CST_PIS="01",
+              ALIQ_PIS="1,65", CST_COFINS="01", ALIQ_COFINS="7,6")
+        self.assertEqual(self._chave(_doc(m), "A170"),
+                         "x|item|S1|01||1,65/7,6")
+
+    def test_filho_fora_de_nota_leva_a_chave_dos_pais(self):
+        """O C181 não diz o produto: quem diz é o C180."""
+        doc = _doc(_com_c180())
+        p1, p2 = (self._chave(doc, "C181", n) for n in (0, 1))
+        self.assertNotEqual(p1, p2)
+        self.assertIn("|C180|55|P1|", p1)
+        self.assertTrue(p1.endswith("|C181|01|5102|1,65||"), p1)
+
+    def test_valor_leva_a_nota_o_item_e_os_numeros(self):
+        def chave(m, reg="C170", *valores):
+            doc = _doc(m)
+            return regras_base.chave_de_valor(doc, "x", _item(doc, 0, reg),
+                                              *valores)
+        m = icms_basico()
+        nota = "31260811444777000161550010000001231000001238"
+        self.assertEqual(chave(m, "C170", "VL_ICMS", 3, 4.5),
+                         "x|valor|nota|%s|C170|1|P1|VL_ICMS|3,00|4,50" % nota)
+        # fora de nota, o período no lugar dela
+        m = contrib_basico()
+        antes = chave(m, "M210", "VL_BC_CONT", 1, 2)
+        self.assertTrue(antes.startswith("x|valor|01082026|31082026|M200|"),
+                        antes)
+        self.assertTrue(antes.endswith("|VL_BC_CONT|1,00|2,00"), antes)
+        m.alterar("0000", DT_INI="01092026", DT_FIN="30092026")
+        self.assertNotEqual(chave(m, "M210", "VL_BC_CONT", 1, 2), antes)
+
+    def test_nota_sem_chave_de_outro_emitente_e_outra_nota(self):
+        m = icms_basico().alterar("C100", CHV_NFE="")
+        antes = self._chave(_doc(m), "C100")
+        m.alterar("C100", IND_EMIT="0")
+        self.assertNotEqual(self._chave(_doc(m), "C100"), antes)
+
+
+def _com_c180(vl_p1="5,00", vl_p2="900,00"):
+    """Dois produtos consolidados na mesma tributação, com o PIS errado."""
+    m = contrib_basico(bloco_m=False)
+    for item, vl in (("P1", vl_p1), ("P2", vl_p2)):
+        m.reg("C180", COD_MOD="55", DT_DOC_INI="01082026",
+              DT_DOC_FIN="31082026", COD_ITEM=item, COD_NCM="21069090",
+              VL_TOT_ITEM="100,00")
+        m.reg("C181", CST_PIS="01", CFOP="5102", VL_ITEM="100,00",
+              VL_BC_PIS="100,00", ALIQ_PIS="1,65", VL_PIS=vl)
+    return m
+
+
+def _com_receita_sem_conferencia():
+    """M210/M610 divergentes numa apuração que só se confere em parte."""
+    m = contrib_basico()
+    m.reg("F500", VL_REC_CAIXA="10,00", CST_PIS="01", VL_BC_PIS="10,00",
+          ALIQ_PIS="1,65", VL_PIS="0,17", CST_COFINS="01",
+          VL_BC_COFINS="10,00", ALIQ_COFINS="7,6", VL_COFINS="0,76")
+    return m.alterar("M210", VL_REC_BRT="777,00", VL_BC_CONT="777,00")
+
+
+class TestAceiteDeValor(unittest.TestCase):
+    """Regra de valor: a resposta vale para aquele número, naquele lugar."""
+
+    def _casos(self, m, tipo, aceitos=()):
+        achados, info = diagnostico.verificar(
+            _doc(m), Empresa(cnpj=CNPJ_TESTE, aceitos=list(aceitos)))
+        return [p for a in achados if a.tipo == tipo and
+                a.gravidade == "aviso"
+                for p in diagnostico.ocorrencias_do_achado(a)]
+
+    def test_pis_do_consolidado_de_um_produto_nao_cala_o_do_outro(self):
+        tipo = "guia_valor_contribuicao"
+        p1, p2 = self._casos(_com_c180(), tipo)
+        (fica,) = self._casos(_com_c180(), tipo, [p1.chave])
+        self.assertEqual(fica.descricao, p2.descricao)
+
+    def test_pis_do_item_vale_para_a_nota_e_o_valor(self):
+        tipo = "guia_valor_contribuicao"
+        m = contrib_basico(bloco_m=False).alterar("C170", VL_PIS="3,00")
+        (antes, *_r) = self._casos(m, tipo)
+        aceitos = [p.chave for p in self._casos(m, tipo)]
+        self.assertEqual(self._casos(m, tipo, aceitos), [])
+        self.assertIn("|VL_PIS|3,00|", antes.chave)
+        m.alterar("C170", VL_PIS="9000,00")
+        self.assertTrue(self._casos(m, tipo, aceitos))
+
+    def test_receita_bruta_e_base_se_aceitam_uma_a_uma(self):
+        m = _com_receita_sem_conferencia()
+        casos = self._casos(m, "apuracao_m")
+        self.assertEqual(len({p.chave for p in casos}), len(casos))
+        receita = next(p for p in casos if "VL_REC_BRT" in p.descricao)
+        ficam = self._casos(m, "apuracao_m", [receita.chave])
+        self.assertCountEqual([p.descricao for p in ficam],
+                              [p.descricao for p in casos
+                               if p is not receita])
+
+    def test_apuracao_de_um_mes_nao_cala_a_do_outro(self):
+        m = _com_receita_sem_conferencia()
+        aceitos = [p.chave for p in self._casos(m, "apuracao_m")]
+        self.assertEqual(self._casos(m, "apuracao_m", aceitos), [])
+        m.alterar("M210", VL_REC_BRT="888,00")
+        self.assertTrue(self._casos(m, "apuracao_m", aceitos))
+        m.alterar("M210", VL_REC_BRT="777,00").alterar(
+            "0000", DT_INI="01092026", DT_FIN="30092026")
+        self.assertTrue(self._casos(m, "apuracao_m", aceitos))
+
+    def test_receita_isenta_vale_no_periodo_e_no_valor(self):
+        def arquivo(valor, mes="08"):
+            m = _com_receita_sem_conferencia()
+            m.reg("M400", CST_PIS="06", VL_TOT_REC=valor, COD_CTA="1")
+            return m.alterar("0000", DT_INI="01%s2026" % mes,
+                             DT_FIN="30%s2026" % mes)
+        aceitos = [p.chave for p in self._casos(arquivo("50,00"), "m400")]
+        self.assertTrue(aceitos)
+        self.assertEqual(self._casos(arquivo("50,00"), "m400", aceitos), [])
+        for outro in (arquivo("60,00"), arquivo("50,00", "09")):
+            self.assertTrue(self._casos(outro, "m400", aceitos))
+
+    def test_o_mesmo_registro_acusado_duas_vezes_guarda_as_duas(self):
+        def acusar(doc, regra):
+            r = _item(doc)
+            return [regra.problema(r, "um", valores=("VL_ITEM", 1, 2)),
+                    regra.problema(r, "dois", valores=("VL_BC_ICMS", 3, 4))]
+        _com_regras(self, regras_base.Regra(
+            "t_dupla", ("ICMS",), "", "regra t_dupla", acusar,
+            gravidade="aviso"))
+        um, dois = self._casos(icms_basico(), "guia_t_dupla")
+        self.assertNotEqual(um.chave, dois.chave)
+        self.assertEqual([p.descricao for p in self._casos(
+            icms_basico(), "guia_t_dupla", [um.chave])], ["dois"])
 
 
 class TestMedirRegras(unittest.TestCase):

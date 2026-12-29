@@ -622,7 +622,7 @@ def _valor_contribuicao(doc, regra):
               for reg in regs}
     out = []
     for r in _de(doc, *regs):
-        difs = []
+        difs, valores = [], []
         for nome, (i_vl, i_bc, i_aliq, i_qt, i_aliq_q) in grupos[r.reg]:
             texto = (r.valor(i_vl) or "").strip()
             if not texto:
@@ -633,8 +633,9 @@ def _valor_contribuicao(doc, regra):
             if _difere(vl, calc, TOLERANCIA_PIS_COFINS):
                 difs.append("%s %s (calculado %s)" % (
                     nome, _fmt_val(vl), _fmt_val(calc)))
+                valores += (nome, vl, calc)
         if difs:
-            out.append(regra.problema(r, "; ".join(difs)))
+            out.append(regra.problema(r, "; ".join(difs), valores=valores))
     return out
 
 

@@ -76,7 +76,7 @@ class TestAssistente(unittest.TestCase):
         por_id, _e = _etapas(achados)
         diag = por_id["conferencia"].tarefas[0]
         self.assertEqual(diag.quantidade, 2)
-        self.assertIn("2 problemas e 130 avisos", diag.detalhe)
+        self.assertIn("2 problemas e 130 casos a conferir", diag.detalhe)
 
     def test_grupo_com_erro_continua_cobrado(self):
         por_id, _e = _etapas([

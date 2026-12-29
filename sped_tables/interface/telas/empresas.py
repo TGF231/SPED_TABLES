@@ -16,7 +16,8 @@ from sped_tables.infra import arquivos as arq_mod
 from sped_tables.interface import tema
 from sped_tables.interface.cabecalho_tela import VOLTAR, VOLTAR_AS_FERRAMENTAS
 from sped_tables.interface.comum import ajustes
-from sped_tables.interface.comum import informar, rolavel
+from sped_tables.interface.comum import (informar, respostas_da_sessao,
+                                         rolavel)
 from sped_tables.interface.aviso_embutido import Caixa
 
 
@@ -203,6 +204,7 @@ class PainelEmpresas(QWidget):
             return
         self.mapa[cnpj] = e
         cadastro.manter_respostas(self.mapa)
+        respostas_da_sessao(self, self.mapa)
         try:
             cadastro.salvar_empresas(self.mapa)
         except Exception as exc:  # noqa: BLE001

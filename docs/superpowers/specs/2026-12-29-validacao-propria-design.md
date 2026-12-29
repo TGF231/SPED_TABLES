@@ -151,6 +151,16 @@ para aquela regra com o mesmo produto, CST, CFOP e alíquota (ou a mesma nota,
 quando não há produto), e fica no cadastro da empresa. No Quick Support, que não
 guarda empresas, vale enquanto o arquivo estiver aberto. **(decisão minha)**
 
+**Alterado na revisão da tarefa 2 (R9), e prevalece sobre o parágrafo acima.**
+*Está certo* vale para o caso que a pessoa viu e para os que são iguais naquilo
+que a regra acusa:
+
+- regra de tributação (CST, CFOP, alíquota): produto e tributação, como acima;
+- regra de valor (declarado × calculado): a chave leva também a nota e o item,
+  ou o registro com o período, e os valores; nunca vale para outro valor.
+
+Registro filho leva a chave dos pais. Vale para todas as regras desta etapa.
+
 ### 6.2 Corrigir o que é seguro
 
 Uma prévia única lista o que será mudado, por grupo, com caixa para desmarcar.

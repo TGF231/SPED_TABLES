@@ -2044,6 +2044,39 @@ class TestJanela(unittest.TestCase):
                 self.assertEqual(len(cadastro.carregar_empresas()[
                     CNPJ_TESTE].aceitos), 3)
 
+    def test_cadastrar_a_empresa_guarda_as_respostas_da_sessao(self):
+        """Sem precisar de outro *Está certo* depois do cadastro."""
+        from sped_tables.dominio.empresas import Empresa
+        from sped_tables.infra import cadastro
+        from sped_tables.interface.controladores import gerais
+        from sped_tables.interface.dialogos import cadastro as tela
+        from sped_tables.interface.dialogos import cadastro_rapido as rapido
+
+        def pelo_formulario(j):
+            j.configurar_empresa()
+            with mock.patch.object(tela, "informar"):
+                j._dlg_empresa._gravar()
+
+        def pelo_rapido(j):
+            dlg = rapido.DialogoCadastroRapido(j, doc=j.doc)
+            dlg.empresa = Empresa(cnpj=CNPJ_TESTE, nome="TESTE")
+            dlg.form.mostrar(dlg.empresa)
+            dlg.gravar()
+            if j.modo.id == "companion":
+                cadastro.definir_empresa_unica(dlg.empresa)
+        for modo, gravar in (("full", pelo_formulario),
+                             ("full", pelo_rapido),
+                             ("companion", pelo_rapido)):
+            with self.subTest(modo=modo, por=gravar.__name__), \
+                    self._diagnosticado(modo, cadastrada=False) as (j, _p), \
+                    mock.patch.object(gerais, "informar"):
+                self._lista_do_genero(j).b_certo.click()
+                self.assertEqual(cadastro.carregar_empresas(), {})
+                gravar(j)
+                self.assertEqual(
+                    cadastro.carregar_empresas()[CNPJ_TESTE].aceitos,
+                    ["cod_gen|reg|0200|P1"])
+
     def test_esta_certo_em_arquivo_sem_cnpj(self):
         from sped_tables.interface.controladores import gerais
         m = icms_basico().alterar("0000", CNPJ="")
@@ -2443,7 +2476,8 @@ class TestPainelAvisos(unittest.TestCase):
         _app()
         from sped_tables.dominio import assistente as ass
         from sped_tables.interface.telas.assistente import PainelAssistente
-        aviso = ass.Tarefa("gen", "Preencher (COD_GEN)", "130 avisos",
+        aviso = ass.Tarefa("gen", "Preencher (COD_GEN)",
+                           "130 casos a conferir",
                            ass.OPCIONAL, "gen", "Corrigir…", 130,
                            ass.GRUPO_AVISOS)
         erro = ass.Tarefa("campos", "Corrigir campos", "2 problemas",
@@ -2453,7 +2487,7 @@ class TestPainelAvisos(unittest.TestCase):
                                   lambda _a: None, lambda *_a: None)
         painel.atualizar()
         self.assertEqual(painel.cartoes["pendentes"][0].text(), "1")
-        self.assertIn("Avisos (opcional)", painel.b_avisos.text())
+        self.assertIn("Conferir (opcional)", painel.b_avisos.text())
         self.assertIn("1", painel.b_avisos.text())
         self.assertTrue(painel.cx_avisos.isHidden())
         painel.b_avisos.click()

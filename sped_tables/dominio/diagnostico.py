@@ -202,10 +202,10 @@ def _so_identificacao(doc, r):
 
 class Achado:
     __slots__ = ("tipo", "reg", "campo", "detalhe", "quantidade", "uid",
-                 "gravidade", "ocorrencias", "chaves")
+                 "gravidade", "ocorrencias", "chaves", "chaves_dos_casos")
 
     def __init__(self, tipo, reg, campo, detalhe, quantidade=1, uid=None,
-                 gravidade="erro", ocorrencias=(), chaves=None):
+                 gravidade="erro", ocorrencias=(), chaves=()):
         self.tipo = tipo
         self.reg = reg
         self.campo = campo
@@ -217,8 +217,15 @@ class Achado:
         # verificação as conhece uma a uma: é o que a lista do assistente
         # mostra para corrigir ali mesmo
         self.ocorrencias = list(ocorrencias)
-        # `{uid: chave}` do *Está certo* — só no aviso: erro não se aceita
-        self.chaves = dict(chaves or {})
+        # a chave do *Está certo* de cada ocorrência, na ordem delas — só no
+        # aviso: erro não se aceita
+        self.chaves_dos_casos = list(chaves)
+        # `{uid: chave}`, para quem procura pelo registro: do acusado mais
+        # de uma vez, a primeira
+        self.chaves = {}
+        for (caso_uid, *_r), chave in zip(self.ocorrencias, chaves):
+            if chave:
+                self.chaves.setdefault(caso_uid, chave)
 
 
 class _Aceites:
@@ -237,25 +244,30 @@ class _Aceites:
         if self._por_uid is None:
             self._por_uid = {r.uid: r for r in self.doc.registros}
         r = self._por_uid.get(p.uid)
-        return regras_base.chave_de_aceite(self.doc, regra_id, r) \
-            if r is not None else ""
+        if r is None:
+            return ""
+        valores = getattr(p, "valores", ())
+        if valores:
+            return regras_base.chave_de_valor(self.doc, regra_id, r,
+                                              *valores)
+        return regras_base.chave_de_aceite(self.doc, regra_id, r)
 
     def separar(self, regra_id, problemas, gravidade=None):
-        """`[(gravidade, problemas, {uid: chave})]`, os erros primeiro e
-        nenhum grupo vazio. `gravidade`, quando dada, vale para todos."""
+        """`[(gravidade, problemas, chaves)]`, uma chave por problema do
+        aviso e nenhuma no erro; os erros primeiro e nenhum grupo vazio.
+        `gravidade`, quando dada, vale para todos."""
         niveis = {"erro": [], "aviso": []}
         for p in problemas:
             niveis[gravidade or getattr(p, "gravidade", "erro")].append(p)
-        chaves, ficam = {}, []
+        chaves, ficam = [], []
         for p in niveis["aviso"]:
             chave = self._chave(regra_id, p)
             if chave and chave in self.aceitos:
                 self.omitidos += 1
                 continue
             ficam.append(p)
-            if chave:
-                chaves[p.uid] = chave
-        return [g for g in (("erro", niveis["erro"], {}),
+            chaves.append(chave)
+        return [g for g in (("erro", niveis["erro"], []),
                             ("aviso", ficam, chaves)) if g[1]]
 
 
@@ -725,8 +737,9 @@ def ocorrencias_do_achado(a):
     tiver."""
     casos = a.ocorrencias or [
         (a.uid, a.reg, "%s (%d)" % (a.detalhe, a.quantidade))]
-    return [Problema(uid, reg, reg[:1], a.detalhe, desc, a.gravidade,
-                     a.chaves.get(uid, "")) for uid, reg, desc in casos]
+    chaves = a.chaves_dos_casos or [""] * len(casos)
+    return [Problema(uid, reg, reg[:1], a.detalhe, desc, a.gravidade, chave)
+            for (uid, reg, desc), chave in zip(casos, chaves)]
 
 
 def ocorrencias_do_modulo(achados, modulo):

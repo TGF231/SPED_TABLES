@@ -10,10 +10,12 @@
   primeiro, e o detalhe diz o nível de cada linha.
 - **Está certo.** Duplo-clique numa linha do detalhe com vários casos, ou a
   conferir, abre a lista deles, que agora aceita várias linhas. *Está certo*
-  tira os casos a conferir da seleção e os iguais a eles: o mesmo produto com
-  o mesmo CST, CFOP e alíquota, ou a mesma nota. A resposta fica no cadastro da
-  empresa; no Quick Support, ou com a empresa fora do cadastro, vale enquanto o
-  arquivo estiver aberto. *Mostrar de novo*, no Diagnóstico, desfaz. Erro não
+  tira os casos a conferir da seleção e os iguais a eles: em tributação, o
+  mesmo produto com o mesmo CST, CFOP e alíquota; em diferença de valor, só
+  aquele valor, na mesma nota e item ou no mesmo registro e período. A resposta
+  fica no cadastro da empresa; no Quick Support vale enquanto o arquivo estiver
+  aberto, e com a empresa fora do cadastro, até ela ser cadastrada, quando fica
+  guardada. *Mostrar de novo*, no Diagnóstico, desfaz. Erro não
   se aceita, e o envio ao PVA não muda.
 
 ### Alterado
@@ -21,6 +23,9 @@
 - Verificação que acusa erros e avisos no mesmo arquivo (M400/M800 sem receita
   nos documentos) aparece em duas linhas, uma por nível. Antes o nível do
   primeiro caso valia para todos.
+- A faixa da tela das ferramentas e o assistente dizem *a conferir* onde
+  diziam *avisos*, com o mesmo nome do Diagnóstico.
+- *Revisar ocorrências…* diz que mostra também os casos marcados como certos.
 
 ## [1.1.0-dev.64] — 2026-12-29
 

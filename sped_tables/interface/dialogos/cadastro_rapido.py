@@ -22,7 +22,8 @@ from sped_tables.dominio import xml_fiscal as xf
 from sped_tables.infra import cadastro, consulta_cnpj
 from sped_tables.interface import tema_tokens as megui
 from sped_tables.interface.comum import (definir_papel, em_segundo_plano,
-                                         informar, rolavel)
+                                         informar, respostas_da_sessao,
+                                         rolavel)
 from sped_tables.interface.formulario_empresa import FormularioEmpresa
 from sped_tables.infra.paralelo import Cancelado
 from sped_tables.interface.aviso_embutido import Caixa
@@ -210,6 +211,7 @@ class DialogoCadastroRapido(QDialog):
         mapa = cadastro.carregar_empresas()
         mapa[e.cnpj] = e
         cadastro.manter_respostas(mapa)
+        respostas_da_sessao(self, mapa)
         try:
             cadastro.salvar_empresas(mapa)
         except Exception as exc:                            # noqa: BLE001

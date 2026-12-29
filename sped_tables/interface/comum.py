@@ -75,6 +75,15 @@ def arquivo_alterado(widget):
         jan._montar_abas()
 
 
+def respostas_da_sessao(widget, mapa):
+    """Antes de gravar as empresas de `mapa`: a que não estava no cadastro
+    leva os *Está certo* dados neste arquivo, que só a sessão guardava.
+    Sempre depois de `cadastro.manter_respostas`."""
+    jan = janela_de(widget)
+    if jan is not None:
+        jan.juntar_respostas_da_sessao(mapa)
+
+
 def calcular(parent, titulo, funcao, *args, **kwargs):
     """Roda um cálculo que grava no arquivo. Devolve `(True, resultado)`,
     ou `(False, None)` quando ele recusou por campo numérico inválido — e

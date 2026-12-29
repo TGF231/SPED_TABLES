@@ -17,7 +17,8 @@ from sped_tables.dominio import referencias
 from sped_tables.dominio import rotinas
 from sped_tables.interface import tema
 from sped_tables.interface.comum import (arquivo_alterado, calcular,
-                                         definir_papel, informar, janela_de)
+                                         definir_papel, informar, janela_de,
+                                         respostas_da_sessao)
 from sped_tables.interface.aviso_embutido import Caixa
 
 
@@ -441,6 +442,7 @@ class DialogoEmpresa(QDialog):
             return
         self.mapa[e.cnpj] = e
         cadastro.manter_respostas(self.mapa)
+        respostas_da_sessao(self, self.mapa)
         try:
             caminho = cadastro.salvar_empresas(self.mapa)
         except Exception as exc:  # noqa: BLE001
