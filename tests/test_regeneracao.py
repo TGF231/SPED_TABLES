@@ -9,7 +9,8 @@ from unittest import mock
 
 from sped_tables.dominio import regeneracao
 from sped_tables.dominio import xml_fiscal as xf
-from sped_tables.dominio.sped_model import SobraDepoisDoFim, SpedDocument
+from sped_tables.dominio.sped_model import (EntradaInvalida, SobraDepoisDoFim,
+                                            SpedDocument)
 from tests.fabrica import (PastaTemporaria, contrib_basico, icms_basico,
                            nfe_xml)
 
@@ -137,6 +138,23 @@ class TestRegenerarIcms(unittest.TestCase):
                               str(ctx.exception))
                 self.assertEqual(doc.depois_do_9999, 2)
                 self.assertEqual(doc.gerar_texto(sobra_no_fim=True), antes)
+
+    def test_sem_bloco_c_recusa_antes_do_cadastro(self):
+        """Sem C100, C010 nem C001 não há onde pôr a nota nova. O cadastro
+        dela era copiado antes da recusa, e o arquivo ficava pela metade."""
+        plano = regeneracao.planejar(self.doc, _lote(
+            nfe_xml(), nfe_xml(nnf="124", chave=CHAVE_2,
+                               itens=[{"cProd": "P9"}])))
+        plano.substituir = []
+        self.assertEqual((len(plano.incluir), len(plano.cadastro)), (1, 1))
+        doc = SpedDocument.de_texto("".join(
+            l for l in icms_basico().texto().splitlines(True)
+            if not l.startswith("|C")))
+        antes = doc.gerar_texto()
+        with self.assertRaises(EntradaInvalida) as ctx:
+            regeneracao.aplicar(doc, plano)
+        self.assertIn("bloco C", str(ctx.exception))
+        self.assertEqual(doc.gerar_texto(), antes)
 
 
 class TestRegenerarContrib(unittest.TestCase):

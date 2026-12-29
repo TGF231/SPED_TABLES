@@ -251,6 +251,28 @@ class TestBebidasFrias(unittest.TestCase):
         finally:
             referencias.definir(antes)
 
+    def test_com_sobra_depois_do_9999_recusa(self):
+        """Somar e remover M410 com registros soltos misturaria a sobra com
+        a apuração; a recusa vem antes de qualquer alteração."""
+        from sped_tables.dominio import referencias
+        from sped_tables.dominio.sped_model import (SobraDepoisDoFim,
+                                                    SpedDocument)
+        doc, fonte = self._doc_e_fonte()
+        antes = referencias.definir(fonte)
+        try:
+            doc = SpedDocument.de_texto(
+                doc.gerar_texto() + "|M410|423|5,00|||\r\n")
+            self.assertEqual(doc.depois_do_9999, 1)
+            e = empresas.Empresa(cnpj=CNPJ_TESTE, atividade="comercio")
+            oc, _erro = rotinas.executar(doc, e, _rotina("nat_rec"))
+            self.assertTrue(oc)
+            texto = doc.gerar_texto(sobra_no_fim=True)
+            with self.assertRaises(SobraDepoisDoFim):
+                _rotina("nat_rec").corrigir(doc, e, oc)
+            self.assertEqual(doc.gerar_texto(sobra_no_fim=True), texto)
+        finally:
+            referencias.definir(antes)
+
     def test_industria_so_aponta(self):
         from sped_tables.dominio import referencias
         doc, fonte = self._doc_e_fonte()

@@ -24,6 +24,11 @@
   mexem em nada. Salvar também recusa: gravado, esse arquivo pareceria
   inteiro ao reabrir. Dá para fechá-lo sem salvar, e apagar esses registros
   na grade libera tudo na mesma hora.
+- **Refazer as compras pelos XMLs num arquivo sem o bloco C** copiava os
+  cadastros novos e só então parava, com o arquivo pela metade. Agora diz o
+  motivo antes de mexer.
+- **Natureza da receita (M410/M810)** também recusa a correção quando há
+  registros depois do encerramento.
 
 ### Adicionado
 

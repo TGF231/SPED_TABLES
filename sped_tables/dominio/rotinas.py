@@ -659,7 +659,9 @@ def verificar_nat_rec(doc, empresa):
 
 def corrigir_nat_rec(doc, empresa, ocorrencias):
     """Troca a natureza e soma na linha que já tenha a nova natureza sob o
-    mesmo M400/M800 — duas linhas de mesma natureza o PVA recusa."""
+    mesmo M400/M800 — duas linhas de mesma natureza o PVA recusa. Com
+    registros depois do 9999, recusa antes de mexer em qualquer coisa."""
+    doc._exigir_sem_sobra()
     por_uid = {r.uid: r for r in doc.registros}
     n = 0
     for o in ocorrencias:

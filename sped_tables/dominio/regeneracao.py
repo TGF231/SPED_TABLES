@@ -29,7 +29,8 @@ from sped_tables.dominio import geracao
 from sped_tables.dominio import memoria_itens as mi
 from sped_tables.dominio.empresas import dados_do_arquivo
 from sped_tables.dominio.sped_layouts import campos as campos_do_leiaute
-from sped_tables.dominio.sped_model import RE_NUM_SPED, _to_num
+from sped_tables.dominio.sped_model import (RE_NUM_SPED, EntradaInvalida,
+                                            _to_num)
 
 # cadastro que o documento gerado pode trazer de novo, pela chave de cada um
 CADASTRO = {"0150": "COD_PART", "0190": "UNID", "0200": "COD_ITEM",
@@ -228,6 +229,11 @@ def aplicar(doc, plano):
     if plano.vazio:
         return {"substituidos": 0, "incluidos": 0, "cadastro": 0}
     doc._exigir_sem_sobra(recusa=RECUSA)
+    if plano.incluir and _ultimo_c100(doc) is None \
+            and _abertura_das_notas(doc) is None:
+        # antes do lote: o cadastro já copiado ficaria no arquivo
+        raise EntradaInvalida("%s. O arquivo não tem o bloco C aberto."
+                              % RECUSA)
     with doc.lote():
         r0001 = next((r for r in doc.registros if r.reg == "0001"), None)
         for g in plano.cadastro:
@@ -248,17 +254,26 @@ def aplicar(doc, plano):
             "incluidos": len(plano.incluir), "cadastro": len(plano.cadastro)}
 
 
+def _ultimo_c100(doc):
+    return max((r for r in doc.registros if r.reg == "C100"),
+               key=lambda x: x.ordem, default=None)
+
+
+def _abertura_das_notas(doc):
+    """O C010 (Contribuições) ou o C001 que recebe a primeira nota, ou None
+    sem bloco C."""
+    return next((r for r in doc.registros if r.reg == "C010"), None) or \
+        next((r for r in doc.registros if r.reg == "C001"), None)
+
+
 def _onde_incluir(doc):
     """Documento novo entra depois do último C100 — dentro do C010 no EFD
-    Contribuições, do C001 no ICMS/IPI."""
-    c100 = [r for r in doc.registros if r.reg == "C100"]
-    if c100:
-        ultimo = max(c100, key=lambda x: x.ordem)
+    Contribuições, do C001 no ICMS/IPI. Quem chama já conferiu que há onde
+    (`aplicar`)."""
+    ultimo = _ultimo_c100(doc)
+    if ultimo is not None:
         return ultimo.pai, ultimo
-    pai = next((r for r in doc.registros if r.reg == "C010"), None) or \
-        next((r for r in doc.registros if r.reg == "C001"), None)
-    if pai is None:
-        raise ValueError("O arquivo não tem o bloco C aberto.")
+    pai = _abertura_das_notas(doc)
     i = doc._ix(pai.reg, "IND_MOV")
     if pai.reg == "C001" and i is not None:
         pai.set_valor(i, "0")
