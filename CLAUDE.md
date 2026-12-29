@@ -917,7 +917,11 @@ do registro acusado mais de uma vez), guardada em `Empresa.aceitos`.
 - **declarado × calculado: passe `valores=(campo, declarado, calculado)`** em
   `Regra.problema` (ou no `Problema`); a chave vira a `chave_de_valor`, com a
   nota e o item, ou o período e o registro, mais os números. Sem isso, aceitar
-  R$ 1 num mês cala R$ 9.000 no outro.
+  R$ 1 num mês cala R$ 9.000 no outro. Alíquota e quantidade vão em texto já
+  formatado (número sai com duas casas).
+
+A chave também não muda sem o caso mudar: a conta contábil fica de fora, a
+alíquota é normalizada, e o pai sem chave no leiaute (M200) entra só com o REG.
 
 O formato está gravado no cadastro das pessoas: mudá-lo desfaz as respostas.
 `verificar(doc, empresa)` omite os aceitos e os conta em `info["aceitos"]`;

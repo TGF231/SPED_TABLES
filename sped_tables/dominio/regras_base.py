@@ -123,9 +123,8 @@ def _tributacao(doc, item):
     seguida da COFINS quando ela é outra."""
     tributos = ("PIS", "COFINS") if doc.layout == "CONTRIB" else ("ICMS",)
     csts = [_texto(doc, item, "CST_" + t) for t in tributos]
-    # `18` e `18,00` são a mesma alíquota; vazia não é zero
-    aliqs = [v and _fmt_aliq(_to_num(v)) for v in
-             (_texto(doc, item, "ALIQ_" + t) for t in tributos)]
+    aliqs = [_valor_na_chave(n, _texto(doc, item, n))
+             for n in ("ALIQ_" + t for t in tributos)]
     return tuple("/".join(dict.fromkeys(v)) for v in (csts, aliqs))
 
 
@@ -157,21 +156,45 @@ def _identidade_da_nota(doc, nota):
         "IND_EMIT", "COD_MOD", "SER", "SUB", "NUM_DOC", "COD_PART")]
 
 
-def _identidade(doc, r):
+def _chaves_do_leiaute(doc):
+    """`{REG: chave}` da versão do arquivo ou, se a base não a tem, da mais
+    nova que ela tem: a virada do leiaute não desfaz as respostas."""
+    fonte = referencias.atual()
+    estrutura, _info = fonte.estrutura(doc.layout,
+                                       referencias.versao_do_leiaute(doc))
+    if not estrutura:
+        estrutura, _info = fonte.estrutura(doc.layout)
+    return estrutura or {}
+
+
+def _valor_na_chave(nome, valor):
+    """`1,65` e `1,6500` são a mesma alíquota; vazia não é zero."""
+    valor = valor.strip()
+    return _fmt_aliq(_to_num(valor)) \
+        if valor and nome.startswith("ALIQ_") else valor
+
+
+def _identidade(doc, r, pai=False):
     """O registro e o que o distingue dos irmãos: a chave do leiaute (no
-    item, também o produto). O que não tem chave (o E110) vai pelo conteúdo
-    inteiro: com uma chave que não muda, a resposta de um mês calaria os
-    outros."""
-    estrutura, _info = referencias.atual().estrutura(
-        doc.layout, referencias.versao_do_leiaute(doc))
-    nomes = [n.strip() for n in (((estrutura or {}).get(r.reg) or {})
-                                 .get("chave") or "").split(",")]
+    item, também o produto), sem a conta contábil, que se preenche depois.
+
+    O que não tem chave (o E110) vai pelo conteúdo: com uma chave que não
+    muda, a resposta de um mês calaria os outros. Como `pai` (o M200 do
+    M210), só com o REG: um total que muda nele não muda o caso do filho.
+    Nota sem número e registro que a base não conhece vão pelo conteúdo
+    também como pai — ali falta saber o que os distingue."""
+    do_leiaute = _chaves_do_leiaute(doc).get(r.reg)
+    nomes = [n.strip() for n in ((do_leiaute or {}).get("chave")
+                                 or "").split(",")]
     if r.reg in ITENS:
         nomes.append("COD_ITEM")
-    valores = [_texto(doc, r, n) for n in nomes if n]
-    if not any(valores) or (_tem(doc, r, "NUM_DOC")
-                            and not _texto(doc, r, "NUM_DOC")):
-        valores = [c.strip() for c in r.campos[1:]]
+    nomes = [n for n in nomes if n and n != "COD_CTA"]
+    valores = [_valor_na_chave(n, _texto(doc, r, n)) for n in nomes]
+    sem_numero = _tem(doc, r, "NUM_DOC") and not _texto(doc, r, "NUM_DOC")
+    if sem_numero or do_leiaute is None or not (any(valores) or pai):
+        valores = [_valor_na_chave(n, c) for n, c in
+                   list(zip(doc.colunas(r.reg, [r]), r.campos))[1:]
+                   if n != "COD_CTA"]
     return [r.reg] + valores
 
 
@@ -180,7 +203,7 @@ def _pais(doc, r, ate=None):
     bloco (ou de `ate`, que não entra)."""
     partes, p = [], r.pai
     while p is not None and p is not ate and p.reg[1:] not in ("000", "001"):
-        partes = _identidade(doc, p) + partes
+        partes = _identidade(doc, p, pai=True) + partes
         p = p.pai
     return partes
 
@@ -217,7 +240,8 @@ def chave_de_valor(doc, regra_id, r, *valores):
     """O que o *Está certo* guarda numa regra que compara o declarado com o
     calculado: só aquele número, naquele lugar — a nota e o item, ou o
     período e o registro. `valores`: o que a regra acusa, nomes de campo e
-    números."""
+    números. Número sai com duas casas; alíquota e quantidade, que têm mais,
+    passe em texto já formatado (`_fmt_aliq`, `_fmt_qtd`)."""
     na_nota, lugar = _lugar(doc, r)
     if na_nota:
         lugar = ["nota"] + lugar

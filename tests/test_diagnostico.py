@@ -392,7 +392,7 @@ class TestChaveDeAceite(unittest.TestCase):
         p1, p2 = (self._chave(doc, "C181", n) for n in (0, 1))
         self.assertNotEqual(p1, p2)
         self.assertIn("|C180|55|P1|", p1)
-        self.assertTrue(p1.endswith("|C181|01|5102|1,65||"), p1)
+        self.assertTrue(p1.endswith("|C181|01|5102|1,65|"), p1)
 
     def test_valor_leva_a_nota_o_item_e_os_numeros(self):
         def chave(m, reg="C170", *valores):
@@ -403,6 +403,9 @@ class TestChaveDeAceite(unittest.TestCase):
         nota = "31260811444777000161550010000001231000001238"
         self.assertEqual(chave(m, "C170", "VL_ICMS", 3, 4.5),
                          "x|valor|nota|%s|C170|1|P1|VL_ICMS|3,00|4,50" % nota)
+        # alíquota e quantidade vão no texto que a regra der
+        self.assertTrue(chave(m, "C170", "ALIQ_ICMS", "1,2345").endswith(
+            "|ALIQ_ICMS|1,2345"))
         # fora de nota, o período no lugar dela
         m = contrib_basico()
         antes = chave(m, "M210", "VL_BC_CONT", 1, 2)
@@ -497,6 +500,46 @@ class TestAceiteDeValor(unittest.TestCase):
         self.assertEqual(self._casos(arquivo("50,00"), "m400", aceitos), [])
         for outro in (arquivo("60,00"), arquivo("50,00", "09")):
             self.assertTrue(self._casos(outro, "m400", aceitos))
+
+    # a pergunta não volta quando o caso é o mesmo
+    def _continua_aceito(self, m, tipo, **mudanca):
+        """`mudanca`: `REG=dict(campo=valor)`, depois do aceite."""
+        aceitos = [p.chave for p in self._casos(m, tipo)]
+        self.assertTrue(aceitos and all(aceitos))
+        for reg, campos in mudanca.items():
+            m.alterar(reg, **campos)
+        self.assertEqual([p.chave for p in self._casos(m, tipo, aceitos)],
+                         [])
+
+    def test_mudar_o_pai_sem_chave_nao_reabre(self):
+        self._continua_aceito(_com_receita_sem_conferencia(), "apuracao_m",
+                              M200=dict(VL_RET_NC="0,50"))
+
+    def test_preencher_a_conta_nao_reabre(self):
+        self._continua_aceito(_com_c180(), "guia_valor_contribuicao",
+                              C181=dict(COD_CTA="3.1"))
+        # nem no registro sem chave, que vale pelo conteúdo
+        m = contrib_basico(bloco_m=False)
+        m.reg("F120", NAT_BC_CRED="09", IDENT_BEM_IMOB="01", CST_PIS="50",
+              VL_BC_PIS="100,00", ALIQ_PIS="1,65", VL_PIS="50,00")
+        self._continua_aceito(m, "guia_valor_contribuicao",
+                              F120=dict(COD_CTA="3.1", ALIQ_PIS="1,6500"))
+
+    def test_escrever_a_aliquota_de_outro_jeito_nao_reabre(self):
+        self._continua_aceito(_com_c180(), "guia_valor_contribuicao",
+                              C181=dict(ALIQ_PIS="1,6500"))
+
+    def test_aliquota_vazia_nao_e_zero(self):
+        def chave(aliq):
+            doc = _doc(_com_c180().alterar("C181", ALIQ_PIS=aliq))
+            return regras_base.chave_de_aceite(doc, "x",
+                                               _item(doc, 0, "C181"))
+        self.assertNotEqual(chave(""), chave("0"))
+        self.assertEqual(chave("0"), chave("0,00"))
+
+    def test_leiaute_fora_da_base_nao_reabre(self):
+        self._continua_aceito(icms_basico(), "cod_gen",
+                              **{"0000": dict(COD_VER="021")})
 
     def test_o_mesmo_registro_acusado_duas_vezes_guarda_as_duas(self):
         def acusar(doc, regra):

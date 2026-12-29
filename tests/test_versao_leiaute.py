@@ -3,8 +3,10 @@
 estrutura do COD_VER dele, nunca "a mais recente"."""
 
 import unittest
+from unittest import mock
 
-from sped_tables.dominio import diagnostico, geracao, referencias, validacao
+from sped_tables.dominio import (diagnostico, geracao, referencias,
+                                 regras_base, validacao)
 from sped_tables.dominio.sped_model import SpedDocument
 from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico
 
@@ -54,7 +56,11 @@ class TestVersaoDoArquivo(unittest.TestCase):
         self.assertIsNone(referencias.versao_do_leiaute(doc))
 
     def test_diagnostico_pede_a_versao_do_arquivo(self):
-        _achados, info = diagnostico.verificar(_doc(icms_basico()))
+        # a chave do *Está certo* é a única que recorre à versão mais nova
+        # (`None`) quando a do arquivo falta: fica de fora desta conta
+        with mock.patch.object(regras_base, "_chaves_do_leiaute",
+                               return_value={}):
+            _achados, info = diagnostico.verificar(_doc(icms_basico()))
         self.assertTrue(self.fonte.pedidas)
         self.assertEqual({v for _l, v in self.fonte.pedidas}, {"020"})
         self.assertEqual(info["fora_da_base"], "020")
