@@ -295,15 +295,24 @@ class DialogoDiagnostico(QDialog):
 
     Roda sozinho ao abrir o arquivo: o valor de saber que faltam 13 mil campos
     está em saber antes de começar a trabalhar, não depois de transmitir.
+
+    Dois níveis, separados por título: **Erros**, o que o arquivo prova que
+    está errado, e **Conferir**, a suspeita que pode estar certa. O caso a
+    conferir abre em `ao_ver(achado)`, a lista onde fica o *Está certo*;
+    `ao_mostrar_aceitos()` desfaz as respostas.
     """
 
-    COLS = ["", "O que corrige", "Problemas", "Onde fica"]
-    DET = ["Registro", "Campo", "Problema", "Quantidade"]
+    COLS = ["", "O que corrige", "Casos", "Onde fica"]
+    DET = ["Nível", "Registro", "Campo", "Problema", "Quantidade"]
+    NIVEIS = {"erro": "Erro", "aviso": "Conferir"}
 
     def __init__(self, achados, info, acoes, ir_callback, parent=None,
-                 ao_revisar=None):
+                 ao_revisar=None, ao_ver=None, ao_mostrar_aceitos=None):
         super().__init__(parent)
         self._grupos = []
+        self._linhas = []            # o grupo de cada linha; None no título
+        self._detalhados = []        # o achado de cada linha do detalhe
+        self.ao_ver = ao_ver
         self.acoes = acoes or {}
         self.ir_callback = ir_callback
         self.setWindowTitle("Diagnóstico")
@@ -327,7 +336,8 @@ class DialogoDiagnostico(QDialog):
         lay.addWidget(QLabel("<b>Correções sugeridas</b>"))
         lay.addWidget(self.resumo, 1)
 
-        lay.addWidget(QLabel("<b>Detalhe</b> — duplo-clique leva ao registro"))
+        lay.addWidget(QLabel("<b>Detalhe</b> — duplo-clique leva ao registro "
+                             "ou, com vários casos, à lista deles"))
         self.det = QTableWidget(0, len(self.DET))
         self.det.setHorizontalHeaderLabels(self.DET)
         self.det.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -340,6 +350,23 @@ class DialogoDiagnostico(QDialog):
         self.nota.setWordWrap(True)
         self.nota.setProperty("role", "aviso")
         lay.addWidget(self.nota)
+
+        self.cx_aceitos = QWidget()
+        linha = QHBoxLayout(self.cx_aceitos)
+        linha.setContentsMargins(0, 0, 0, 0)
+        self.lbl_aceitos = QLabel()
+        self.lbl_aceitos.setProperty("role", "dica")
+        linha.addWidget(self.lbl_aceitos)
+        self.b_aceitos = QPushButton("Mostrar de novo")
+        self.b_aceitos.setToolTip("Desfaz as respostas \"Está certo\" desta "
+                                  "empresa: os casos voltam à lista.")
+        if ao_mostrar_aceitos is not None:
+            self.b_aceitos.clicked.connect(
+                lambda _=False: ao_mostrar_aceitos())
+        self.b_aceitos.setVisible(ao_mostrar_aceitos is not None)
+        linha.addWidget(self.b_aceitos)
+        linha.addStretch(1)
+        lay.addWidget(self.cx_aceitos)
 
         rod = QHBoxLayout()
         if ao_revisar is not None:
@@ -361,20 +388,17 @@ class DialogoDiagnostico(QDialog):
         """Mostra este resultado. Roda ao abrir e de novo depois de cada
         alteração no arquivo, com a tela aberta: a lista de antes da
         correção dizia que ela não tinha funcionado."""
-        linha = self.resumo.currentRow()
-        escolhido = (self._grupos[linha][0]
-                     if 0 <= linha < len(self._grupos) else None)
+        atual = self._grupo(self.resumo.currentRow())
+        escolhido = atual[0] if atual is not None else None
         self.achados = achados
-        pal = tema.atual()
-        total = sum(a.quantidade for a in achados)
+        erros, conferir = diagnostico.por_nivel(achados)
         # sem o leiaute do arquivo na base valeram só as regras embutidas:
         # "nenhum problema" não pode soar como aprovação (nem sair em verde)
         parcial = bool(info.get("fora_da_base") or info.get("sem_base")
                        or info.get("depois_do_9999"))
-        if total:
-            texto_cab, papel_cab = (
-                "<b>%d</b> problema(s) em %d tipo(s) de verificação."
-                % (total, len(achados)), "erro")
+        if achados:
+            texto_cab, papel_cab = (diagnostico.texto_dos_niveis(achados),
+                                    "erro" if erros else "aviso")
         elif parcial:
             texto_cab, papel_cab = (
                 "Nenhum problema nas regras embutidas — a conferência pelo "
@@ -420,28 +444,7 @@ class DialogoDiagnostico(QDialog):
         self.origem.setText(texto_origem)
         definir_papel(self.origem, "aviso" if parcial else "info")
 
-        self.resumo.setRowCount(0)
-        grupos = diagnostico.resumo_por_modulo(achados)
-        self.resumo.setRowCount(len(grupos))
-        self._grupos = grupos
-        for i, (mod, onde, n, _lst) in enumerate(grupos):
-            it = QTableWidgetItem("●")
-            it.setForeground(QColor(pal.bad))
-            it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.resumo.setItem(i, 0, it)
-            self.resumo.setItem(i, 1, QTableWidgetItem(mod))
-            itn = QTableWidgetItem("%d" % n)
-            itn.setTextAlignment(Qt.AlignmentFlag.AlignRight
-                                 | Qt.AlignmentFlag.AlignVCenter)
-            self.resumo.setItem(i, 2, itn)
-            fn = self.acoes.get(mod)
-            if fn:
-                b = QPushButton("Abrir: %s" % mod)
-                b.clicked.connect(lambda _=False, f=fn: f())
-                self.resumo.setCellWidget(i, 3, b)
-            else:
-                self.resumo.setItem(i, 3, QTableWidgetItem(onde))
-        self.resumo.resizeColumnsToContents()
+        self._mostrar_grupos(erros, conferir)
         self.resumo.setColumnWidth(0, 28)
 
         regras = info.get("regras_do_pva") or []
@@ -453,34 +456,105 @@ class DialogoDiagnostico(QDialog):
             % (len(regras), ", ".join(regras[:3])) if regras else "")
         self.nota.setVisible(bool(regras))
 
+        aceitos = info.get("aceitos") or 0
+        self.lbl_aceitos.setText("%d caso(s) marcados como certos" % aceitos)
+        self.cx_aceitos.setVisible(bool(aceitos))
+
         self.det.setRowCount(0)
-        if grupos:
-            modulos = [g[0] for g in grupos]
-            self.resumo.setCurrentCell(
-                modulos.index(escolhido) if escolhido in modulos else 0, 1)
+        self._detalhados = []
+        # o mesmo grupo de antes ou, sem ele, o primeiro
+        linhas = [i for i, g in enumerate(self._linhas) if g is not None]
+        if linhas:
+            self.resumo.setCurrentCell(next(
+                (i for i in linhas if self._linhas[i][0] == escolhido),
+                linhas[0]), 1)
+
+    def _grupo(self, linha):
+        return self._linhas[linha] if 0 <= linha < len(self._linhas) \
+            else None
+
+    def _mostrar_grupos(self, erros, conferir):
+        """O resumo: os grupos com algum erro sob *Erros*, os que só têm
+        avisos sob *Conferir*."""
+        pal = tema.atual()
+        self._grupos = erros + conferir
+        self._linhas = []
+        self.resumo.setRowCount(0)
+        self.resumo.clearSpans()
+        self.resumo.setRowCount(len(self._grupos) + bool(erros)
+                                + bool(conferir))
+        for titulo, grupos, marca, cor in (
+                ("Erros", erros, "●", pal.bad),
+                ("Conferir", conferir, "○", pal.warn)):
+            if not grupos:
+                continue
+            it = QTableWidgetItem(titulo)
+            it.setFlags(Qt.ItemFlag.ItemIsEnabled)      # não se escolhe
+            fonte = it.font()
+            fonte.setBold(True)
+            it.setFont(fonte)
+            self.resumo.setItem(len(self._linhas), 0, it)
+            self.resumo.setSpan(len(self._linhas), 0, 1, len(self.COLS))
+            self._linhas.append(None)
+            for grupo in grupos:
+                self._mostrar_grupo(len(self._linhas), grupo, marca, cor)
+                self._linhas.append(grupo)
+        self.resumo.resizeColumnsToContents()
+
+    def _mostrar_grupo(self, i, grupo, marca, cor):
+        mod, onde, total, _lst = grupo
+        it = QTableWidgetItem(marca)
+        it.setForeground(QColor(cor))
+        it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.resumo.setItem(i, 0, it)
+        self.resumo.setItem(i, 1, QTableWidgetItem(mod))
+        # o número é o do título em que o grupo está; o resto vai por extenso
+        n = diagnostico.erros_do_grupo(grupo)
+        itn = QTableWidgetItem("%d (+%d a conferir)" % (n, total - n)
+                               if 0 < n < total else "%d" % total)
+        itn.setTextAlignment(Qt.AlignmentFlag.AlignRight
+                             | Qt.AlignmentFlag.AlignVCenter)
+        self.resumo.setItem(i, 2, itn)
+        fn = self.acoes.get(mod)
+        if fn:
+            b = QPushButton("Abrir: %s" % mod)
+            b.clicked.connect(lambda _=False, f=fn: f())
+            self.resumo.setCellWidget(i, 3, b)
+        else:
+            self.resumo.setItem(i, 3, QTableWidgetItem(onde))
 
     def _grupo_mudou(self, linha, *_a):
-        if not (0 <= linha < len(self._grupos)):
+        grupo = self._grupo(linha)
+        if grupo is None:
             return
-        lst = sorted(self._grupos[linha][3], key=lambda a: -a.quantidade)
+        self._detalhados = lst = sorted(
+            grupo[3], key=lambda a: (a.gravidade != "erro", -a.quantidade))
+        pal = tema.atual()
         self.det.setRowCount(len(lst))
         for i, a in enumerate(lst):
-            vals = (a.reg, a.campo, a.detalhe, "%d" % a.quantidade)
+            vals = (self.NIVEIS[a.gravidade], a.reg, a.campo, a.detalhe,
+                    "%d" % a.quantidade)
             for j, v in enumerate(vals):
                 it = QTableWidgetItem(str(v))
                 if j == 0:
-                    it.setData(Qt.ItemDataRole.UserRole, a.uid)
-                if j == 3:
+                    it.setForeground(QColor(pal.bad if a.gravidade == "erro"
+                                            else pal.warn))
+                if j == 4:
                     it.setTextAlignment(Qt.AlignmentFlag.AlignRight
                                         | Qt.AlignmentFlag.AlignVCenter)
                 self.det.setItem(i, j, it)
         self.det.resizeColumnsToContents()
 
     def _ir(self, row, _col):
-        it = self.det.item(row, 0)
-        uid = it.data(Qt.ItemDataRole.UserRole) if it else None
-        if uid is not None and self.ir_callback is not None:
-            self.ir_callback(uid)
+        """A lista dos casos, quando há vários — ou um só a conferir, que é
+        lá que se diz que está certo; senão, o registro."""
+        if not 0 <= row < len(self._detalhados):
+            return
+        a = self._detalhados[row]
+        if self.ao_ver is not None and (len(a.ocorrencias) > 1 or a.chaves):
+            self.ao_ver(a)
+        elif a.uid is not None and self.ir_callback is not None:
+            self.ir_callback(a.uid)
 
 
 class DialogoOcorrencias(QDialog):
@@ -492,6 +566,9 @@ class DialogoOcorrencias(QDialog):
     a correção é manual, registro a registro. Antes só o duplo-clique levava
     ao registro — e no Quick Support, onde a grade não está à vista, não
     levava a lugar nenhum.
+
+    Com `ao_aceitar(chaves)` e algum caso a conferir na lista, aparece o
+    *Está certo*, que vale para os casos a conferir da seleção.
     """
 
     COLS = ["Bloco", "Registro", "Descrição"]
@@ -500,9 +577,10 @@ class DialogoOcorrencias(QDialog):
     ALTURA_MAX_CAMPOS = 260
 
     def __init__(self, titulo, problemas, ir_callback, parent=None,
-                 doc=None, ao_alterar=None):
+                 doc=None, ao_alterar=None, ao_aceitar=None):
         super().__init__(parent)
         self.ir_callback = ir_callback
+        self.ao_aceitar = ao_aceitar
         self.doc = doc
         self.ao_alterar = ao_alterar
         self.problemas = list(problemas)
@@ -511,35 +589,25 @@ class DialogoOcorrencias(QDialog):
         self.setWindowTitle(titulo)
         self.resize(860, 620)
         lay = QVBoxLayout(self)
-        dica = QLabel(
-            "%d ocorrência(s). Escolha uma linha para corrigir o registro "
-            "aqui ou ir até ele na grade." % len(problemas)
-            if doc is not None else
-            "%d ocorrência(s). Escolha uma linha e vá ao registro."
-            % len(problemas))
+        dica = self.lbl_dica = QLabel(self._texto_da_dica())
         dica.setProperty("role", "dica")
         dica.setWordWrap(True)
         lay.addWidget(dica)
-        self.tab = QTableWidget(len(problemas), len(self.COLS))
+        self.tab = QTableWidget(0, len(self.COLS))
         self.tab.setHorizontalHeaderLabels(self.COLS)
         self.tab.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tab.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
         self.tab.setSelectionMode(
-            QAbstractItemView.SelectionMode.SingleSelection)
+            QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tab.verticalHeader().setVisible(False)
         self.tab.horizontalHeader().setStretchLastSection(True)
         self.tab.horizontalHeader().setResizeContentsPrecision(200)
-        for i, p in enumerate(problemas):
-            for j, v in enumerate((p.bloco, p.reg, p.descricao)):
-                it = QTableWidgetItem(v)
-                if j == 0:
-                    it.setData(Qt.ItemDataRole.UserRole, p.uid)
-                self.tab.setItem(i, j, it)
-        self.tab.resizeColumnsToContents()
+        self._preencher()
         self.tab.cellDoubleClicked.connect(self._ir)
         self.tab.currentCellChanged.connect(
             lambda linha, *_: self._mostrar(linha))
+        self.tab.itemSelectionChanged.connect(self._selecao_mudou)
         lay.addWidget(self.tab, 1)
 
         # o registro da linha escolhida, campo a campo
@@ -580,16 +648,79 @@ class DialogoOcorrencias(QDialog):
         self.b_gravar.clicked.connect(self.gravar)
         self.b_gravar.setVisible(doc is not None)
         rod.addWidget(self.b_gravar)
+        self.b_certo = QPushButton("Está certo")
+        self.b_certo.setToolTip(
+            "Tira da lista os casos a conferir da seleção e os iguais a eles "
+            "(o mesmo produto com a mesma tributação, ou a mesma nota). Erro "
+            "não se aceita: precisa de correção.")
+        self.b_certo.clicked.connect(self.aceitar)
+        self.b_certo.setVisible(ao_aceitar is not None
+                                and any(p.chave for p in problemas))
+        rod.addWidget(self.b_certo)
         rod.addStretch(1)
         b = QPushButton("Fechar")
         b.clicked.connect(self.close)
         rod.addWidget(b)
         lay.addLayout(rod)
-        if problemas:
-            self.tab.selectRow(0)
-            self._mostrar(0)
-        else:
-            self._mostrar(-1)
+        self._escolher(0)
+
+    def _texto_da_dica(self):
+        return ("%d ocorrência(s). Escolha uma linha para corrigir o "
+                "registro aqui ou ir até ele na grade."
+                if self.doc is not None else
+                "%d ocorrência(s). Escolha uma linha e vá ao registro.") \
+            % len(self.problemas)
+
+    def _preencher(self):
+        self.tab.setRowCount(len(self.problemas))
+        for i, p in enumerate(self.problemas):
+            for j, v in enumerate((p.bloco, p.reg, p.descricao)):
+                it = QTableWidgetItem(v)
+                if j == 0:
+                    it.setData(Qt.ItemDataRole.UserRole, p.uid)
+                self.tab.setItem(i, j, it)
+        self.tab.resizeColumnsToContents()
+
+    def _escolher(self, linha):
+        """Escolhe a linha (a última, se a lista encurtou) e mostra o
+        registro dela."""
+        linha = min(linha, len(self.problemas) - 1)
+        if linha >= 0:
+            self.tab.selectRow(linha)
+        self._mostrar(linha)
+        self._selecao_mudou()
+
+    # ----------------------------------------------------------- está certo
+    def _chaves_escolhidas(self):
+        """As chaves dos casos a conferir da seleção (erro não tem)."""
+        return [c for c in dict.fromkeys(
+            self.problemas[i.row()].chave
+            for i in self.tab.selectionModel().selectedRows()) if c]
+
+    def _selecao_mudou(self):
+        self.b_certo.setEnabled(bool(self._chaves_escolhidas()))
+
+    def aceitar(self):
+        """Marca como certos os casos a conferir da seleção: saem da lista
+        com todos os que têm a mesma chave. A lista vazia se fecha."""
+        chaves = set(self._chaves_escolhidas())
+        if not chaves or self.ao_aceitar is None:
+            return
+        linha = min(i.row() for i in
+                    self.tab.selectionModel().selectedRows())
+        if not self.ao_aceitar(chaves):
+            return
+        self.problemas = [p for p in self.problemas
+                          if p.chave not in chaves]
+        if not self.problemas:
+            self.reject()        # o close() não tira o painel embutido
+            return
+        self.tab.blockSignals(True)
+        self.tab.clearSelection()
+        self._preencher()
+        self.tab.blockSignals(False)
+        self.lbl_dica.setText(self._texto_da_dica())
+        self._escolher(linha)
 
     # ------------------------------------------------------------- registro
     def _uid(self, linha):
@@ -688,6 +819,11 @@ class DialogoOcorrencias(QDialog):
         if it is not None:
             it.setText("Corrigido (%d campo(s)). Era: %s"
                        % (mudou, self.problemas[linha].descricao))
+        # o registro já não é o que a chave descreve
+        for p in self.problemas:
+            if p.uid == reg.uid:
+                p.chave = ""
+        self._selecao_mudou()
         self.lbl_status.setText(
             "%d campo(s) gravado(s) no %s. Salve o arquivo para manter."
             % (mudou, reg.reg))

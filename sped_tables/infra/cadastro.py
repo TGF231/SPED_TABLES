@@ -56,6 +56,20 @@ def salvar_empresas(mapa, caminho=None):
     return cam
 
 
+# o que se responde nas telas de validação, fora do formulário da empresa
+RESPOSTAS = ("aceitos", "aliquotas_internas")
+
+
+def manter_respostas(mapa):
+    """Antes de gravar um `mapa` que ficou na memória de uma tela: as
+    respostas da validação são as que estão em disco. A tela aberta antes de
+    a pessoa marcar um caso como certo gravaria por cima dele."""
+    em_disco = carregar_empresas()
+    for cnpj in mapa.keys() & em_disco.keys():
+        for campo in RESPOSTAS:
+            setattr(mapa[cnpj], campo, getattr(em_disco[cnpj], campo))
+
+
 # ------------------------------------------------------ correlações CFOP
 # ---------------------------------------------- Companion: uma empresa só
 def empresa_unica():
@@ -70,6 +84,7 @@ def definir_empresa_unica(empresa):
     """Grava a empresa no cadastro e a marca como a do Companion. Trocar
     de empresa é decisão da pessoa: quem pergunta é a interface."""
     from sped_tables.infra import config
+    manter_respostas({empresa.cnpj: empresa})
     mapa = carregar_empresas()
     mapa[empresa.cnpj] = empresa
     salvar_empresas(mapa)

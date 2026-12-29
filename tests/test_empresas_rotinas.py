@@ -42,6 +42,26 @@ class TestAliquotaDoCadastro(unittest.TestCase):
         self.assertEqual(lido[CNPJ_TESTE].nome, "TESTE")
         self.assertTrue(lido[CNPJ_TESTE].nao_cumulativo)
 
+    def test_empresas_json_antigo_abre_sem_os_campos_novos(self):
+        e = emp_mod.de_registro(CNPJ_TESTE, {"nome": "X", "aceitos": "lixo"})
+        self.assertEqual((e.aceitos, e.aliquotas_internas), ([], []))
+        e = emp_mod.de_registro(CNPJ_TESTE, {"nome": "X"})
+        self.assertEqual((e.nome, e.aceitos, e.aliquotas_internas),
+                         ("X", [], []))
+
+    def test_aceitos_e_aliquotas_internas_vao_e_voltam(self):
+        e = emp_mod.Empresa(
+            cnpj=CNPJ_TESTE, aceitos=["r|item|P1|000|1102|18", "", None,
+                                      "r|item|P1|000|1102|18"],
+            aliquotas_internas=["18.00", "7", 12, "18", ""])
+        self.assertEqual(e.aceitos, ["r|item|P1|000|1102|18"])
+        self.assertEqual(e.aliquotas_internas, ["18", "7", "12"])
+        with PastaTemporaria() as p:
+            cam = os.path.join(p, "empresas.json")
+            cadastro.salvar_empresas({CNPJ_TESTE: e}, cam)
+            lida = cadastro.carregar_empresas(cam)[CNPJ_TESTE]
+        self.assertEqual(lida, e)
+
     def test_cadastro_corrompido_vira_vazio(self):
         with PastaTemporaria() as p:
             cam = os.path.join(p, "empresas.json")

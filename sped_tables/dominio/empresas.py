@@ -128,6 +128,16 @@ def normalizar_aliquota(txt):
         return t
 
 
+def _textos(valores):
+    """Os textos preenchidos de uma lista, sem repetir, na ordem. O que não
+    for lista (cadastro editado à mão) vira lista vazia."""
+    if valores is None or isinstance(valores, (str, bytes, dict)) \
+            or not hasattr(valores, "__iter__"):
+        return []
+    return list(dict.fromkeys(
+        str(v).strip() for v in valores if v is not None and str(v).strip()))
+
+
 @dataclass
 class Empresa:
     """Parâmetros declarados de uma empresa.
@@ -168,6 +178,11 @@ class Empresa:
     # ---- onde ficam os XMLs da empresa: `[{"tipo", "destino"}]`, ver
     # `fontes_xml` (pastas e conexões do ERP, combináveis)
     fontes_xml: list = field(default_factory=list)
+    # ---- validação: os casos de *Conferir* que a pessoa marcou como certos
+    # (`regras_base.chave_de_aceite`) e as alíquotas de ICMS que a empresa
+    # usa dentro do estado
+    aceitos: list = field(default_factory=list)
+    aliquotas_internas: list = field(default_factory=list)
 
     def __post_init__(self):
         """Normaliza as alíquotas na entrada — de qualquer origem: cadastro
@@ -188,6 +203,9 @@ class Empresa:
         self.cst_compra_st = compra_st.zfill(2)[-2:] if compra_st else ""
         self.converter_csosn = bool(self.converter_csosn)
         self.fontes_xml = fontes_xml.validas(self.fontes_xml)
+        self.aceitos = _textos(self.aceitos)
+        self.aliquotas_internas = _textos(
+            normalizar_aliquota(v) for v in _textos(self.aliquotas_internas))
 
     def cst_do_csosn(self, csosn, cfop):
         """CST de 3 dígitos que a empresa escritura no lugar do `csosn`, ou

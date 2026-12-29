@@ -209,6 +209,7 @@ class DialogoCadastroRapido(QDialog):
             return
         mapa = cadastro.carregar_empresas()
         mapa[e.cnpj] = e
+        cadastro.manter_respostas(mapa)
         try:
             cadastro.salvar_empresas(mapa)
         except Exception as exc:                            # noqa: BLE001

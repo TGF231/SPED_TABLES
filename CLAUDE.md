@@ -37,7 +37,7 @@ interface ──► aplicacao ──► dominio ◄── infra
 
 | Camada | Pode importar | Módulos |
 |---|---|---|
-| `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `vinculo_xml` (de qual XML é cada C100), `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), `modos` (Quick Support, Companion e Full System), `fontes_xml` (onde ficam os XMLs da empresa), `organizacao_xml`, `painel_acervo` (a lista de SPEDs do Full), `etrade` (o perfil pronto do E-Trade: consultas e escolha da filial), **`referencias` (a porta)** |
+| `sped_tables/dominio/` | só o domínio (nem Qt) | `sped_model` (`SpedDocument`, todos os cálculos), `sped_layouts` (leiaute completo: 270 registros no ICMS/IPI, 203 no Contribuições), `validacao`, `revisao` (lista `REGRAS`), `regras_base` (a `Regra`, tolerâncias e a chave do *Está certo*), `regras_guia`, `rotinas` (lista `ROTINAS`), `diagnostico`, `conferencia`, `vinculo_xml` (de qual XML é cada C100), `ncm` (classificação do NCM e CST esperado), `empresas` (a entidade), `xml_fiscal`, `memoria_itens` e `geracao` (SPED a partir dos XMLs), `comparacao_sped`, `alteracoes` (o que mudou entre duas versões), `assistente` (as etapas e tarefas do assistente de correção), `modos` (Quick Support, Companion e Full System), `fontes_xml` (onde ficam os XMLs da empresa), `organizacao_xml`, `painel_acervo` (a lista de SPEDs do Full), `etrade` (o perfil pronto do E-Trade: consultas e escolha da filial), **`referencias` (a porta)** |
 | `sped_tables/infra/` | domínio | `config` (**ponto único de configuração**), `dados` (pasta de dados, gravação atômica, recursos), `base_referencia` (compilar, ler, escolher e importar a base), `referencias_base` (**o adaptador**), `tabelas_oficiais` (as tabelas oficiais, lidas de texto), `tabelas_ncm` (NCM → `ClassificadorNCM`), `cadastro` (empresas e correlações em JSON), `arquivos` (acervo: fachada das versões), `versoes` (versões do arquivo por período), `exportacao` (CSV), `pva` (automação Win32), `falhas` (registro e ganchos), `memoria` (memória de cada empresa em JSON), `paralelo` (trabalho repartido entre processos), `bancos` (adaptadores dos bancos de ERP), `dbf`, `segredos` (DPAPI), `sistemas_erp`, `indice_xml` (de quem é cada XML, em SQLite), `consulta_cnpj` (BrasilAPI, Minha Receita de reserva) |
 | `sped_tables/aplicacao/` | domínio, infra | `sessao` (arquivo aberto: abrir/salvar/fechar + acervo), `envio_pva` (pré-checagem, envio, desfecho), `geracao_xml` (gerar pelos XMLs: aprender, gerar, decidir, salvar), `leitura_xml` (toda leitura de pasta de XMLs, em paralelo), `erp` (casos de uso do banco do ERP), `conexao_etrade` (acha o banco e a filial do E-Trade e liga a empresa), `montagem` (**raiz de composição**) |
 | `sped_tables/interface/` | todos | `app` (`main`), `janela`, **`acoes` (tabela única de ações)**, `controladores/` (mixins da janela por área; `outro_sped` abre o SPED do outro imposto para a ferramenta ↗), `grade`, `telas/` (`ferramentas`; `faixa_validacao`), `arranjo` (linhas, colunas e tamanho do cartão, sem Qt), `area_caixas` (as caixas), `cartao_ferramenta`, `cabecalho_tela` (o voltar), `dialogos/`, `formulario_empresa`, `comum`, `tema`, `icones`, `barra_titulo`, `janela_custom`, `estilo` (o que o QSS não alcança), `autoteste` (`--autoteste`: o roteiro 2.2 de dentro do executável) |
@@ -904,6 +904,20 @@ para afirmar ficam em `DISPENSAS`, nominalmente — a primeira foi
 acusava 4.377 campos obrigatórios em branco que o PVA aceita, e os 5 casos
 reais (modelo 55) sumiam no meio.
 
+**Erro e Conferir.** A gravidade interna é `"erro"` ou `"aviso"`; na tela, o
+aviso se chama *Conferir*. Cada `Achado` tem um nível só
+(`_Aceites.separar`): verificação com os dois vira dois achados. Todo aviso
+com registro leva em `Achado.chaves` a chave do *Está certo*
+(`regras_base.chave_de_aceite`, ou a que a regra passar em
+`Regra.problema(..., chave=…)`), guardada em `Empresa.aceitos`.
+`verificar(doc, empresa)` omite os aceitos e os conta em `info["aceitos"]`;
+erro nunca se omite, e o `envio_pva` não passa empresa. O id da regra (ou o
+tipo da verificação própria) abre a chave: renomeá-lo desfaz as respostas.
+Quem guarda é `ControladorGerais.aceitar_ocorrencias`: no Quick, e com a
+empresa fora do cadastro, só na sessão. Tela que grava um mapa de empresas
+lido antes chama `cadastro.manter_respostas`, senão apaga as respostas dadas
+nesse meio-tempo.
+
 **Tela de resultado aberta acompanha o arquivo.** Toda alteração passa por
 `_marcar_alterado`, que agenda `_conferir_achados`; ele chama
 `_atualizar_verificacoes`, e o Diagnóstico e a Revisão abertos se refazem pelo
@@ -965,7 +979,8 @@ a partir de 2019) — vale a maior, a última no empate; e a linha da tabela é
 a da **margem da tabela** (que pode vir toda recuada, C114): recuada é
 continuação da descrição, mesmo começando com "01 - …".
 
-**Regras do guia** (`dominio/regras_guia.py`): cada `Regra` tem a função,
+**Regras do guia** (`dominio/regras_guia.py`, com a `Regra` e os utilitários
+em `dominio/regras_base.py`): cada `Regra` tem a função,
 os validadores do descritor que reproduz (`pva`), a gravidade e o módulo
 que corrige; entra sozinha na revisão (`revisao.todas()`) e no diagnóstico
 (achado `guia_<id>`). Antes de escrever uma, procure a condição no PVA:

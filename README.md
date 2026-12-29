@@ -1010,17 +1010,31 @@ Ao abrir um SPED, o programa passa o arquivo pelas camadas de verificação do
 PVA e resume o resultado na faixa da tela das ferramentas: quantos erros o PVA
 recusa, quantos avisos e os três achados principais. *Ver diagnóstico* mostra
 os problemas **agrupados pelo módulo que os corrige** — cada linha tem o botão
-que abre a função certa:
+que abre a função certa — e separados em dois níveis:
 
 ```
-Corrigir campos pelo leiaute          24313   [Abrir]
-Preencher (COD_GEN) pelo NCM (0200)   12478   [Abrir]
-Remover produtos não vinculados (0200) 10312   [Abrir]
-Recalcular totalizadores (C190)   66   [Abrir]
-Correção manual na grade                 26   campo obrigatório em branco
+24405 erros em 3 grupos · 2 grupos para conferir
+
+Erros
+● Corrigir campos pelo leiaute             24313   [Abrir]
+● Recalcular totalizadores (C190)             66   [Abrir]
+● Correção manual na grade                    26   campo obrigatório em branco
+Conferir
+○ Preencher (COD_GEN) pelo NCM (0200)      12478   [Abrir]
+○ Remover produtos não vinculados (0200)   10312   [Abrir]
 ```
 
-Abaixo, o detalhe por registro e campo; duplo-clique leva ao registro. Se o
+**Erro** é o que o arquivo prova que está errado. **Conferir** é a suspeita que
+pode estar certa: não impede a validação.
+
+Abaixo, o detalhe por registro e campo, com o nível de cada linha. Duplo-clique
+leva ao registro; quando há vários casos, ou o caso é a conferir, abre a lista
+deles. Nela, escolha uma ou mais linhas e use **Está certo**: os casos a
+conferir saem do Diagnóstico, junto dos iguais a eles (o mesmo produto com o
+mesmo CST, CFOP e alíquota, ou a mesma nota). A resposta fica no cadastro da
+empresa. No Quick Support, ou com a empresa ainda fora do cadastro, vale
+enquanto o arquivo estiver aberto. **Mostrar de novo**, embaixo no
+Diagnóstico, desfaz as respostas da empresa. Erro não se aceita. Se o
 arquivo estiver limpo, a faixa diz que as verificações automáticas não acharam
 nada; se a conferência não rodou inteira (sem a base de referência, ou com o
 leiaute fora dela), ela diz que foi parcial.

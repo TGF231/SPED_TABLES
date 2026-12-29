@@ -77,6 +77,66 @@ class TestDialogoOcorrencias(unittest.TestCase):
         self.assertTrue(dlg.b_gravar.isHidden())
 
 
+class TestEstaCerto(unittest.TestCase):
+    """O botão só vale para os casos a conferir da seleção."""
+
+    def setUp(self):
+        _app()
+        from sped_tables.dominio.sped_model import SpedDocument
+        self.doc = SpedDocument.de_texto(fabrica.icms_basico().texto())
+        self.itens = [r for r in self.doc.registros if r.reg == "C170"]
+        self.aceitas = []
+
+    def _dialogo(self, *casos, **kw):
+        """`casos`: a chave de cada item; None é erro."""
+        from sped_tables.interface.dialogos.verificacao import \
+            DialogoOcorrencias
+        problemas = [revisao.Problema(
+            r.uid, "C170", "C", "x", "caso %d" % i,
+            "aviso" if chave else "erro", chave or "")
+            for i, (r, chave) in enumerate(zip(self.itens, casos))]
+
+        def aceitar(chaves):
+            self.aceitas.append(set(chaves))
+            return True
+        kw.setdefault("ao_aceitar", aceitar)
+        return DialogoOcorrencias("x", problemas, None, doc=self.doc, **kw)
+
+    def _textos(self, dlg):
+        return [dlg.tab.item(i, 2).text() for i in
+                range(dlg.tab.rowCount())]
+
+    def test_so_aparece_com_caso_a_conferir_e_quem_guarde(self):
+        self.assertTrue(self._dialogo(None, None).b_certo.isHidden())
+        self.assertTrue(self._dialogo(
+            "a", ao_aceitar=None).b_certo.isHidden())
+        self.assertFalse(self._dialogo(None, "a").b_certo.isHidden())
+
+    def test_erro_na_selecao_fica(self):
+        dlg = self._dialogo(None, "a", "b")
+        self.assertFalse(dlg.b_certo.isEnabled())     # o erro escolhido
+        dlg.tab.selectAll()
+        self.assertTrue(dlg.b_certo.isEnabled())
+        dlg.b_certo.click()
+        self.assertEqual(self.aceitas, [{"a", "b"}])
+        self.assertEqual(self._textos(dlg), ["caso 0"])
+        self.assertFalse(dlg.b_certo.isEnabled())
+
+    def test_a_mesma_chave_sai_junto(self):
+        dlg = self._dialogo("a", "b", "a")
+        dlg.b_certo.click()
+        self.assertEqual(self.aceitas, [{"a"}])
+        self.assertEqual(self._textos(dlg), ["caso 1"])
+        # o registro mostrado é o da linha que ficou
+        self.assertIs(dlg._registro, self.itens[1])
+
+    def test_registro_corrigido_nao_se_aceita_mais(self):
+        dlg = self._dialogo("a", "b")
+        dict(dlg._editores)[self.doc._ix("C170", "CST_ICMS")].setText("020")
+        dlg.gravar()
+        self.assertFalse(dlg.b_certo.isEnabled())
+
+
 class TestIrAoRegistroNoQuick(unittest.TestCase):
     def test_quick_troca_para_a_grade(self):
         _app()

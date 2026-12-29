@@ -202,6 +202,7 @@ class PainelEmpresas(QWidget):
         if e is None:
             return
         self.mapa[cnpj] = e
+        cadastro.manter_respostas(self.mapa)
         try:
             cadastro.salvar_empresas(self.mapa)
         except Exception as exc:  # noqa: BLE001
@@ -223,6 +224,7 @@ class PainelEmpresas(QWidget):
         if resp != Caixa.StandardButton.Yes:
             return
         del self.mapa[cnpj]
+        cadastro.manter_respostas(self.mapa)
         cadastro.salvar_empresas(self.mapa)
         self._carregar_lista()
 

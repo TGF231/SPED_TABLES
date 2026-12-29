@@ -10,6 +10,7 @@ perguntas respondem "sim" e os seletores de arquivo voltam vazios —, de modo
 que cada ação percorre o caminho inteiro sobre um SPED sintético.
 """
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -17,7 +18,8 @@ import textwrap
 import unittest
 from unittest import mock
 
-from tests.fabrica import (PastaTemporaria, com_sobra_depois_do_9999,
+from tests.fabrica import (CNPJ_TESTE, PastaTemporaria,
+                           com_sobra_depois_do_9999,
                            contrib_basico, icms_basico, ler, nfe_xml)
 try:
     from sped_tables.interface.aviso_embutido import Caixa, Pergunta
@@ -1720,7 +1722,7 @@ class TestJanela(unittest.TestCase):
             for info, papel in casos:
                 with self.subTest(info=info), mock.patch.object(
                         gerais.diagnostico, "verificar",
-                        lambda doc, info=info: ([], info)):
+                        lambda doc, empresa=None, info=info: ([], info)):
                     j.act_diagnostico.trigger()
                     rotulos = j._janelas["DialogoDiagnostico"].findChildren(
                         QLabel)
@@ -1767,7 +1769,7 @@ class TestJanela(unittest.TestCase):
             for info in (nova, antiga):
                 with self.subTest(info=info), mock.patch.object(
                         gerais.diagnostico, "verificar",
-                        lambda doc, info=info: ([], info)):
+                        lambda doc, empresa=None, info=info: ([], info)):
                     j.act_diagnostico.trigger()
                     rotulos = j._janelas["DialogoDiagnostico"].findChildren(
                         QLabel)
@@ -1802,7 +1804,8 @@ class TestJanela(unittest.TestCase):
         info = {"fora_da_base": "021", "mais_nova_que_a_base": True,
                 "base": "2026.10.1"}
         with PastaTemporaria() as p, mock.patch.object(
-                gerais.diagnostico, "verificar", lambda doc: ([], info)):
+                gerais.diagnostico, "verificar",
+                lambda doc, empresa=None: ([], info)):
             j = self.ed.JanelaPrincipal()
             self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
             _esperar()
@@ -1823,7 +1826,7 @@ class TestJanela(unittest.TestCase):
         arquivo, e a faixa oferece tentar de novo."""
         from sped_tables.interface.controladores import gerais
 
-        def quebrar(_doc):
+        def quebrar(_doc, _empresa=None):
             raise RuntimeError("tabela estranha")
         esperado = "O diagnóstico não rodou: tabela estranha"
         for modo in ("quick", "full"):         # sem e com assistente
@@ -1845,6 +1848,235 @@ class TestJanela(unittest.TestCase):
                 j.alterado = False
                 j.close()
         self.assertEqual(self.erros, [], self._falhas())
+
+    # ------------------------------------------------- níveis e Está certo
+    GRUPO_GENERO = "Preencher (COD_GEN) pelo NCM (0200)"
+
+    @contextlib.contextmanager
+    def _diagnosticado(self, modo, cadastrada=True, montador=None):
+        """`(janela, pasta)` com o Diagnóstico aberto: um erro (o 0150 sem o
+        endereço) e três avisos (o gênero em branco de cada produto)."""
+        from sped_tables.dominio.empresas import Empresa
+        from sped_tables.infra import cadastro, config
+        with PastaTemporaria() as p, mock.patch.dict(
+                os.environ, {"SPED_TABLES_DADOS": p,
+                             "SPED_TABLES_MODO": modo}):
+            if cadastrada:
+                cadastro.salvar_empresas({CNPJ_TESTE: Empresa(
+                    cnpj=CNPJ_TESTE, nome="TESTE", cod_rec_icms="0001")})
+                if modo == "companion":
+                    config.gravar(companion_cnpj=CNPJ_TESTE)
+            j = self.ed.JanelaPrincipal()
+            try:
+                self.assertTrue(j.abrir_caminho(
+                    (montador or icms_basico()).gravar(p)))
+                _esperar(400)
+                j.act_diagnostico.trigger()
+                yield j, p
+            finally:
+                j.alterado = False
+                j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    @staticmethod
+    def _escolher_grupo(diag, modulo):
+        linha = next(i for i, g in enumerate(diag._linhas)
+                     if g is not None and g[0] == modulo)
+        diag.resumo.setCurrentCell(linha, 1)
+        return linha
+
+    def _lista_do_genero(self, j):
+        diag = j._janelas["DialogoDiagnostico"]
+        self._escolher_grupo(diag, self.GRUPO_GENERO)
+        diag.det.cellDoubleClicked.emit(0, 0)
+        return j._janelas["ocorrencias_achado"]
+
+    @staticmethod
+    def _selecionar(lista, *linhas):
+        from PyQt6.QtCore import QItemSelectionModel as M
+        lista.tab.clearSelection()
+        for i in linhas:
+            lista.tab.selectionModel().select(
+                lista.tab.model().index(i, 0),
+                M.SelectionFlag.Select | M.SelectionFlag.Rows)
+
+    def test_diagnostico_separa_erros_de_conferir(self):
+        from sped_tables.interface import tema
+        with self._diagnosticado("full") as (j, _p):
+            diag = j._janelas["DialogoDiagnostico"]
+            self.assertEqual(diag.cab.text(),
+                             "1 erro em 1 grupo · 1 grupo para conferir")
+            self.assertEqual(diag.cab.property("role"), "erro")
+            col = [diag.resumo.item(i, 0) for i in
+                   range(diag.resumo.rowCount())]
+            self.assertEqual([c.text() for c in col],
+                             ["Erros", "●", "Conferir", "○"])
+            pal = tema.atual()
+            self.assertEqual([col[i].foreground().color().name().lower()
+                              for i in (1, 3)],
+                             [pal.bad.lower(), pal.warn.lower()])
+            self.assertEqual(diag.resumo.currentRow(), 1)  # não o título
+            self.assertEqual(diag.det.item(0, 0).text(), "Erro")
+            self._escolher_grupo(diag, self.GRUPO_GENERO)
+            self.assertEqual(
+                [diag.det.item(0, c).text() for c in range(5)],
+                ["Conferir", "0200", "COD_GEN", "gênero em branco", "3"])
+            # o título não troca o detalhe
+            diag.resumo.setCurrentCell(0, 0)
+            self.assertEqual(diag.det.item(0, 0).text(), "Conferir")
+            self.assertTrue(diag.cx_aceitos.isHidden())
+
+    def test_duplo_clique_num_erro_so_leva_ao_registro(self):
+        with self._diagnosticado("quick") as (j, _p):
+            diag = j._janelas["DialogoDiagnostico"]
+            idas = []
+            diag.ir_callback = idas.append
+            diag.det.cellDoubleClicked.emit(0, 1)
+            self.assertNotIn("ocorrencias_achado", j._janelas)
+            r0150 = next(r for r in j.doc.registros if r.reg == "0150")
+            self.assertEqual(idas, [r0150.uid])
+
+    def test_um_caso_so_a_conferir_abre_a_lista(self):
+        """É nela que fica o *Está certo*."""
+        m = icms_basico([{"COD_ITEM": "P1"}])
+        with self._diagnosticado("quick", montador=m) as (j, _p):
+            lista = self._lista_do_genero(j)
+            self.assertEqual(lista.tab.rowCount(), 1)
+            lista.b_certo.click()
+            self.assertNotIn("ocorrencias_achado", j._janelas)
+
+    def test_esta_certo_tira_da_lista_e_grava_no_cadastro(self):
+        from sped_tables.infra import cadastro
+        for modo in ("full", "companion"):
+            with self.subTest(modo=modo), \
+                    self._diagnosticado(modo) as (j, _p):
+                diag = j._janelas["DialogoDiagnostico"]
+                lista = self._lista_do_genero(j)
+                self.assertFalse(lista.isWindow())
+                self.assertFalse(lista.b_certo.isHidden())
+                self._selecionar(lista, 0, 1)
+                lista.b_certo.click()
+                self.assertEqual(lista.tab.rowCount(), 1)
+                self.assertIn("P3", lista.tab.item(0, 2).text())
+                self.assertIn("1 ocorrência(s)", lista.lbl_dica.text())
+                self.assertEqual(diag.lbl_aceitos.text(),
+                                 "2 caso(s) marcados como certos")
+                self.assertFalse(diag.cx_aceitos.isHidden())
+                self.assertEqual(diag.det.item(0, 4).text(), "1")
+                e = cadastro.carregar_empresas()[CNPJ_TESTE]
+                self.assertEqual(sorted(e.aceitos),
+                                 ["cod_gen|reg|0200|P1",
+                                  "cod_gen|reg|0200|P2"])
+                self.assertEqual(e.cod_rec_icms, "0001")   # o resto fica
+                self.assertFalse(j.alterado)     # o arquivo não mudou
+                # aceito o último, a lista se fecha e o grupo some
+                lista.b_certo.click()
+                self.assertNotIn("ocorrencias_achado", j._janelas)
+                self.assertEqual(diag.cab.text(), "1 erro em 1 grupo")
+                # aceitar não é corrigir: o assistente não diz "Corrigido"
+                etapas, _r = j._etapas_do_assistente()
+                self.assertNotIn(self.GRUPO_GENERO,
+                                 [t.titulo for e in etapas
+                                  for t in e.tarefas])
+
+    def test_mostrar_de_novo_pergunta_e_desfaz(self):
+        from sped_tables.infra import cadastro
+        from sped_tables.interface.controladores import gerais
+        sim, nao = (gerais.Caixa.StandardButton.Yes,
+                    gerais.Caixa.StandardButton.No)
+        with self._diagnosticado("full") as (j, _p):
+            diag = j._janelas["DialogoDiagnostico"]
+            self._lista_do_genero(j).b_certo.click()
+            for resposta, ficam in ((nao, 1), (sim, 0)):
+                with mock.patch.object(gerais.Caixa, "question",
+                                       return_value=resposta):
+                    diag.b_aceitos.click()
+                self.assertEqual(len(cadastro.carregar_empresas()[
+                    CNPJ_TESTE].aceitos), ficam)
+            self.assertTrue(diag.cx_aceitos.isHidden())
+            self._escolher_grupo(diag, self.GRUPO_GENERO)
+            self.assertEqual(diag.det.item(0, 4).text(), "3")
+
+    def test_esta_certo_no_quick_vale_ate_fechar_o_arquivo(self):
+        with self._diagnosticado("quick", cadastrada=False) as (j, p):
+            diag = j._janelas["DialogoDiagnostico"]
+            lista = self._lista_do_genero(j)
+            self._selecionar(lista, 0, 1, 2)
+            lista.b_certo.click()
+            self.assertEqual(diag.lbl_aceitos.text(),
+                             "3 caso(s) marcados como certos")
+            self.assertFalse(os.path.exists(os.path.join(p,
+                                                         "empresas.json")))
+            caminho = j.caminho
+            j.fechar_arquivo()
+            self.assertTrue(j.abrir_caminho(caminho))
+            _esperar(400)
+            j.act_diagnostico.trigger()
+            diag = j._janelas["DialogoDiagnostico"]
+            self.assertTrue(diag.cx_aceitos.isHidden())
+            self.assertEqual(diag.cab.text(),
+                             "1 erro em 1 grupo · 1 grupo para conferir")
+            self.assertFalse(os.path.exists(os.path.join(p,
+                                                         "empresas.json")))
+
+    def test_esta_certo_sem_a_empresa_no_cadastro(self):
+        """Gravar cadastraria a empresa com um regime que ninguém conferiu:
+        a resposta vale na sessão, e a tela diz isso."""
+        from sped_tables.dominio.empresas import Empresa
+        from sped_tables.infra import cadastro
+        from sped_tables.interface.controladores import gerais
+        for modo in ("full", "companion"):
+            with self.subTest(modo=modo), self._diagnosticado(
+                    modo, cadastrada=False) as (j, _p), \
+                    mock.patch.object(gerais, "informar") as informar:
+                lista = self._lista_do_genero(j)
+                lista.b_certo.click()
+                lista.b_certo.click()              # soma à primeira
+                diag = j._janelas["DialogoDiagnostico"]
+                self.assertEqual(diag.lbl_aceitos.text(),
+                                 "2 caso(s) marcados como certos")
+                self.assertEqual(cadastro.carregar_empresas(), {})
+                self.assertIn("não está no cadastro",
+                              informar.call_args[0][2])
+                # cadastrada depois, a resposta seguinte leva as anteriores
+                cadastro.definir_empresa_unica(Empresa(cnpj=CNPJ_TESTE))
+                lista.b_certo.click()
+                self.assertEqual(len(cadastro.carregar_empresas()[
+                    CNPJ_TESTE].aceitos), 3)
+
+    def test_esta_certo_em_arquivo_sem_cnpj(self):
+        from sped_tables.interface.controladores import gerais
+        m = icms_basico().alterar("0000", CNPJ="")
+        with self._diagnosticado("full", False, m) as (j, _p), \
+                mock.patch.object(gerais, "informar") as informar:
+            lista = self._lista_do_genero(j)
+            lista.b_certo.click()
+            self.assertIn("não traz CNPJ", informar.call_args[0][2])
+            self.assertEqual(lista.tab.rowCount(), 3)
+
+    def test_cadastro_que_nao_grava_deixa_o_caso_na_lista(self):
+        from sped_tables.interface.controladores import gerais
+        with self._diagnosticado("full") as (j, _p), \
+                mock.patch.object(gerais.cadastro, "salvar_empresas",
+                                  side_effect=OSError("disco cheio")), \
+                mock.patch.object(gerais.Caixa, "critical") as critica:
+            lista = self._lista_do_genero(j)
+            lista.b_certo.click()
+            self.assertIn("disco cheio", critica.call_args[0][2])
+            self.assertEqual(lista.tab.rowCount(), 3)
+
+    def test_formulario_aberto_antes_nao_apaga_o_esta_certo(self):
+        from sped_tables.infra import cadastro
+        with self._diagnosticado("full") as (j, _p):
+            j.configurar_empresa()
+            form = j._janelas["DialogoEmpresa"]
+            j.act_diagnostico.trigger()
+            self._lista_do_genero(j).b_certo.click()
+            form.form.ed_nome.setText("OUTRO NOME")
+            form._gravar()
+            e = cadastro.carregar_empresas()[CNPJ_TESTE]
+            self.assertEqual((e.nome, e.aceitos),
+                             ("OUTRO NOME", ["cod_gen|reg|0200|P1"]))
 
     def test_arquivo_com_sobra_so_manda_exportar_de_novo(self):
         """Registros depois do 9999: a faixa diz que a conferência parou, e
@@ -2055,7 +2287,8 @@ class TestJanela(unittest.TestCase):
         for info, esperado in casos:
             with self.subTest(info=info), PastaTemporaria() as p, \
                     mock.patch.object(gerais.diagnostico, "verificar",
-                                      lambda doc, info=info: ([], info)):
+                                      lambda doc, empresa=None, info=info:
+                                      ([], info)):
                 j = self.ed.JanelaPrincipal()
                 self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
                 _esperar()
@@ -2089,7 +2322,7 @@ class TestJanela(unittest.TestCase):
         with mock.patch.object(envio_pva, "instalacao",
                                lambda layout: {"nome": "PVA de teste"}), \
                 mock.patch.object(envio_pva.diagnostico, "verificar",
-                                  lambda doc: ([], info)), \
+                                  lambda doc, empresa=None: ([], info)), \
                 mock.patch.object(envio_pva, "enviar", enviar), \
                 mock.patch.object(Caixa, "exec", executa), \
                 mock.patch.object(Caixa, "clickedButton", clicado):

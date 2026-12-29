@@ -35,8 +35,10 @@ import logging
 from collections import Counter
 
 from sped_tables.dominio import referencias
+from sped_tables.dominio import regras_base
 from sped_tables.dominio import regras_guia
 from sped_tables.dominio import validacao
+from sped_tables.dominio.revisao import Problema
 
 log = logging.getLogger("sped_tables")
 
@@ -200,10 +202,10 @@ def _so_identificacao(doc, r):
 
 class Achado:
     __slots__ = ("tipo", "reg", "campo", "detalhe", "quantidade", "uid",
-                 "gravidade", "ocorrencias")
+                 "gravidade", "ocorrencias", "chaves")
 
     def __init__(self, tipo, reg, campo, detalhe, quantidade=1, uid=None,
-                 gravidade="erro", ocorrencias=()):
+                 gravidade="erro", ocorrencias=(), chaves=None):
         self.tipo = tipo
         self.reg = reg
         self.campo = campo
@@ -215,6 +217,46 @@ class Achado:
         # verificação as conhece uma a uma: é o que a lista do assistente
         # mostra para corrigir ali mesmo
         self.ocorrencias = list(ocorrencias)
+        # `{uid: chave}` do *Está certo* — só no aviso: erro não se aceita
+        self.chaves = dict(chaves or {})
+
+
+class _Aceites:
+    """Separa o que uma verificação acusou em erros e avisos, dá a cada
+    aviso a chave do *Está certo* e tira os que a empresa já marcou."""
+
+    def __init__(self, doc, empresa):
+        self.doc = doc
+        self.aceitos = frozenset(empresa.aceitos if empresa else ())
+        self.omitidos = 0
+        self._por_uid = None
+
+    def _chave(self, regra_id, p):
+        if getattr(p, "chave", ""):
+            return p.chave
+        if self._por_uid is None:
+            self._por_uid = {r.uid: r for r in self.doc.registros}
+        r = self._por_uid.get(p.uid)
+        return regras_base.chave_de_aceite(self.doc, regra_id, r) \
+            if r is not None else ""
+
+    def separar(self, regra_id, problemas, gravidade=None):
+        """`[(gravidade, problemas, {uid: chave})]`, os erros primeiro e
+        nenhum grupo vazio. `gravidade`, quando dada, vale para todos."""
+        niveis = {"erro": [], "aviso": []}
+        for p in problemas:
+            niveis[gravidade or getattr(p, "gravidade", "erro")].append(p)
+        chaves, ficam = {}, []
+        for p in niveis["aviso"]:
+            chave = self._chave(regra_id, p)
+            if chave and chave in self.aceitos:
+                self.omitidos += 1
+                continue
+            ficam.append(p)
+            if chave:
+                chaves[p.uid] = chave
+        return [g for g in (("erro", niveis["erro"], {}),
+                            ("aviso", ficam, chaves)) if g[1]]
 
 
 def _dos_problemas(ps):
@@ -257,11 +299,14 @@ def _num_campos_descritor(estrutura):
             for reg, d in estrutura.items() if d["campos"]}
 
 
-def verificar(doc):
+def verificar(doc, empresa=None):
     """Roda as camadas e devolve `(achados, info)`.
 
-    `achados` é uma lista de `Achado` já **agregada por tipo/registro/campo**:
-    o objetivo é dizer o que fazer, não repetir a mesma frase mil vezes.
+    `achados` é uma lista de `Achado` já **agregada por tipo/registro/campo**
+    e nível: o objetivo é dizer o que fazer, não repetir a mesma frase mil
+    vezes. Com a `empresa`, os avisos que ela marcou como certos
+    (`Empresa.aceitos`) ficam de fora, e `info["aceitos"]` diz quantos foram;
+    erro nunca fica de fora.
     """
     estrutura, info_desc = referencias.atual().estrutura(
         doc.layout, referencias.versao_do_leiaute(doc))
@@ -276,7 +321,9 @@ def verificar(doc):
             "mais_nova_que_a_base": bool(
                 info_desc.get("mais_nova_que_a_base")),
             "base": info_desc.get("base"),
-            "sem_base": not estrutura}
+            "sem_base": not estrutura,
+            "aceitos": 0}
+    aceites = _Aceites(doc, empresa)
 
     # ---- o que a leitura não conseguiu ler como registro ------------------
     # vem antes de tudo e não depende do PVA: é o arquivo que está quebrado
@@ -323,8 +370,9 @@ def verificar(doc):
     # ---- regras do guia e verificações próprias --------------------------
     # antes do retorno sem descritor: nenhuma delas depende do PVA instalado
     # (as que usam tabela dele se abstêm sozinhas)
-    achados.extend(_achados_do_guia(doc))
-    achados.extend(_achados_proprios(doc))
+    achados.extend(_achados_do_guia(doc, aceites))
+    achados.extend(_achados_proprios(doc, aceites))
+    info["aceitos"] = aceites.omitidos
 
     if not estrutura:
         return achados, info
@@ -487,7 +535,7 @@ def _verificacoes_proprias():
     )
 
 
-def _achados_proprios(doc):
+def _achados_proprios(doc, aceites):
     """As verificações próprias, cada uma no seu `try` — a chamada e a
     montagem do achado: exceção numa delas (a que carrega as tabelas da RFB,
     por exemplo) não some com as outras."""
@@ -502,18 +550,22 @@ def _achados_proprios(doc):
 
     for tipo, reg, campo, texto, fn, grav in _verificacoes_proprias():
         def um_achado(ps):
-            return [Achado(
-                tipo, reg or ps[0].reg, campo, texto, len(ps), ps[0].uid,
-                grav or getattr(ps[0], "gravidade", "erro"),
-                _dos_problemas(ps))] if ps else []
+            return [Achado(tipo, reg or lista[0].reg, campo, texto,
+                           len(lista), lista[0].uid, nivel,
+                           _dos_problemas(lista), chaves)
+                    for nivel, lista, chaves in
+                    aceites.separar(tipo, ps, grav)]
         tentar("%s %s" % (tipo, campo), fn, um_achado)
     tentar("chave repetida", type(doc).chaves_repetidas, _de_chave_repetida)
-    tentar("cod_gen", revisao.verificar_cod_gen_0200, _de_cod_gen)
+    tentar("cod_gen", revisao.verificar_cod_gen_0200,
+           lambda ps: _de_cod_gen(ps, aceites))
     tentar("cst_aliq_02", revisao.verificar_cst_combustivel_sem_aliquota,
            lambda ps: _de_cst_02(doc, ps, rotinas._e_csosn))
     tentar("reg_0900", revisao.verificar_0900_ausente, lambda ps: [Achado(
         "reg_0900", "0900", "", "registro 0900 ausente e prazo de entrega "
-        "vencido", 1, ps[0].uid, "aviso", _dos_problemas(ps))] if ps else [])
+        "vencido", 1, lista[0].uid, nivel, _dos_problemas(lista), chaves)
+        for nivel, lista, chaves in aceites.separar("reg_0900", ps,
+                                                    "aviso")])
     return achados
 
 
@@ -535,18 +587,14 @@ def _de_chave_repetida(grupos):
             for (tipo, reg), (n, uid, texto, oc) in repetidos.items()]
 
 
-def _de_cod_gen(ps):
+def _de_cod_gen(ps, aceites):
     """Gênero diferente do NCM é erro; vazio, só aviso — o PVA não o cobra
     (num arquivo real, 1.355 vazios e nenhuma mensagem)."""
-    achados = []
-    for grav, texto in (("erro", "gênero diferente do capítulo do NCM"),
-                        ("aviso", "gênero em branco")):
-        lista = [p for p in ps if p.gravidade == grav]
-        if lista:
-            achados.append(Achado("cod_gen", "0200", "COD_GEN", texto,
-                                  len(lista), lista[0].uid, gravidade=grav,
-                                  ocorrencias=_dos_problemas(lista)))
-    return achados
+    textos = {"erro": "gênero diferente do capítulo do NCM",
+              "aviso": "gênero em branco"}
+    return [Achado("cod_gen", "0200", "COD_GEN", textos[nivel], len(lista),
+                   lista[0].uid, nivel, _dos_problemas(lista), chaves)
+            for nivel, lista, chaves in aceites.separar("cod_gen", ps)]
 
 
 def _de_cst_02(doc, ps, e_csosn):
@@ -575,18 +623,18 @@ def _de_cst_02(doc, ps, e_csosn):
     return achados
 
 
-def _achados_do_guia(doc):
-    """Um achado por regra de `regras_guia` que acusou alguma coisa."""
+def _achados_do_guia(doc, aceites):
+    """Um achado por regra de `regras_guia` que acusou alguma coisa, e por
+    nível, quando a mesma regra tem erros e avisos."""
     achados = []
     for regra in regras_guia.regras(doc.layout):
         try:
             ps = regra.verificar(doc)
-            if ps:
-                achados.append(Achado(
-                    "guia_" + regra.id, ps[0].reg, regra.campo, regra.rotulo,
-                    len(ps), ps[0].uid,
-                    "erro" if any(p.gravidade == "erro" for p in ps)
-                    else "aviso", _dos_problemas(ps)))
+            achados.extend([Achado(
+                "guia_" + regra.id, lista[0].reg, regra.campo, regra.rotulo,
+                len(lista), lista[0].uid, nivel, _dos_problemas(lista),
+                chaves) for nivel, lista, chaves in
+                aceites.separar(regra.id, ps)])
         except Exception:                                   # noqa: BLE001
             log.exception("diagnóstico: regra %s interrompida", regra.id)
     return achados
@@ -670,22 +718,22 @@ def modulo_do_achado(a):
     return MODULOS.get(a.tipo, (MODULO_MANUAL, ""))[0]
 
 
+def ocorrencias_do_achado(a):
+    """As ocorrências do achado, uma a uma, como `Problema`, com a chave do
+    *Está certo* nas que a têm. O achado que não as conhece uma a uma (bloco
+    sem encerramento, cadastro sem uso) entra uma vez, com o exemplo que
+    tiver."""
+    casos = a.ocorrencias or [
+        (a.uid, a.reg, "%s (%d)" % (a.detalhe, a.quantidade))]
+    return [Problema(uid, reg, reg[:1], a.detalhe, desc, a.gravidade,
+                     a.chaves.get(uid, "")) for uid, reg, desc in casos]
+
+
 def ocorrencias_do_modulo(achados, modulo):
-    """As ocorrências, uma a uma, dos achados que `modulo` corrige —
-    `[(uid, registro, verificação, descrição, gravidade)]`. Achado que não
-    as conhece uma a uma (bloco sem encerramento, cadastro sem uso) entra
-    uma vez, com o exemplo que tiver."""
-    out = []
-    for a in achados:
-        if modulo_do_achado(a) != modulo:
-            continue
-        if a.ocorrencias:
-            out.extend((uid, reg, a.detalhe, desc, a.gravidade)
-                       for uid, reg, desc in a.ocorrencias)
-        else:
-            out.append((a.uid, a.reg, a.detalhe,
-                        "%s (%d)" % (a.detalhe, a.quantidade), a.gravidade))
-    return out
+    """As ocorrências (`ocorrencias_do_achado`) dos achados que `modulo`
+    corrige."""
+    return [p for a in achados if modulo_do_achado(a) == modulo
+            for p in ocorrencias_do_achado(a)]
 
 
 def principais(achados, n=3):
@@ -715,3 +763,34 @@ def resumo_por_modulo(achados):
              for m, lst in por_mod.items()]
     saida.sort(key=lambda x: -x[2])
     return saida
+
+
+def erros_do_grupo(grupo):
+    """Quantos erros há num grupo de `resumo_por_modulo`."""
+    return sum(a.quantidade for a in grupo[3] if a.gravidade == "erro")
+
+
+def por_nivel(achados):
+    """`(erros, conferir)`: os grupos de `resumo_por_modulo` que têm algum
+    erro, do que tem mais erros para o que tem menos, e os que só têm
+    avisos."""
+    grupos = resumo_por_modulo(achados)
+    erros = [g for g in grupos if erros_do_grupo(g)]
+    erros.sort(key=lambda g: -erros_do_grupo(g))
+    return erros, [g for g in grupos if not erros_do_grupo(g)]
+
+
+def texto_dos_niveis(achados):
+    """"14 erros em 5 grupos · 3 grupos para conferir", sem a parte que não
+    houver."""
+    def conta(n, nome):
+        return "%d %s%s" % (n, nome, "" if n == 1 else "s")
+    erros, conferir = por_nivel(achados)
+    partes = []
+    if erros:
+        partes.append("%s em %s" % (conta(sum(map(erros_do_grupo, erros)),
+                                          "erro"),
+                                    conta(len(erros), "grupo")))
+    if conferir:
+        partes.append(conta(len(conferir), "grupo") + " para conferir")
+    return " · ".join(partes)

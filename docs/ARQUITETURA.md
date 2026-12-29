@@ -77,6 +77,7 @@ O que o programa **sabe** de SPED, sem saber de mais nada.
 | `sped_layouts.py` | O leiaute completo dos dois SPEDs. |
 | `validacao.py` | Domínio de cada campo; varredura e normalização. |
 | `revisao.py` | As regras de revisão (lista `REGRAS`). |
+| `regras_base.py` | A `Regra`, as tolerâncias, a leitura de campo pelo nome e a chave do *Está certo*, comuns às listas de regras. |
 | `rotinas.py` | Rotinas de conferência/correção por regime. |
 | `diagnostico.py` | As camadas de verificação do PVA agrupadas pelo módulo que corrige. |
 | `conferencia.py` | Conferência XML × SPED e correlações de CFOP. |

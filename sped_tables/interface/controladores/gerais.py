@@ -189,7 +189,7 @@ class ControladorGerais:
         Support), a do arquivo, guardada enquanto ele está aberto — o
         regime ajustado no diálogo vale para as ferramentas seguintes;
         com cadastro, a cadastrada (ou a sugestão do arquivo, ainda não
-        gravada)."""
+        gravada, com o que já se marcou como certo neste arquivo)."""
         if self.doc is None:
             return None
         if not self.modo.tem_cadastro:
@@ -198,13 +198,76 @@ class ControladorGerais:
                 self._empresa_quick = (
                     self.doc, emp_mod.empresa_do_arquivo(self.doc))
             return self._empresa_quick[1]
-        if self.modo.id == modos.COMPANION:
-            unica = cadastro.empresa_unica()
-            if unica is not None:
-                return unica
-        emp, _ja = emp_mod.obter_ou_criar(cadastro.carregar_empresas(),
-                                          self.doc)
+        emp = cadastro.empresa_unica() \
+            if self.modo.id == modos.COMPANION else None
+        if emp is None:
+            emp, _ja = emp_mod.obter_ou_criar(cadastro.carregar_empresas(),
+                                              self.doc)
+        doc, aceitos = getattr(self, "_aceitos_sem_cadastro", (None, ()))
+        if emp is not None and doc is self.doc:
+            emp.aceitos = list(dict.fromkeys([*emp.aceitos, *aceitos]))
         return emp
+
+    def aceitar_ocorrencias(self, chaves):
+        """*Está certo*: guarda na empresa da sessão as chaves dos casos de
+        *Conferir* (`Achado.chaves`) e refaz o Diagnóstico sem eles. Devolve
+        se guardou."""
+        empresa = self._empresa_da_sessao()
+        if empresa is None:
+            informar(self, "Está certo", "O arquivo não traz CNPJ no "
+                     "registro 0000: não há empresa em que guardar a "
+                     "resposta.")
+            return False
+        return self._guardar_aceitos(empresa, dict.fromkeys(
+            [*empresa.aceitos, *(c for c in chaves if c)]))
+
+    def mostrar_aceitos(self):
+        """Desfaz os *Está certo* da empresa, depois de confirmar."""
+        empresa = self._empresa_da_sessao()
+        if empresa is None or not empresa.aceitos:
+            return
+        if Caixa.question(
+                self, "Mostrar de novo",
+                "Os casos marcados como certos voltam à lista, em todos os "
+                "arquivos desta empresa (%d resposta(s) guardada(s)).\n\n"
+                "Continuar?" % len(empresa.aceitos),
+                Caixa.StandardButton.Yes | Caixa.StandardButton.No,
+                Caixa.StandardButton.No) == Caixa.StandardButton.Yes:
+            self._guardar_aceitos(empresa, ())
+
+    def _guardar_aceitos(self, empresa, aceitos):
+        """Troca as respostas da empresa: na sessão (Quick Support, ou
+        empresa fora do cadastro) ou no cadastro."""
+        aceitos = list(aceitos)
+        na_sessao = not self.modo.tem_cadastro
+        if na_sessao:
+            empresa.aceitos = aceitos
+        else:
+            mapa = cadastro.carregar_empresas()
+            cadastrada = mapa.get(empresa.cnpj)
+            # cadastrar aqui gravaria um regime que a pessoa não conferiu
+            na_sessao = cadastrada is None
+            if not na_sessao:
+                cadastrada.aceitos = aceitos
+                try:
+                    cadastro.salvar_empresas(mapa)
+                except Exception as exc:                    # noqa: BLE001
+                    Caixa.critical(self, "Cadastro", str(exc))
+                    return False
+            self._aceitos_sem_cadastro = (
+                (self.doc, aceitos) if na_sessao else (None, ()))
+        # módulo que some por ter sido aceito não foi "corrigido"
+        est = self._estado_do_assistente()
+        so_conferir = {g[0] for g in
+                       diagnostico.por_nivel(est["achados"] or ())[1]}
+        est["vistos"] = [m for m in est["vistos"] if m not in so_conferir]
+        self._reconferir()
+        if aceitos and na_sessao and self.modo.tem_cadastro:
+            informar(self, "Está certo", "A empresa deste arquivo não está "
+                     "no cadastro: a resposta vale enquanto ele estiver "
+                     "aberto. Cadastrada, as próximas ficam guardadas.",
+                     proximos=(proximo(self, "act_empresa"),))
+        return True
 
     def configurar_organizacao_xml(self):
         """Pasta de entrada, estratégia e prazo da organização dos XMLs
@@ -519,7 +582,8 @@ class ControladorGerais:
         if not self.doc:
             return
         try:
-            achados, info = diagnostico.verificar(self.doc)
+            achados, info = diagnostico.verificar(self.doc,
+                                                  self._empresa_da_sessao())
         except Exception as exc:                            # noqa: BLE001
             if automatico:
                 self._dizer_que_nao_rodou(exc)
@@ -534,10 +598,13 @@ class ControladorGerais:
             return
         self._dlg_diag = abrir_janela(self, DialogoDiagnostico(
             achados, info, self._acoes_dos_modulos(), self.ir_para_registro,
-            self, ao_revisar=self.revisar_erros))
+            self, ao_revisar=self.revisar_erros,
+            ao_ver=self.ocorrencias_do_achado,
+            ao_mostrar_aceitos=self.mostrar_aceitos))
         self.statusBar().showMessage(
-            "Diagnóstico: %d problema(s) em %d verificação(ões)."
-            % (total, len(achados)), 10000)
+            "Diagnóstico: %s." % diagnostico.texto_dos_niveis(achados)
+            if total else
+            "Diagnóstico: " + self._texto_sem_achados(info), 10000)
 
     def _dizer_que_nao_rodou(self, exc):
         self.statusBar().showMessage(
@@ -611,7 +678,8 @@ class ControladorGerais:
         validação. A exceção segue: quem chama a trata."""
         est = self._estado_do_assistente()
         try:
-            est["achados"], est["info"] = diagnostico.verificar(self.doc)
+            est["achados"], est["info"] = diagnostico.verificar(
+                self.doc, self._empresa_da_sessao())
         except Exception as exc:
             est["achados"], est["falha"] = None, True
             self._atualizar_faixa()
@@ -793,14 +861,20 @@ class ControladorGerais:
         est = self._estado_do_assistente()
         if not self.doc or est["achados"] is None:
             return
-        problemas = [rev.Problema(uid, reg, reg[:1], verificacao, desc,
-                                  grav)
-                     for uid, reg, verificacao, desc, grav in
-                     diagnostico.ocorrencias_do_modulo(est["achados"],
-                                                       modulo)]
+        self._listar_ocorrencias(modulo, diagnostico.ocorrencias_do_modulo(
+            est["achados"], modulo), "ocorrencias_modulo")
+
+    def ocorrencias_do_achado(self, achado):
+        """Os casos de uma linha do detalhe do Diagnóstico, um a um."""
+        self._listar_ocorrencias(
+            achado.detalhe, diagnostico.ocorrencias_do_achado(achado),
+            "ocorrencias_achado")
+
+    def _listar_ocorrencias(self, titulo, problemas, chave):
         abrir_janela(self, DialogoOcorrencias(
-            modulo, problemas, self.ir_para_registro, self, doc=self.doc,
-            ao_alterar=self._marcar_alterado), chave="ocorrencias_modulo")
+            titulo, problemas, self.ir_para_registro, self, doc=self.doc,
+            ao_alterar=self._marcar_alterado,
+            ao_aceitar=self.aceitar_ocorrencias), chave=chave)
 
     def _validada_pelo_assistente(self):
         chave = self.sessao.chave()

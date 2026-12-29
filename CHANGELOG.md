@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.0-dev.65] — 2026-12-29
+
+### Adicionado
+
+- **O Diagnóstico separa Erros de Conferir.** Erro é o que o arquivo prova que
+  está errado; conferir é a suspeita que pode estar certa. O cabeçalho conta
+  os dois ("14 erros em 5 grupos · 3 grupos para conferir"), os erros vêm
+  primeiro, e o detalhe diz o nível de cada linha.
+- **Está certo.** Duplo-clique numa linha do detalhe com vários casos, ou a
+  conferir, abre a lista deles, que agora aceita várias linhas. *Está certo*
+  tira os casos a conferir da seleção e os iguais a eles: o mesmo produto com
+  o mesmo CST, CFOP e alíquota, ou a mesma nota. A resposta fica no cadastro da
+  empresa; no Quick Support, ou com a empresa fora do cadastro, vale enquanto o
+  arquivo estiver aberto. *Mostrar de novo*, no Diagnóstico, desfaz. Erro não
+  se aceita, e o envio ao PVA não muda.
+
+### Alterado
+
+- Verificação que acusa erros e avisos no mesmo arquivo (M400/M800 sem receita
+  nos documentos) aparece em duas linhas, uma por nível. Antes o nível do
+  primeiro caso valia para todos.
+
 ## [1.1.0-dev.64] — 2026-12-29
 
 ### Corrigido

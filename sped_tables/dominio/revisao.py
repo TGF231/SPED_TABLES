@@ -19,15 +19,20 @@ from sped_tables.dominio.sped_model import (CST_CREDITO, TIPOS_ITEM_0200,
 
 
 class Problema:
-    __slots__ = ("uid", "reg", "bloco", "regra", "descricao", "gravidade")
+    __slots__ = ("uid", "reg", "bloco", "regra", "descricao", "gravidade",
+                 "chave")
 
-    def __init__(self, uid, reg, bloco, regra, descricao, gravidade="erro"):
+    def __init__(self, uid, reg, bloco, regra, descricao, gravidade="erro",
+                 chave=""):
         self.uid = uid
         self.reg = reg
         self.bloco = bloco
         self.regra = regra
         self.descricao = descricao
         self.gravidade = gravidade
+        # com que o *Está certo* reconhece o caso (vazia: a padrão, de
+        # `regras_base.chave_de_aceite`)
+        self.chave = chave
 
 
 # --------------------------------------------------------------------- regras

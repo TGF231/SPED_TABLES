@@ -18,10 +18,10 @@ lugar legível:
   quando fica **abaixo** da soma dos itens; a NF-e de emissão própria e a
   NFC-e ficam fora da conferência C190 × C170; o CFOP só é conferido em
   documento regular ou extemporâneo (COD_SIT 00/01);
-* a **tolerância** é constante das classes: `TOLERANCIA = 0,5` nas somas do
-  ICMS/IPI (`EnumComparadoresSql`) e `0,99` no VL_PIS/VL_COFINS do
-  Contribuições (`RegraVlPisCofinsAbstrata`), que além disso é só
-  **advertência**.
+* a **tolerância** (em `regras_base`) é constante das classes:
+  `TOLERANCIA = 0,5` nas somas do ICMS/IPI (`EnumComparadoresSql`) e `0,99`
+  no VL_PIS/VL_COFINS do Contribuições (`RegraVlPisCofinsAbstrata`), que
+  além disso é só **advertência**.
 
 Cada regra diz de onde vem (registro/campo do guia, a ajuda F1 mostra o
 texto), quais validadores do PVA reproduz (`pva`, ids do descritor — o
@@ -31,20 +31,12 @@ o que o PVA aceita é pior que regra nenhuma.
 """
 
 from sped_tables.dominio import referencias
-from sped_tables.dominio.revisao import Problema
+from sped_tables.dominio.regras_base import (  # noqa: F401 (reexporta)
+    SITUACOES_CONFERIDAS, TOLERANCIA_CENTAVO, TOLERANCIA_ICMS,
+    TOLERANCIA_PIS_COFINS, Regra, _abertura, _conferido, _de, _difere,
+    _filhos, _nfe_propria, _num, _periodo, _tem, _texto)
 from sped_tables.dominio.sped_model import (_fmt_val, _to_num,
                                             data_aaaammdd, so_digitos)
-
-# tolerâncias do PVA (ver o cabeçalho)
-TOLERANCIA_ICMS = 0.5
-TOLERANCIA_PIS_COFINS = 0.99
-# comparação "exata" de valores de duas casas: meio centavo absorve o
-# resíduo de ponto flutuante
-TOLERANCIA_CENTAVO = 0.005
-
-# documento regular ou extemporâneo: o único em que o PVA confere CFOP e as
-# combinações do analítico
-SITUACOES_CONFERIDAS = ("00", "01")
 
 # códigos de UF do IBGE (os dois primeiros dígitos do município e da chave)
 UF_IBGE = {
@@ -55,83 +47,6 @@ UF_IBGE = {
     "MT": "51", "GO": "52", "DF": "53",
 }
 PAIS_BRASIL = ("1058", "01058")
-
-
-class Regra:
-    """Uma validação do guia. `fn(doc, regra) -> [Problema]`."""
-
-    __slots__ = ("id", "layouts", "campo", "rotulo", "fn", "pva",
-                 "gravidade", "modulo", "onde")
-
-    def __init__(self, id, layouts, campo, rotulo, fn, pva=(),
-                 gravidade="erro", modulo="Correção manual na grade",
-                 onde=""):
-        self.id = id
-        self.layouts = layouts
-        self.campo = campo
-        self.rotulo = rotulo
-        self.fn = fn
-        self.pva = tuple(pva)
-        self.gravidade = gravidade
-        self.modulo = modulo
-        self.onde = onde
-
-    def verificar(self, doc):
-        if doc.layout not in self.layouts:
-            return []
-        return self.fn(doc, self)
-
-    def problema(self, r, descricao, gravidade=None):
-        return Problema(r.uid, r.reg, r.bloco, self.rotulo, descricao,
-                        gravidade or self.gravidade)
-
-
-# ------------------------------------------------------------- utilitários
-def _texto(doc, r, nome):
-    """Valor do campo, sem espaços; "" sem registro ou sem o campo."""
-    i = doc._ix(r.reg, nome) if r is not None else None
-    return (r.valor(i) or "").strip() if i is not None else ""
-
-
-def _num(doc, r, nome):
-    return _to_num(_texto(doc, r, nome))
-
-
-def _tem(doc, r, nome):
-    i = doc._ix(r.reg, nome)
-    return i is not None and i < len(r.campos)
-
-
-def _de(doc, *regs):
-    alvo = set(regs)
-    return [r for r in doc.registros if r.reg in alvo]
-
-
-def _filhos(r, reg):
-    return [f for f in r.filhos if f.reg == reg]
-
-
-def _difere(a, b, tolerancia=TOLERANCIA_CENTAVO):
-    return abs(a - b) > tolerancia + 1e-9
-
-
-def _abertura(doc):
-    return next((r for r in doc.registros if r.reg == "0000"), None)
-
-
-def _periodo(doc):
-    r = _abertura(doc)
-    return (data_aaaammdd(_texto(doc, r, "DT_INI")),
-            data_aaaammdd(_texto(doc, r, "DT_FIN")))
-
-
-def _conferido(doc, r):
-    return _texto(doc, r, "COD_SIT") in SITUACOES_CONFERIDAS
-
-
-def _nfe_propria(doc, c100):
-    return (_texto(doc, c100, "COD_MOD") == "55"
-            and _texto(doc, c100, "IND_EMIT") == "0")
 
 
 def registros_com_validador(doc, ids, padrao=()):

@@ -440,6 +440,7 @@ class DialogoEmpresa(QDialog):
         if e is None:
             return
         self.mapa[e.cnpj] = e
+        cadastro.manter_respostas(self.mapa)
         try:
             caminho = cadastro.salvar_empresas(self.mapa)
         except Exception as exc:  # noqa: BLE001
