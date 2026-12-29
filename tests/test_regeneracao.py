@@ -5,15 +5,17 @@ fica, nota nova entra, e item que sairia inválido barra só a sua nota."""
 
 import os
 import unittest
+from unittest import mock
 
 from sped_tables.dominio import regeneracao
 from sped_tables.dominio import xml_fiscal as xf
-from sped_tables.dominio.sped_model import SpedDocument
+from sped_tables.dominio.sped_model import SobraDepoisDoFim, SpedDocument
 from tests.fabrica import (PastaTemporaria, contrib_basico, icms_basico,
                            nfe_xml)
 
 CHAVE_1 = "31260811444777000161550010000001231000001238"
 CHAVE_2 = "31260811444777000161550010000001241000001240"
+CHAVE_4 = "31260811444777000161550010000001251000001251"
 CHAVE_3 = "31260899888777000166550010000009991000009990"
 
 
@@ -99,6 +101,42 @@ class TestRegenerarIcms(unittest.TestCase):
         self.assertEqual(len(plano.substituir), 1)
         self.assertEqual({k: v for k, v in plano.mudancas.items()
                           if k.startswith("C170")}, {})
+
+    def test_com_sobra_depois_do_9999_recusa(self):
+        """Substituir trocaria as notas da sobra pelas do XML, e a marca
+        sumiria sem a pessoa apagar nada; a nota incluída se ancoraria na
+        última C100, que é da sobra. `aplicar` recusa por conta própria."""
+        # a sobra é outra nota, a 124, que não está no bloco C
+        texto = icms_basico().texto()
+        c100, c190 = (next(l for l in texto.splitlines()
+                           if l.startswith("|%s|" % reg))
+                      for reg in ("C100", "C190"))
+        self.assertIn(CHAVE_1, c100)
+        texto += "%s\r\n%s\r\n" % (c100.replace(CHAVE_1, CHAVE_2).replace(
+            "|123|", "|124|"), c190)
+        # o XML da 123 ensina a escrituração dos produtos
+        substituir = _lote(nfe_xml(), nfe_xml(nnf="124", chave=CHAVE_2))
+        incluir = _lote(nfe_xml(), nfe_xml(nnf="125", chave=CHAVE_4))
+        for nome, lote, n in (("substituir", substituir, (2, 0)),
+                              ("incluir", incluir, (1, 1))):
+            with self.subTest(nome):
+                doc = SpedDocument.de_texto(texto)
+                self.assertEqual(doc.depois_do_9999, 2)
+                antes = doc.gerar_texto(sobra_no_fim=True)
+                with self.assertRaises(SobraDepoisDoFim) as ctx:
+                    regeneracao.planejar(doc, lote)
+                self.assertIn("As notas não foram refeitas",
+                              str(ctx.exception))
+                with mock.patch.object(SpedDocument, "_exigir_sem_sobra"):
+                    plano = regeneracao.planejar(doc, lote)
+                self.assertEqual((len(plano.substituir),
+                                  len(plano.incluir)), n)
+                with self.assertRaises(SobraDepoisDoFim) as ctx:
+                    regeneracao.aplicar(doc, plano)
+                self.assertIn("As notas não foram refeitas",
+                              str(ctx.exception))
+                self.assertEqual(doc.depois_do_9999, 2)
+                self.assertEqual(doc.gerar_texto(sobra_no_fim=True), antes)
 
 
 class TestRegenerarContrib(unittest.TestCase):

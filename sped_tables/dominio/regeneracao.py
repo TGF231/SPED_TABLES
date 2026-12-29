@@ -35,6 +35,8 @@ from sped_tables.dominio.sped_model import RE_NUM_SPED, _to_num
 CADASTRO = {"0150": "COD_PART", "0190": "UNID", "0200": "COD_ITEM",
             "0400": "COD_NAT", "0500": "COD_CTA"}
 
+RECUSA = "As notas não foram refeitas"
+
 
 class Plano:
     """O que a regeneração faria — a prévia, e o que `aplicar` usa."""
@@ -78,7 +80,9 @@ def planejar(doc, lote, memoria=None, correlacoes=None):
     """O `Plano` de regenerar as entradas de `doc` pelos XMLs do `lote`.
 
     `memoria` é a da empresa (`memoria_itens`), se houver — o arquivo
-    aberto ensina por cima dela, numa cópia."""
+    aberto ensina por cima dela, numa cópia. Com registros depois do 9999
+    recusa, como `aplicar`: as notas de lá não são do arquivo."""
+    doc._exigir_sem_sobra(recusa=RECUSA)
     if doc.layout not in ("ICMS", "CONTRIB"):
         raise ValueError("Leiaute não suportado: %s." % doc.layout)
     cnpj = dados_do_arquivo(doc)[0]
@@ -223,6 +227,7 @@ def aplicar(doc, plano):
     "cadastro"}`."""
     if plano.vazio:
         return {"substituidos": 0, "incluidos": 0, "cadastro": 0}
+    doc._exigir_sem_sobra(recusa=RECUSA)
     with doc.lote():
         r0001 = next((r for r in doc.registros if r.reg == "0001"), None)
         for g in plano.cadastro:

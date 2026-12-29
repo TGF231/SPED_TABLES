@@ -124,7 +124,9 @@ class ControladorGerais:
         def aplicar():
             if self.doc is not doc:         # o arquivo mudou nesse meio-tempo
                 return
-            res = regeneracao.aplicar(doc, plano)
+            ok, res = calcular(self, titulo, regeneracao.aplicar, doc, plano)
+            if not ok:
+                return
             self._marcar_alterado()
             self._montar_abas()
             if depois is not None:
@@ -539,7 +541,7 @@ class ControladorGerais:
 
     def _dizer_que_nao_rodou(self, exc):
         self.statusBar().showMessage(
-            "O diagnóstico não rodou: %s" % (exc or type(exc).__name__))
+            "O diagnóstico não rodou: %s" % (str(exc) or type(exc).__name__))
 
     # ------------------------------------------------------- assistente
     def assistente(self, automatico=False):

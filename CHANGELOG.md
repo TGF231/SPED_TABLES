@@ -18,7 +18,10 @@
   Os resumos caíam todos na última nota, e *Juntar resumos repetidos* e
   *Recalcular totalizadores (C190)* somariam valores de notas diferentes.
   Agora o Diagnóstico diz só para exportar o arquivo de novo, e os cálculos
-  que gravam se recusam. Salvar também: gravado, esse arquivo pareceria
+  que gravam se recusam. Também não se cria registro nesse arquivo: linha
+  nova na grade, conta contábil com cadastro no plano de contas, inventário
+  e refazer as compras ou o resumo da NFC-e pelos XMLs dizem o motivo e não
+  mexem em nada. Salvar também recusa: gravado, esse arquivo pareceria
   inteiro ao reabrir. Dá para fechá-lo sem salvar, e apagar esses registros
   na grade libera tudo na mesma hora.
 

@@ -18,7 +18,7 @@ import unittest
 from unittest import mock
 
 from tests.fabrica import (PastaTemporaria, com_sobra_depois_do_9999,
-                           contrib_basico, icms_basico, ler)
+                           contrib_basico, icms_basico, ler, nfe_xml)
 try:
     from sped_tables.interface.aviso_embutido import Caixa, Pergunta
     from PyQt6.QtWidgets import QApplication, QDialog, QFileDialog
@@ -1933,6 +1933,66 @@ class TestJanela(unittest.TestCase):
                 self.assertEqual(botoes, ["Descartar", "Cancelar"])
             self.assertIsNone(j.doc)
             self.assertEqual(ler(caminho), antes)
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_com_sobra_criar_registro_mostra_a_recusa(self):
+        """Exceção em slot derruba o programa: o "+" da grade, a conta
+        contábil, o inventário e refazer as compras mostram a orientação."""
+        from sped_tables.dominio import xml_fiscal
+        from sped_tables.interface import comum
+        from sped_tables.interface.controladores import gerais
+        from sped_tables.interface.dialogos import cadastro, inventario
+        from sped_tables.interface.grade import MasterDetailWidget
+        with PastaTemporaria() as p:
+            j, _caminho = self._aberto(p, com_sobra_depois_do_9999())
+            doc = j.doc
+            antes = [(r.uid, list(r.campos)) for r in doc.registros]
+            pasta = os.path.join(p, "xmls")
+            os.makedirs(pasta)
+            with open(os.path.join(pasta, "n.xml"), "w",
+                      encoding="utf-8") as fh:
+                fh.write(nfe_xml())
+            j.sessao.guardar_xmls(xml_fiscal.ler_pasta_fiscal(pasta), "")
+
+            grade = MasterDetailWidget(doc, "C100", lambda: [
+                r for r in doc.registros if r.reg == "C100"])
+            conta = cadastro.DialogoCodCta(doc, j)
+            conta.ed_cod.setText("1.1")
+            conta.chk_0500.setChecked(True)
+            inv = inventario.DialogoImportarInventario(doc, "31082026", j)
+            chave = next(
+                r for r in doc.registros if r.reg == "C100").valor(
+                    doc._ix("C100", "CHV_NFE"))
+            linhas = [{"cod_item": "P1", "qtd": "2", "vl_item": "20,00"}]
+            for nome, onde, acionar in (
+                    ("+", comum, grade._adicionar),
+                    ("conta", comum, conta._preencher),
+                    ("inventário", comum,
+                     lambda: inv._gravar(linhas, "31082026", set())),
+                    ("compras", gerais,
+                     lambda: j.refazer_compras_pelo_xml([chave]))):
+                with self.subTest(nome), mock.patch.object(
+                        onde.Caixa, "warning") as aviso:
+                    acionar()
+                    aviso.assert_called_once()
+                    self.assertIn("há 4 registros depois do encerramento",
+                                  aviso.call_args[0][2])
+                    self.assertEqual(
+                        [(r.uid, r.campos) for r in doc.registros], antes)
+            self.assertFalse(j.alterado)
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_diagnostico_que_falha_sem_mensagem_diz_o_tipo(self):
+        from sped_tables.interface.controladores import gerais
+        with PastaTemporaria() as p:
+            j, _caminho = self._aberto(p, icms_basico().texto())
+            with mock.patch.object(gerais.diagnostico, "verificar",
+                                   side_effect=RuntimeError()):
+                j.diagnosticar(automatico=True)
+            self.assertEqual(j.statusBar().currentMessage(),
+                             "O diagnóstico não rodou: RuntimeError")
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 

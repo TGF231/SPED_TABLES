@@ -979,7 +979,8 @@ Medido aqui, do clique ao validador rodando: **19 segundos**.
 - **Depois do 9999.** A assinatura do arquivo já assinado é reconhecida; ela
   não vale para o arquivo alterado, e salvar a remove (o Diagnóstico avisa).
   Registros depois do encerramento perderam a nota de origem: o Diagnóstico
-  manda exportar o arquivo de novo, e os cálculos que gravam e o salvar se
+  manda exportar o arquivo de novo, e os cálculos que gravam, o que cria
+  registro (linha nova, inventário, compras pelos XMLs) e o salvar se
   recusam (gravado, o arquivo pareceria inteiro ao reabrir). Apagados esses
   registros na grade, tudo volta.
 - **Número inválido nos cálculos.** Recalcular C190, totais do C100, ICMS dos

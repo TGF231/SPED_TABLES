@@ -311,11 +311,14 @@ class DialogoCodCta(QDialog):
             Caixa.warning(self, "Conta contábil",
                                 "Informe o código da conta (COD_CTA).")
             return
-        res = self.doc.preencher_cod_cta(
+        ok, res = calcular(
+            self, "Conta contábil", self.doc.preencher_cod_cta,
             tipo, cod, criar_0500=self.chk_0500.isChecked(),
             nome_cta=self.ed_nome.text().strip() or cod,
             nat_cc=self.NATUREZAS[self.cb_nat.currentIndex()][0],
             nivel=self.ed_nivel.text().strip() or "1")
+        if not ok:
+            return
         if res.get("erro"):
             Caixa.critical(self, "Conta contábil", res["erro"])
             return

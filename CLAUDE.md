@@ -192,6 +192,12 @@ vigente, e sem PVA as regras se abstinham. O projeto é o primeiro de quatro
 conteúdo pode sobrescrever `campos` inteiro, como sempre; quem não monta
 (o botão "+" da grade) recebe a linha certa de graça.
 
+**Com registros depois do 9999, `novo_registro` recusa**
+(`SobraDepoisDoFim`): o último do tipo, em que quase todos se ancoram, é da
+sobra. Quem remove ou altera antes de criar chama `_exigir_sem_sobra()` no
+começo (ou `_exigir_numeros`, que já o faz), e a tela passa por
+`comum.calcular`.
+
 **O bloco 9 mantém a ordem dos 9900 que o arquivo tinha.** Cada ERP usa a
 sua (alfabética, a dos blocos do leiaute); reordenar fazia "abrir e salvar
 sem mexer" devolver outro arquivo. Tipo novo entra no fim.

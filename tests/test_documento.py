@@ -3,6 +3,7 @@
 
 import os
 import unittest
+from unittest import mock
 
 from sped_tables.dominio.sped_model import SpedDocument
 from tests.fabrica import (PastaTemporaria, com_sobra_depois_do_9999,
@@ -291,6 +292,61 @@ class TestDepoisDoEncerramento(unittest.TestCase):
         with self.assertRaises(SobraDepoisDoFim):
             doc.refazer_c190(ultima)
         self.assertEqual(ultima.valor(doc._ix("C100", "VL_ICMS")), "0")
+
+    def test_com_sobra_nada_cria_registro(self):
+        """O registro novo se ancora no último do tipo, que é da sobra:
+        ficaria depois do 9999 sem a marca, e sobreviveria ao apagar dela.
+        Quem remove ou preenche antes de criar recusa antes de mexer."""
+        from tests.test_conferencia import _contrib_nfce
+        from sped_tables.dominio.sped_model import SobraDepoisDoFim
+
+        def ultimo(d, reg):
+            return [r for r in d.registros if r.reg == reg][-1]
+        item = mock.Mock(cfop="5102", vprod=10.0, vdesc=0.0, pis_cst="01",
+                         pis_aliq="1.65", cofins_cst="01", cofins_aliq="7.6",
+                         pis_vbc=10.0, pis_vpis=0.17, cofins_vbc=10.0,
+                         cofins_vcofins=0.76)
+        inventario = [{"cod_item": "P1", "qtd": "2", "vl_item": "20,00"}]
+        for nome, montador, criar in (
+                ("solto", icms_basico, lambda d: d.novo_registro(
+                    "C100", pai=ultimo(d, "C100").pai,
+                    depois=ultimo(d, "C100"))),
+                ("sem âncora", icms_basico, lambda d: d.novo_registro(
+                    "H001")),
+                ("0190", icms_basico, lambda d: d.novo_registro(
+                    "0190", pai=ultimo(d, "0001"),
+                    depois=ultimo(d, "0190"))),
+                ("0500", icms_basico, lambda d: d.criar_conta_0500(
+                    "1.1", "ESTOQUE")),
+                ("cod_cta", icms_basico, lambda d: d.preencher_cod_cta(
+                    "C170", "1.1")),
+                ("inventário", icms_basico, lambda d:
+                    d.importar_inventario_h010(inventario, "31082026")),
+                ("c175", _contrib_nfce, lambda d:
+                    d.consolidar_c175_de_itens(
+                        next(r for r in d.registros if r.reg == "C175").pai,
+                        [item])),
+                ("fictícios", icms_basico, lambda d:
+                    d.gerar_c170_ficticios_65([]))):
+            with self.subTest(nome):
+                m = montador()
+                texto = com_sobra_depois_do_9999(m) if montador is \
+                    icms_basico else m.texto() + "|C100|0|\r\n"
+                doc = SpedDocument.de_texto(texto)
+                antes = [(r.uid, list(r.campos)) for r in doc.registros]
+                with self.assertRaises(SobraDepoisDoFim) as ctx:
+                    criar(doc)
+                self.assertIn("Exporte o arquivo de novo",
+                              str(ctx.exception))
+                self.assertEqual([(r.uid, r.campos) for r in doc.registros],
+                                 antes)
+
+    def test_com_sobra_a_conta_sem_0500_ainda_se_preenche(self):
+        """Sem cadastrar a conta, só campos vazios são preenchidos: não cria
+        registro, e nada impede."""
+        doc = SpedDocument.de_texto(com_sobra_depois_do_9999())
+        res = doc.preencher_cod_cta("C170", "1.1", criar_0500=False)
+        self.assertGreater(res["registros"], 0)
 
     def test_com_sobra_salvar_recusa_antes_de_tocar_em_disco(self):
         """Gravada, a sobra entraria antes do bloco 9 e o arquivo reaberto

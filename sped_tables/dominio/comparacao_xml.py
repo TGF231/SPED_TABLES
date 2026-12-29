@@ -352,6 +352,8 @@ def refazer_resumo_nfce(doc, nfes, notas=None):
         nfce = _das_notas(nfce, notas)
     if not nfce or doc.layout not in _RESUMO_NFCE:
         return {"documentos": 0, "notas": []}
+    # antes do `finally`, que levaria os C170 soltos pendurados na NFC-e
+    doc._exigir_sem_sobra()
     try:
         res = doc.gerar_c170_ficticios_65(nfce)
         alvos = doc.documentos_65_com_c170()

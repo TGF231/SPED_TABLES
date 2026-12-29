@@ -1090,7 +1090,10 @@ class MasterDetailWidget(QWidget):
     def _adicionar(self):
         pai = self._resolver_pai()
         depois = self._registros[-1] if self._registros else pai
-        novo = self.doc.novo_registro(self.tipo, pai=pai, depois=depois)
+        ok, novo = calcular(self, "Adicionar linha", self.doc.novo_registro,
+                            self.tipo, pai=pai, depois=depois)
+        if not ok:
+            return
         # se há um filtro de operação ativo, já marca o IND_OPER do novo
         if self._idx_ind_oper is not None and self._filtro != "TODOS":
             novo.set_valor(self._idx_ind_oper,

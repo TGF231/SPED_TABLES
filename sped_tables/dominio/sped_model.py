@@ -2321,6 +2321,7 @@ class SpedDocument:
         if not itens:
             return {"grupos": 0, "removidos": 0, "criados": 0,
                     "sem_itens": True}
+        self._exigir_sem_sobra()
 
         def c100v(nome):
             i = self._ix("C100", nome)
@@ -2419,6 +2420,7 @@ class SpedDocument:
         """
         from sped_tables.dominio import xml_fiscal as xf
         from sped_tables.dominio import vinculo_xml
+        self._exigir_sem_sobra()
         casados = vinculo_xml.casar(self, nfes)
         i_mod = self._ix("C100", "COD_MOD")
         i_ser = self._ix("C100", "SER")
@@ -2993,6 +2995,8 @@ class SpedDocument:
         i = self._ix(tipo, "COD_CTA")
         if i is None:
             return {"erro": "O registro %s não tem o campo COD_CTA." % tipo}
+        if criar_0500:
+            self._exigir_sem_sobra(recusa="A conta não foi preenchida")
         if registros is None:
             registros = self.registros_sem_cod_cta(tipo)
         n = 0
@@ -3373,6 +3377,8 @@ class SpedDocument:
         """
         if self.layout != "ICMS":
             return {"erro": "O bloco H (inventário) é do EFD ICMS/IPI."}
+        # sem H001, ele se ancoraria no último registro C, D, E ou G
+        self._exigir_sem_sobra(recusa="O inventário não foi importado")
 
         # confere todas as células numéricas antes de mexer em qualquer
         # coisa: "abc" ou "NULL" na quantidade não pode virar zero calado
@@ -4777,7 +4783,13 @@ class SpedDocument:
 
         `pai`    -> Registro pai (None = raiz)
         `depois` -> Registro após o qual inserir (controla a ordem do arquivo)
+
+        Com registros depois do 9999, recusa (`SobraDepoisDoFim`): o último
+        do tipo, em que quase todos se ancoram, é da sobra, e o novo ficaria
+        lá sem a marca. Quem altera algo antes de criar chama
+        `_exigir_sem_sobra` no começo, para a recusa não vir no meio.
         """
+        self._exigir_sem_sobra(recusa="O registro não foi criado")
         # a largura é medida ANTES de inserir: `_ncampos` usa a moda dos
         # registros já presentes, e um recém-criado puxaria a moda para baixo
         # (em lote, uma vez por tipo: medir é varrer o arquivo)

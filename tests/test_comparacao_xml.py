@@ -9,7 +9,7 @@ from unittest import mock
 
 from sped_tables.dominio import comparacao_xml as cx
 from sped_tables.dominio import conferencia, empresas, rotinas, xml_fiscal
-from sped_tables.dominio.sped_model import SpedDocument
+from sped_tables.dominio.sped_model import EntradaInvalida, SpedDocument
 from tests.fabrica import (CNPJ_TESTE, PastaTemporaria, contrib_basico,
                            icms_basico, nfe_xml)
 
@@ -362,7 +362,6 @@ class TestNfce(unittest.TestCase):
     def test_recusa_no_meio_nao_deixa_provisorio(self):
         from tests.test_conferencia import _contrib_nfce
         doc = _doc(_contrib_nfce())
-        from sped_tables.dominio.sped_model import EntradaInvalida
         with mock.patch.object(type(doc), "regenerar_c175_de_c170_65",
                                side_effect=EntradaInvalida("x")):
             with self.assertRaises(EntradaInvalida):
@@ -385,6 +384,18 @@ class TestNfce(unittest.TestCase):
         self.assertTrue([a for a in c.avisos
                          if "Resumo da NFC-e não conferido" in a
                          and "depois do encerramento" in a], c.avisos)
+
+    def test_com_sobra_refazer_a_nfce_nao_apaga_item(self):
+        """A recusa vem antes do `finally` que tira os itens provisórios:
+        ele levaria os C170 soltos que a leitura pendurou na NFC-e."""
+        from tests.fabrica import com_sobra_depois_do_9999
+        from tests.test_conferencia import icms_nfce, xml_nfce_st
+        texto = com_sobra_depois_do_9999(icms_nfce()) + "|C170|1|P1|\r\n"
+        doc = SpedDocument.de_texto(texto)
+        self.assertTrue(doc.documentos_65_com_c170())
+        with self.assertRaises(EntradaInvalida):
+            cx.refazer_resumo_nfce(doc, _nfes(xml_nfce_st()))
+        self.assertEqual(doc.depois_do_9999, 5)
 
 
 if __name__ == "__main__":
