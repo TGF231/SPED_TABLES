@@ -370,7 +370,7 @@ class ControladorGerais:
         Diagnóstico, que já mostra todas estas verificações agrupadas pelo
         módulo que corrige (até a 1.1.0-dev.11 era um item de menu à parte,
         ao lado do Diagnóstico)."""
-        if not self.doc:
+        if not self.doc or self._avisar_sobra("Revisar ocorrências"):
             return
         por_regra = rev.revisar_por_regra(self.doc)
         # cada verificação aponta para a função que a corrige; sem isso o
@@ -421,6 +421,15 @@ class ControladorGerais:
         total = sum(len(ps) for _r, ps in por_regra)
         self.statusBar().showMessage("Revisão: %d ocorrência(s)." % total)
 
+    def _avisar_sobra(self, titulo):
+        """Com registros depois do 9999, diz o que fazer e devolve True: as
+        ferramentas que olham nota a nota diriam "nada a corrigir" ou
+        listariam milhares de casos que não existem."""
+        orientacao = self.doc.orientacao_da_sobra()
+        if orientacao:
+            informar(self, titulo, orientacao + ".")
+        return bool(orientacao)
+
     def itens_sem_referencia(self):
         """Itens do 0200 que nenhum outro registro cita. O Guia Prático manda
         não informar item sem referência; a remoção fica com o usuário, depois
@@ -448,6 +457,8 @@ class ControladorGerais:
         if not self.doc:
             return
         titulo = "Juntar resumos repetidos na mesma nota"
+        if self._avisar_sobra(titulo):
+            return
         grupos = self.doc.chaves_repetidas()
         if not grupos:
             estrutura, _i = referencias.atual().estrutura(
@@ -508,7 +519,9 @@ class ControladorGerais:
         try:
             achados, info = diagnostico.verificar(self.doc)
         except Exception as exc:                            # noqa: BLE001
-            if not automatico:
+            if automatico:
+                self._dizer_que_nao_rodou(exc)
+            else:
                 Caixa.critical(self, "Diagnóstico",
                                      "Falha ao diagnosticar:\n%s" % exc)
             return
@@ -523,6 +536,10 @@ class ControladorGerais:
         self.statusBar().showMessage(
             "Diagnóstico: %d problema(s) em %d verificação(ões)."
             % (total, len(achados)), 10000)
+
+    def _dizer_que_nao_rodou(self, exc):
+        self.statusBar().showMessage(
+            "O diagnóstico não rodou: %s" % (exc or type(exc).__name__))
 
     # ------------------------------------------------------- assistente
     def assistente(self, automatico=False):
@@ -588,14 +605,15 @@ class ControladorGerais:
 
     def _conferir_achados(self):
         """Roda o diagnóstico do arquivo aberto, guarda o resultado (ou a
-        falha) e atualiza a faixa da validação. A exceção segue: quem chama
-        a trata."""
+        falha, dita também na barra de status) e atualiza a faixa da
+        validação. A exceção segue: quem chama a trata."""
         est = self._estado_do_assistente()
         try:
             est["achados"], est["info"] = diagnostico.verificar(self.doc)
-        except Exception:
+        except Exception as exc:
             est["achados"], est["falha"] = None, True
             self._atualizar_faixa()
+            self._dizer_que_nao_rodou(exc)
             raise
         est["falha"] = False
         for mod in ass.modulos_de_correcao(est["achados"]):
@@ -811,7 +829,10 @@ class ControladorGerais:
     def _ressalva(info):
         """Por que a conferência foi parcial; vazio quando foi inteira. Sem a
         base (ou com a versão do arquivo fora dela) só as regras embutidas
-        rodaram."""
+        rodaram; com registros depois do 9999, só a leitura."""
+        if info.get("depois_do_9999"):
+            return ("há registros depois do encerramento, e as outras "
+                    "verificações não rodaram.")
         if info.get("fora_da_base") and info.get("mais_nova_que_a_base"):
             return ("a versão %s do leiaute é mais nova que a base de "
                     "referência%s — importe uma base mais nova em "

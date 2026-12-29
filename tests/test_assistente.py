@@ -128,6 +128,20 @@ class TestAssistente(unittest.TestCase):
         self.assertIn("importe uma base mais nova",
                       por_id["conferencia"].tarefas[0].detalhe)
 
+    def test_com_sobra_depois_do_9999_nada_mais_se_da_por_conferido(self):
+        """Só a leitura foi conferida: o assistente para na Conferência, com
+        a orientação, e o recálculo não diz que os totais fecham."""
+        a = Achado("depois_do_9999", "", "", "Exporte o arquivo de novo: x")
+        por_id, etapas = _etapas([a], info={"depois_do_9999": 4})
+        t = por_id["conferencia"].tarefas[0]
+        self.assertEqual(t.estado, ass.PENDENTE)
+        self.assertIn("Exporte o arquivo de novo: x", t.detalhe)
+        self.assertIn("não rodaram", t.detalhe)
+        self.assertEqual(ass.proxima(etapas), 1)
+        for t in por_id["recalculo"].tarefas:
+            self.assertEqual((t.estado, t.acao), (ass.PENDENTE, None))
+            self.assertNotIn("fecham", t.detalhe)
+
     def test_xmls_sao_opcionais(self):
         por_id, _e = _etapas()
         self.assertEqual(por_id["conferencia"].tarefas[1].estado, ass.OPCIONAL)

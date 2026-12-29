@@ -31,7 +31,8 @@ import unittest
 from sped_tables.dominio import diagnostico
 from sped_tables.dominio import revisao
 from sped_tables.dominio import validacao
-from sped_tables.dominio.sped_model import ApuracaoRecusada, SpedDocument
+from sped_tables.dominio.sped_model import (ApuracaoRecusada,
+                                            SobraDepoisDoFim, SpedDocument)
 from tests.fabrica import PastaTemporaria
 
 VARIAVEL = "SPED_TABLES_ARQUIVOS_REAIS"
@@ -74,6 +75,17 @@ def _chave(caminho, pasta=PASTA):
 
 @unittest.skipUnless(arquivos_reais(), "defina %s para rodar" % VARIAVEL)
 class TestArquivosReais(unittest.TestCase):
+
+    def _recusou_a_sobra(self, doc, calculo):
+        """Arquivo com registros depois do 9999: o cálculo se recusa sem
+        mexer em nada, e não há mais o que conferir nele."""
+        if not doc.depois_do_9999:
+            return False
+        antes = doc.gerar_texto()
+        with self.assertRaises(SobraDepoisDoFim):
+            calculo()
+        self.assertEqual(doc.gerar_texto(), antes)
+        return True
 
     def test_gravar_nao_perde_registro_e_estabiliza(self):
         for caminho in arquivos_reais():
@@ -124,6 +136,8 @@ class TestArquivosReais(unittest.TestCase):
             with self.subTest(arquivo=_chave(caminho)), \
                     PastaTemporaria() as p:
                 doc = SpedDocument.carregar(caminho)
+                if self._recusou_a_sobra(doc, doc.consolidar_c190_em_massa):
+                    continue
                 antes, _i = diagnostico.verificar(doc)
 
                 def corrigir():
@@ -165,6 +179,8 @@ class TestArquivosReais(unittest.TestCase):
             if doc.layout != "ICMS":
                 continue
             with self.subTest(arquivo=_chave(caminho)):
+                if self._recusou_a_sobra(doc, doc.recalcular_icms_itens):
+                    continue
                 doc.recalcular_icms_itens()
                 uma = doc.gerar_texto()
                 ib, ia, iv, ic = (doc._ix("C170", c) for c in (

@@ -188,6 +188,17 @@ def contrib_basico(cod_inc_trib="1", bloco_m=True):
     return m
 
 
+def com_sobra_depois_do_9999(m=None):
+    """Texto de um ICMS/IPI inteiro e, depois do 9999, dois C100 e dois C190
+    agrupados por tipo: os C190 perderam a nota de origem e, na leitura, caem
+    os dois na última nota, com a mesma chave."""
+    m = m or icms_basico()
+    c100 = next(c for c in m.linhas if c[0] == "C100")
+    c190 = next(c for c in m.linhas if c[0] == "C190")
+    return m.texto() + "".join("|%s|\r\n" % "|".join(c)
+                               for c in (c100, c100, c190, c190))
+
+
 class PastaTemporaria:
     """`with PastaTemporaria() as p:` — some sozinha no fim do teste."""
 

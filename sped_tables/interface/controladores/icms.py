@@ -105,7 +105,8 @@ class ControladorIcms:
         (combinação sem par, soma fora da tolerância). Só mexe nesses
         documentos: recalcular o que já está certo seria substituir
         analítico sem motivo."""
-        if not self.doc:
+        if not self.doc or self._avisar_sobra(
+                "Recalcular totalizadores (C190)"):
             return
         alvos = self.doc.documentos_para_refazer_c190()
         docs = [c for lista in alvos.values() for c in lista]

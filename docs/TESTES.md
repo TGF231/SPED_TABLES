@@ -122,6 +122,17 @@ dado de cliente no git. Mudança que altera o gabarito tem de ser explicada no
 CHANGELOG. Os arquivos reais rodam **sem PVA** (a suíte aponta a pasta do PVA
 para um diretório vazio): o que eles medem vem da base de referência.
 
+Para medir o efeito de mexer numa verificação, antes e depois:
+
+```bash
+python ferramentas/medir_regras.py C:\caminho\das\copias --json saida.json
+```
+
+Imprime, por leiaute, tipo do achado e gravidade, os casos e em quantos
+arquivos — só contagens, sem nome nem CNPJ —, com cópias do mesmo arquivo
+contadas uma vez. Sai com 1 se o diagnóstico falhou em algum arquivo ou se
+alguma verificação foi interrompida.
+
 **Regra nova do guia (`dominio/regras_guia.py`) passa antes nos arquivos
 reais que o PVA validou**: ela não pode acusar nada que o PVA aceite. O
 banco de cada validação do PVA de ensaio (`banco_pva.inconsistencias`, no

@@ -69,6 +69,12 @@ MODULOS = {
     "sem_pipe_final": ("Salvar",
                        "linha sem o | final: lida inteira, e o | é "
                        "acrescentado ao salvar — confira o último campo"),
+    "depois_do_9999": ("Exportar o arquivo de novo",
+                       "gere o arquivo outra vez no ERP: os registros depois "
+                       "do 9999 perderam a nota de origem"),
+    "assinado": ("Assinar de novo no PVA",
+                 "a assinatura vale para o arquivo como foi assinado: depois "
+                 "de corrigir e salvar, assine outra vez no PVA"),
     "item_orfao": ("Remover produtos não vinculados (0200)",
                    "Ferramentas → Cadastros → Remover produtos não "
                    "vinculados (0200)"),
@@ -212,8 +218,10 @@ class Achado:
 
 
 def _dos_problemas(ps):
-    """`ocorrencias` a partir dos `Problema` de uma verificação."""
-    return [(p.uid, p.reg, p.descricao) for p in ps]
+    """`ocorrencias` a partir dos `Problema` de uma verificação — ou das
+    `rotinas.Ocorrencia`, cujo texto é o `detalhe`."""
+    return [(p.uid, p.reg, p.descricao if hasattr(p, "descricao")
+             else p.detalhe) for p in ps]
 
 
 def _cadastros(doc, estrutura):
@@ -272,6 +280,19 @@ def verificar(doc):
 
     # ---- o que a leitura não conseguiu ler como registro ------------------
     # vem antes de tudo e não depende do PVA: é o arquivo que está quebrado
+    info["depois_do_9999"] = doc.depois_do_9999
+    if doc.depois_do_9999:
+        # os registros soltos caem todos na última nota: as outras
+        # verificações acusariam milhares de casos que não existem
+        regs = iter(doc.registros)
+        any(r.reg == "9999" for r in regs)          # para logo depois dele
+        solto = next(regs, None)
+        return [Achado("depois_do_9999", "", "", doc.orientacao_da_sobra(),
+                       uid=solto.uid if solto else None)], info
+    if doc.assinatura:
+        achados.append(Achado(
+            "assinado", "", "", "Arquivo assinado: alterar e salvar remove a "
+            "assinatura.", gravidade="aviso"))
     invalidas = getattr(doc, "linhas_invalidas", [])
     if invalidas:
         achados.append(Achado(
@@ -470,29 +491,40 @@ def _verificacoes_proprias():
 
 
 def _achados_proprios(doc):
-    """As verificações próprias, cada uma no seu `try`: exceção numa delas
-    (a que carrega as tabelas da RFB, por exemplo) não some com as outras."""
+    """As verificações próprias, cada uma no seu `try` — a chamada e a
+    montagem do achado: exceção numa delas (a que carrega as tabelas da RFB,
+    por exemplo) não some com as outras."""
     from sped_tables.dominio import revisao, rotinas
     achados = []
 
-    def tentar(fn):
+    def tentar(nome, fn, montar):
         try:
-            return fn(doc)
+            achados.extend(montar(fn(doc)))
         except Exception:                                   # noqa: BLE001
-            log.exception("diagnóstico: %s interrompida", fn.__name__)
-            return []
+            log.exception("diagnóstico: %s interrompida", nome)
 
     for tipo, reg, campo, texto, fn, grav in _verificacoes_proprias():
-        ps = tentar(fn)
-        if ps:
-            achados.append(Achado(
+        def um_achado(ps):
+            return [Achado(
                 tipo, reg or ps[0].reg, campo, texto, len(ps), ps[0].uid,
                 grav or getattr(ps[0], "gravidade", "erro"),
-                _dos_problemas(ps)))
-    # chave repetida: o C190 vai para o recálculo (refaz pelos itens ou
-    # funde), o registro de totais para a fusão, o resto é manual
+                _dos_problemas(ps))] if ps else []
+        tentar("%s %s" % (tipo, campo), fn, um_achado)
+    tentar("chave repetida", type(doc).chaves_repetidas, _de_chave_repetida)
+    tentar("cod_gen", revisao.verificar_cod_gen_0200, _de_cod_gen)
+    tentar("cst_aliq_02", revisao.verificar_cst_combustivel_sem_aliquota,
+           lambda ps: _de_cst_02(doc, ps, rotinas._e_csosn))
+    tentar("reg_0900", revisao.verificar_0900_ausente, lambda ps: [Achado(
+        "reg_0900", "0900", "", "registro 0900 ausente e prazo de entrega "
+        "vencido", 1, ps[0].uid, "aviso", _dos_problemas(ps))] if ps else [])
+    return achados
+
+
+def _de_chave_repetida(grupos):
+    """Chave repetida: o C190 vai para o recálculo (refaz pelos itens ou
+    funde), o registro de totais para a fusão, o resto é manual."""
     repetidos = {}
-    for g in tentar(type(doc).chaves_repetidas):
+    for g in grupos:
         tipo = ("chave_c190" if g.reg == "C190" else
                 "chave" if g.motivo is None else "chave_manual")
         texto = "chave repetida no mesmo registro-pai"
@@ -502,20 +534,28 @@ def _achados_proprios(doc):
                                        (0, g.registros[1].uid, texto, []))
         oc.extend((r.uid, g.reg, texto) for r in g.registros[1:])
         repetidos[(tipo, g.reg)] = (n + len(g.registros) - 1, uid, texto, oc)
-    for (tipo, reg), (n, uid, texto, oc) in repetidos.items():
-        achados.append(Achado(tipo, reg, "", texto, n, uid, ocorrencias=oc))
-    # gênero diferente do NCM é erro; vazio, só aviso — o PVA não o cobra
-    # (num arquivo real, 1.355 vazios e nenhuma mensagem)
-    gen = tentar(revisao.verificar_cod_gen_0200)
+    return [Achado(tipo, reg, "", texto, n, uid, ocorrencias=oc)
+            for (tipo, reg), (n, uid, texto, oc) in repetidos.items()]
+
+
+def _de_cod_gen(ps):
+    """Gênero diferente do NCM é erro; vazio, só aviso — o PVA não o cobra
+    (num arquivo real, 1.355 vazios e nenhuma mensagem)."""
+    achados = []
     for grav, texto in (("erro", "gênero diferente do capítulo do NCM"),
                         ("aviso", "gênero em branco")):
-        lista = [p for p in gen if p.gravidade == grav]
+        lista = [p for p in ps if p.gravidade == grav]
         if lista:
             achados.append(Achado("cod_gen", "0200", "COD_GEN", texto,
                                   len(lista), lista[0].uid, gravidade=grav,
                                   ocorrencias=_dos_problemas(lista)))
-    # CST x02 sem alíquota: o CSOSN de entrada vai para a rotina que o
-    # converte, pelo mesmo critério dela; o resto é correção manual
+    return achados
+
+
+def _de_cst_02(doc, ps, e_csosn):
+    """CST x02 sem alíquota: o CSOSN de entrada vai para a rotina que o
+    converte, pelo mesmo critério dela (`e_csosn`); o resto é correção
+    manual."""
     por_uid = {r.uid: r for r in doc.registros}
     i_cst = doc._ix("C170", "CST_ICMS")
     i_aliq = doc._ix("C170", "ALIQ_ICMS")
@@ -525,23 +565,16 @@ def _achados_proprios(doc):
         r = por_uid.get(p.uid)
         return (r is not None and r.pai is not None
                 and (r.pai.valor(i_oper) or "").strip() == "0"
-                and rotinas._e_csosn((r.valor(i_cst) or "").strip(),
-                                     r.valor(i_aliq)))
-    cst02 = tentar(revisao.verificar_cst_combustivel_sem_aliquota)
-    for tipo, lista in (("cst_aliq_02", [p for p in cst02 if da_rotina(p)]),
+                and e_csosn((r.valor(i_cst) or "").strip(), r.valor(i_aliq)))
+    achados = []
+    for tipo, lista in (("cst_aliq_02", [p for p in ps if da_rotina(p)]),
                         ("cst_aliq_02_manual",
-                         [p for p in cst02 if not da_rotina(p)])):
+                         [p for p in ps if not da_rotina(p)])):
         if lista:
             achados.append(Achado(
                 tipo, "C170", "ALIQ_ICMS", "CST terminado em 02 (monofásico "
                 "de combustível) com alíquota zerada", len(lista),
                 lista[0].uid, ocorrencias=_dos_problemas(lista)))
-    r0900 = tentar(revisao.verificar_0900_ausente)
-    if r0900:
-        achados.append(Achado("reg_0900", "0900", "",
-                              "registro 0900 ausente e prazo de entrega "
-                              "vencido", 1, r0900[0].uid, "aviso",
-                              _dos_problemas(r0900)))
     return achados
 
 
@@ -551,15 +584,14 @@ def _achados_do_guia(doc):
     for regra in regras_guia.regras(doc.layout):
         try:
             ps = regra.verificar(doc)
+            if ps:
+                achados.append(Achado(
+                    "guia_" + regra.id, ps[0].reg, regra.campo, regra.rotulo,
+                    len(ps), ps[0].uid,
+                    "erro" if any(p.gravidade == "erro" for p in ps)
+                    else "aviso", _dos_problemas(ps)))
         except Exception:                                   # noqa: BLE001
             log.exception("diagnóstico: regra %s interrompida", regra.id)
-            continue
-        if ps:
-            achados.append(Achado(
-                "guia_" + regra.id, ps[0].reg, regra.campo, regra.rotulo,
-                len(ps), ps[0].uid,
-                "erro" if any(p.gravidade == "erro" for p in ps)
-                else "aviso", _dos_problemas(ps)))
     return achados
 
 
@@ -620,7 +652,7 @@ REPRODUZIDAS = {
 # dispensa. Avisar por causa delas seria assustar à toa.
 TIPOS_QUE_IMPEDEM_IMPORTACAO = ("nulo", "formato", "num_campos", "bloco",
                                 "dominio", "linha_invalida",
-                                "sem_pipe_final")
+                                "sem_pipe_final", "depois_do_9999")
 
 
 def impedem_importacao(achados):

@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.1.0-dev.64] — 2026-12-29
+
+### Corrigido
+
+- **O Diagnóstico não rodava em parte dos EFD Contribuições**, e ao abrir o
+  arquivo isso não aparecia: bastava um crédito em CFOP que não dá direito a
+  ele. Agora cada verificação que falha fica de fora sozinha, sem levar as
+  outras, e quando o diagnóstico inteiro não roda a barra de status diz o
+  motivo.
+- **Arquivo assinado** era lido como se tivesse linhas fora do formato, e
+  salvar perguntava se podia descartá-las. A assinatura é reconhecida, e o
+  Diagnóstico avisa que alterar e salvar a remove.
+- **Registros depois do encerramento (9999).** Há exportação que repete
+  registros no fim do arquivo, agrupados por tipo, sem ligação com as notas.
+  Os resumos caíam todos na última nota, e *Juntar resumos repetidos* e
+  *Recalcular totalizadores (C190)* somariam valores de notas diferentes.
+  Agora o Diagnóstico diz só para exportar o arquivo de novo, e os cálculos
+  que gravam se recusam.
+
+### Adicionado
+
+- `ferramentas/medir_regras.py`: quantos casos cada verificação acusa numa
+  pasta de arquivos reais, só com contagens.
+
 ## [1.1.0-dev.63] — 2026-12-23
 
 Resultado de exercitar as funções dos dois leiautes contra SPEDs reais.

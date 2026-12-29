@@ -5,7 +5,8 @@ import os
 import unittest
 
 from sped_tables.dominio.sped_model import SpedDocument
-from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico, ler
+from tests.fabrica import (PastaTemporaria, com_sobra_depois_do_9999,
+                           contrib_basico, icms_basico, ler)
 
 
 class TestIdaEVolta(unittest.TestCase):
@@ -186,6 +187,110 @@ class TestLinhasMalformadas(unittest.TestCase):
             s.salvar(descartar_invalidas=True)
             self.assertNotIn(b"lixo", ler(caminho))
             self.assertEqual(s.doc.linhas_invalidas, [])
+
+
+class TestDepoisDoEncerramento(unittest.TestCase):
+    """O que vem depois do 9999: a assinatura do PVA e a sobra de um arquivo
+    exportado errado."""
+
+    def test_assinatura_depois_do_9999_nao_e_linha_invalida(self):
+        texto = icms_basico().texto() + "SBRCAAEPDR0\x80\x06\t*lixo|\n\x13mais\n"
+        doc = SpedDocument.de_texto(texto)
+        self.assertEqual(doc.linhas_invalidas, [])
+        self.assertEqual(doc.sem_pipe_final, [])
+        self.assertEqual(doc.assinatura,
+                         "SBRCAAEPDR0\x80\x06\t*lixo|\n\x13mais")
+        self.assertEqual(doc.depois_do_9999, 0)
+        self.assertEqual(doc.gerar_texto(), icms_basico().texto())
+
+    def test_linha_com_pipe_dentro_da_assinatura_nao_e_registro(self):
+        doc = SpedDocument.de_texto(
+            icms_basico().texto() + "SBRCAAEPDR0\x80\n|C100|lixo|\n")
+        self.assertEqual(doc.depois_do_9999, 0)
+        self.assertEqual(doc.registros[-1].reg, "9999")
+
+    def test_sem_assinatura_os_atributos_ficam_vazios(self):
+        doc = SpedDocument.de_texto(icms_basico().texto())
+        self.assertEqual((doc.assinatura, doc.depois_do_9999), ("", 0))
+
+    def test_salvar_remove_a_assinatura_e_deixa_de_avisar(self):
+        with PastaTemporaria() as p:
+            caminho = os.path.join(p, "assinado.txt")
+            with open(caminho, "wb") as fh:
+                fh.write((icms_basico().texto()
+                          + "SBRCAAEPDR0\x80\x06lixo").encode("latin-1"))
+            doc = SpedDocument.carregar(caminho)
+            self.assertTrue(doc.assinatura)
+            doc.salvar(caminho)                 # sem `descartar_invalidas`
+            self.assertEqual(ler(caminho),
+                             icms_basico().texto().encode("latin-1"))
+            self.assertEqual(doc.assinatura, "")
+
+    def test_linha_solta_antes_do_9999_continua_invalida(self):
+        for solta in ("lixo", "SBRCAAEPDR0lixo"):
+            with self.subTest(solta=solta):
+                linhas = icms_basico().texto().split("\r\n")
+                linhas.insert(3, solta)
+                doc = SpedDocument.de_texto("\r\n".join(linhas))
+                self.assertEqual(doc.linhas_invalidas, [(4, solta)])
+                self.assertEqual(doc.assinatura, "")
+
+    def test_linha_solta_depois_do_9999_que_nao_e_assinatura(self):
+        doc = SpedDocument.de_texto(icms_basico().texto() + "lixo\r\n")
+        self.assertEqual([t for _n, t in doc.linhas_invalidas], ["lixo"])
+
+    def test_registros_depois_do_9999(self):
+        # o arquivo inteiro e, depois do 9999, C100, C100, C190, C190
+        # agrupados por tipo: os C190 perderam a nota de origem e caem todos
+        # na última
+        from sped_tables.dominio import diagnostico
+        doc = SpedDocument.de_texto(com_sobra_depois_do_9999())
+        self.assertEqual(doc.depois_do_9999, 4)
+        ultima = [r for r in doc.registros if r.reg == "C100"][-1]
+        self.assertEqual([f.reg for f in ultima.filhos], ["C190", "C190"])
+        self.assertEqual(doc.chaves_repetidas(), [])       # nada a fundir
+        self.assertEqual(doc.documentos_c190_duplicados(), [])
+        achados, _ = diagnostico.verificar(doc)
+        self.assertEqual([(a.tipo, a.gravidade) for a in achados],
+                         [("depois_do_9999", "erro")])
+
+    def test_com_sobra_nenhum_calculo_soma_os_resumos(self):
+        """Os C190 da sobra são de notas diferentes: nenhum caminho da fusão
+        nem do recálculo pode somá-los — nem pondo a soma no C100 ou no
+        E110."""
+        from sped_tables.dominio.sped_model import SobraDepoisDoFim
+        doc = SpedDocument.de_texto(com_sobra_depois_do_9999(
+            icms_basico().reg("E110")))
+        antes = [list(r.campos) for r in doc.registros]
+        ultima = [r for r in doc.registros if r.reg == "C100"][-1]
+        self.assertEqual(doc.fundir_chaves_repetidas(), 0)
+        for nome, args in (("fundir_c190_duplicados", (ultima,)),
+                           ("refazer_c190", (ultima,)),
+                           ("consolidar_c190_em_massa", ()),
+                           ("consolidar_c190_em_massa", ([ultima],)),
+                           ("recalcular_e110", ()),
+                           ("alterar_icms", ())):
+            with self.subTest(nome=nome, args=len(args)):
+                with self.assertRaises(SobraDepoisDoFim) as ctx:
+                    kw = {"aliq_para": 12} if nome == "alterar_icms" else {}
+                    getattr(doc, nome)(*args, **kw)
+                self.assertIn("há 4 registros depois do encerramento",
+                              str(ctx.exception))
+                self.assertEqual([list(r.campos) for r in doc.registros],
+                                 antes)
+
+    def test_refazer_c190_sem_repetido_tambem_recusa(self):
+        """Um C190 só na última nota: não há o que fundir, mas ele também
+        não é dela, e o C100 receberia os totais de outra nota."""
+        from sped_tables.dominio.sped_model import SobraDepoisDoFim
+        linhas = com_sobra_depois_do_9999().split("\r\n")
+        doc = SpedDocument.de_texto("\r\n".join(linhas[:-2]))
+        self.assertEqual(doc.depois_do_9999, 3)
+        ultima = [r for r in doc.registros if r.reg == "C100"][-1]
+        ultima.set_valor(doc._ix("C100", "VL_ICMS"), "0")
+        with self.assertRaises(SobraDepoisDoFim):
+            doc.refazer_c190(ultima)
+        self.assertEqual(ultima.valor(doc._ix("C100", "VL_ICMS")), "0")
 
 
 if __name__ == "__main__":

@@ -369,7 +369,8 @@ class DialogoDiagnostico(QDialog):
         total = sum(a.quantidade for a in achados)
         # sem o leiaute do arquivo na base valeram só as regras embutidas:
         # "nenhum problema" não pode soar como aprovação (nem sair em verde)
-        parcial = bool(info.get("fora_da_base") or info.get("sem_base"))
+        parcial = bool(info.get("fora_da_base") or info.get("sem_base")
+                       or info.get("depois_do_9999"))
         if total:
             texto_cab, papel_cab = (
                 "<b>%d</b> problema(s) em %d tipo(s) de verificação."
@@ -384,7 +385,12 @@ class DialogoDiagnostico(QDialog):
         self.cab.setText(texto_cab)
         definir_papel(self.cab, papel_cab)
 
-        if info.get("fora_da_base") and info.get("mais_nova_que_a_base"):
+        if info.get("depois_do_9999"):
+            texto_origem = (
+                "Há registros depois do encerramento do arquivo (9999): as "
+                "outras verificações não rodaram, porque olhariam cada nota "
+                "com registros que não são dela.")
+        elif info.get("fora_da_base") and info.get("mais_nova_que_a_base"):
             # o remédio é outro: não é arquivo velho, é base velha
             texto_origem = (
                 "A versão %s do leiaute deste arquivo é mais nova que a base "

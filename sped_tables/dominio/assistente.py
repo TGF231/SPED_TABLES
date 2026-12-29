@@ -145,7 +145,11 @@ def _configuracao(ctx):
 
 def _conferencia(achados, info, ctx):
     total, avisos = contar(achados)
-    if info.get("fora_da_base") or info.get("sem_base"):
+    if info.get("depois_do_9999"):
+        diag = Tarefa("diagnostico", "Registros depois do encerramento",
+                      "%s. As outras verificações não rodaram."
+                      % achados[0].detalhe, PENDENTE, quantidade=total)
+    elif info.get("fora_da_base") or info.get("sem_base"):
         # só as regras embutidas rodaram: dizer "nenhum problema" aprovaria
         # o que não foi conferido
         if info.get("mais_nova_que_a_base"):
@@ -239,6 +243,10 @@ def _correcao(achados, ctx):
 def _recalculo(layout, achados, ctx):
     por_mod = {m: n for m, _o, n, _l in diagnostico.resumo_por_modulo(achados)}
     feitos = ctx.get("recalculados") or ()
+    if any(a.tipo == "depois_do_9999" for a in achados):
+        return [Tarefa(mod, mod, "Não conferido: há registros depois do "
+                       "encerramento, sem ligação com as notas.", PENDENTE)
+                for mod in RECALCULOS.get(layout, ())]
     tarefas = []
     for mod in RECALCULOS.get(layout, ()):
         n = por_mod.get(mod, 0)

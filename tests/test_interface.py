@@ -17,7 +17,8 @@ import textwrap
 import unittest
 from unittest import mock
 
-from tests.fabrica import PastaTemporaria, contrib_basico, icms_basico, ler
+from tests.fabrica import (PastaTemporaria, com_sobra_depois_do_9999,
+                           contrib_basico, icms_basico, ler)
 try:
     from sped_tables.interface.aviso_embutido import Caixa, Pergunta
     from PyQt6.QtWidgets import QApplication, QDialog, QFileDialog
@@ -1813,6 +1814,72 @@ class TestJanela(unittest.TestCase):
                 "Configurações → Base de referência….")
             self.assertNotIn("DialogoDiagnostico", getattr(j, "_janelas", {}))
             j.alterado = False
+            j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_diagnostico_automatico_que_falha_diz_o_motivo(self):
+        """Falhar calado passava por "nada a corrigir": a barra de status
+        diz que não rodou, no diagnóstico e no assistente que abre com o
+        arquivo, e a faixa oferece tentar de novo."""
+        from sped_tables.interface.controladores import gerais
+
+        def quebrar(_doc):
+            raise RuntimeError("tabela estranha")
+        esperado = "O diagnóstico não rodou: tabela estranha"
+        for modo in ("quick", "full"):         # sem e com assistente
+            with self.subTest(modo=modo), PastaTemporaria() as p, \
+                    mock.patch.object(gerais.diagnostico, "verificar",
+                                      quebrar), \
+                    mock.patch.object(gerais.falhas.log, "exception"):
+                j = self._janela_no_modo(modo, p)
+                self.assertTrue(j.abrir_caminho(icms_basico().gravar(p)))
+                _esperar(700)
+                self.assertEqual(j.statusBar().currentMessage(), esperado)
+                self.assertTrue(j._estado_do_assistente()["falha"])
+                self.assertEqual(
+                    j.tela_ferramentas.faixa.b_diagnostico.text(),
+                    "Tentar de novo")
+                j.statusBar().clearMessage()
+                j.diagnosticar(automatico=True)
+                self.assertEqual(j.statusBar().currentMessage(), esperado)
+                j.alterado = False
+                j.close()
+        self.assertEqual(self.erros, [], self._falhas())
+
+    def test_arquivo_com_sobra_so_manda_exportar_de_novo(self):
+        """Registros depois do 9999: a faixa diz que a conferência parou, e
+        as ferramentas que somam ou listam por nota dizem o mesmo em vez de
+        "nada a corrigir"."""
+        from sped_tables.interface.controladores import gerais, icms
+        with PastaTemporaria() as p:
+            caminho = os.path.join(p, "sobra.txt")
+            with open(caminho, "wb") as fh:
+                fh.write(com_sobra_depois_do_9999().encode("latin-1"))
+            j = self._janela_no_modo("full", p)
+            self.assertTrue(j.abrir_caminho(caminho))
+            _esperar(700)
+            faixa = j.tela_ferramentas.faixa
+            self.assertIn("há registros depois do encerramento",
+                          faixa.lbl_totais.text())
+            self.assertIn("1 erro que o PVA recusa", faixa.lbl_totais.text())
+            self.assertIn("Exporte o arquivo de novo",
+                          faixa.linhas[0].toolTip())
+            j.act_diagnostico.trigger()
+            dlg = j._janelas["DialogoDiagnostico"]
+            self.assertIn("não rodaram", dlg.origem.text())
+            self.assertEqual(dlg.origem.property("role"), "aviso")
+            for modulo, metodo in ((gerais, j.fundir_chaves_repetidas),
+                                   (gerais, j.revisar_erros),
+                                   (icms, j.recalcular_c190_massa)):
+                with self.subTest(metodo=metodo.__name__), \
+                        mock.patch.object(modulo, "informar") as informar, \
+                        mock.patch.object(gerais, "informar", informar):
+                    metodo()
+                    (_pai, _titulo, texto), _k = informar.call_args
+                    self.assertIn("há 4 registros depois do encerramento",
+                                  texto)
+            self.assertNotIn("DialogoRevisao", j._janelas)
+            self.assertFalse(j.alterado)
             j.close()
         self.assertEqual(self.erros, [], self._falhas())
 

@@ -976,6 +976,10 @@ Medido aqui, do clique ao validador rodando: **19 segundos**.
   aparece no Diagnóstico, e salvar pergunta antes de gravar sem ela: até a
   0.55.0 ela sumia ao salvar. Linha sem o `|` final é lida inteira (antes,
   perdia o último campo; num 0200, o NCM) e também é apontada.
+- **Depois do 9999.** A assinatura do arquivo já assinado é reconhecida; ela
+  não vale para o arquivo alterado, e salvar a remove (o Diagnóstico avisa).
+  Registros depois do encerramento perderam a nota de origem: o Diagnóstico
+  manda exportar o arquivo de novo, e os cálculos que gravam se recusam.
 - **Número inválido nos cálculos.** Recalcular C190, totais do C100, ICMS dos
   itens, bloco M, alíquotas de PIS/COFINS e C175 da NFC-e **recusam** quando
   algum campo de valor que eles leem não é número do SPED (`NULL`, `12a`,

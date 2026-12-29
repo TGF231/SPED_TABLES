@@ -457,6 +457,18 @@ class CamposInvalidos(EntradaInvalida):
                "\n… e mais %d." % mais if mais > 0 else ""))
 
 
+class SobraDepoisDoFim(EntradaInvalida):
+    """O arquivo tem registros depois do 9999, sem ligação com as notas: a
+    leitura os pendura na última nota, e um cálculo que grava somaria valores
+    de notas diferentes. Nada foi alterado."""
+
+    def __init__(self, orientacao):
+        super().__init__("O cálculo não foi feito. %s." % orientacao)
+
+
+# começo da assinatura que o PVA grava depois do 9999 (dados binários)
+_MARCA_ASSINATURA = "SBRCAAEPDR0"
+
 # espaço, tab e CR no fim da linha não contam para o pipe final
 _BRANCOS_FIM = " \t\r"
 
@@ -519,6 +531,8 @@ class SpedDocument:
         # em silêncio (ver `_montar`)
         self.linhas_invalidas = []   # [(nº da linha, texto)] sem o | inicial
         self.sem_pipe_final = []     # [(nº da linha, REG)]
+        self.assinatura = ""         # do 9999 ao fim, no arquivo assinado
+        self.depois_do_9999 = 0      # registros lidos depois do 9999
         self._lote = None            # ver `lote()`
 
     # ------------------------------------------------------------------ load
@@ -577,15 +591,27 @@ class SpedDocument:
         ia embora e o diagnóstico nem notava. Agora a primeira fica em
         `linhas_invalidas` (e salvar exige decisão explícita) e a segunda é
         lida inteira e anotada em `sem_pipe_final`.
+
+        Depois do 9999 só cabe a assinatura do PVA, que fica em `assinatura`
+        e não vai para o arquivo gravado (alterado o conteúdo, ela não vale
+        mais). Registro depois do 9999 é lido como os outros e contado em
+        `depois_do_9999`: veio sem a nota de origem, e quem soma por nota se
+        recusa (`_exigir_sem_sobra`).
         """
         self.registros.clear()
         self.raizes.clear()
         self.linhas_invalidas = []
         self.sem_pipe_final = []
+        self.assinatura = ""
+        self.depois_do_9999 = 0
+        encerrado = False
         # pilha de ancestrais (apenas dentro do MESMO bloco)
         pilha = []
         bloco_atual = None
         for i, ln in enumerate(linhas):
+            if encerrado and ln.startswith(_MARCA_ASSINATURA):
+                self.assinatura = "\n".join(linhas[i:])
+                break
             if not ln.startswith("|"):
                 self.linhas_invalidas.append((i + 1, ln))
                 continue
@@ -595,6 +621,10 @@ class SpedDocument:
                 self.sem_pipe_final.append((i + 1, partes[1]))
             r = Registro(partes, self.layout, i)
             self.registros.append(r)
+            if encerrado:
+                self.depois_do_9999 += 1
+            elif r.reg == "9999":
+                encerrado = True
 
             # ao mudar de bloco, zera a pilha -> nenhum pai cruza blocos
             if r.bloco != bloco_atual:
@@ -611,6 +641,20 @@ class SpedDocument:
             else:
                 self.raizes.append(r)
             pilha.append(r)
+
+    def orientacao_da_sobra(self):
+        """O que fazer com os registros depois do 9999, ou "" sem eles."""
+        n = self.depois_do_9999
+        if not n:
+            return ""
+        return ("Exporte o arquivo de novo: há %d registro%s depois do "
+                "encerramento, sem ligação com as notas"
+                % (n, "" if n == 1 else "s"))
+
+    def _exigir_sem_sobra(self):
+        """Levanta `SobraDepoisDoFim` antes de qualquer alteração."""
+        if self.depois_do_9999:
+            raise SobraDepoisDoFim(self.orientacao_da_sobra())
 
     # ---------------------------------------------------------------- estrutura
     @staticmethod
@@ -1506,7 +1550,10 @@ class SpedDocument:
         return saida
 
     def _exigir_numeros(self, registros, prefixos=PREFIXOS_NUMERICOS):
-        """Levanta `CamposInvalidos` antes de qualquer alteração."""
+        """Levanta `CamposInvalidos` antes de qualquer alteração — ou
+        `SobraDepoisDoFim`: todo cálculo que grava passa por aqui, e com
+        registros soltos depois do 9999 nenhum tem de onde sair certo."""
+        self._exigir_sem_sobra()
         ruins = self.numeros_invalidos(registros, prefixos)
         if ruins:
             raise CamposInvalidos(ruins)
@@ -1763,7 +1810,11 @@ class SpedDocument:
 
         Campo numérico da chave é comparado como número: `1,65` e `1,6500`
         são a mesma alíquota, como no `chave_c190`. Sem leiaute de
-        referência, nada é acusado."""
+        referência, nada é acusado. Nem com registros depois do 9999: os
+        resumos caem todos na última nota, e "repetidos" ali são de notas
+        diferentes."""
+        if self.depois_do_9999:
+            return []
         try:
             estrutura, _i = referencias.atual().estrutura(
                 self.layout, referencias.versao_do_leiaute(self))
@@ -1887,6 +1938,9 @@ class SpedDocument:
         fundidos — e o C100 acertado pelo C190 (`totais_c100_pelo_c190`).
         Devolve o resumo do `consolidar_c190` com `fundidos` e `c100` (o que
         mudou no C100)."""
+        # nota sem C170 nem C190 repetido não passa pelo `_exigir_numeros`,
+        # e o C100 receberia a soma de resumos de outras notas
+        self._exigir_sem_sobra()
         res = self.consolidar_c190(c100)
         if res is None:
             return None
@@ -1933,9 +1987,10 @@ class SpedDocument:
 
         O PVA recusa com `MSG_CHAVE_EXISTE_NO_REGISTRO_ITEM`. Refazer o
         analítico do documento resolve, porque a consolidação agrupa por essa
-        mesma chave.
+        mesma chave. Com registros depois do 9999, nenhum (como em
+        `chaves_repetidas`).
         """
-        if self.layout != "ICMS":
+        if self.layout != "ICMS" or self.depois_do_9999:
             return []
         out = []
         for c100 in self.registros:
@@ -4949,4 +5004,5 @@ class SpedDocument:
                 pass
             raise
         self.caminho = caminho
+        self.assinatura = ""          # não foi para o arquivo gravado
         return caminho
