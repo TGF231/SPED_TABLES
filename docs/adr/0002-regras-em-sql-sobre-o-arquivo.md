@@ -1,5 +1,7 @@
 # Regras em SQL nosso sobre o arquivo montado como banco
 
+> **Substituído pelo ADR 0003** (proposto em 29/12/2026).
+
 Cada regra da base é uma consulta SQL escrita por nós que devolve os
 registros infratores, executada sobre o arquivo montado como banco SQLite
 em memória (uma tabela por registro, vínculo com o pai) — o mesmo modelo do
